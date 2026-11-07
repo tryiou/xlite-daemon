@@ -4,21 +4,22 @@ import java.util.Map;
 
 /**
  * The per-coin values a config-driven parameter set needs that the blockchain-configuration-files
- * repository does not carry: max supply, wire protocol version, network id string, and the
- * input-time rule for chains whose transaction nTime is bounded by its parents' nTime. The dust
- * threshold is carried by the configuration repository and read from it, never from here.
+ * repository does not carry: the chain's {@code MAX_MONEY}, wire protocol version, network id
+ * string, and the input-time rule for chains whose transaction nTime is bounded by its parents'
+ * nTime. The dust threshold is carried by the configuration repository and read from it, never from
+ * here.
  *
- * <p>Values were lifted verbatim from the per-coin hardcoded parameter classes these replace, and
- * from bitcoinj's MainNetParams for BTC. Those classes have since been deleted, so this table is
- * now their only remaining record. They are consensus-era constants that essentially never move —
- * unlike the bcf-carried data (prefixes, fees), which is exactly why they live here and not in a
- * conf file.
+ * <p>{@code MAX_MONEY} is the largest amount one output may carry, not the emission cap: a chain
+ * with no terminal emission still has one. It is a consensus-era constant that essentially never
+ * moves — unlike the bcf-carried data (prefixes, fees), which is why it lives here.
  */
 public final class CompiledCoinSupplement {
 
     /** A coin's non-bcf-carried constants. */
     public static final class Supplement {
+        /** The chain's {@code MAX_MONEY} in whole coins; see the table's comment. */
         private final long maxMoneyCoins;
+
         private final int protocolVersion;
         private final String id;
         private final String chainName;
@@ -102,40 +103,43 @@ public final class CompiledCoinSupplement {
      */
     private static final Map<String, String> CASH_ADDR_PREFIX = Map.of("BCH", "bitcoincash");
 
+    // MAX_MONEY comes from each coin's src/amount.h or src/consensus/amount.h;
+    // PROTOCOL_VERSION from its src/version.h. The two rows that differ from that
+    // pattern say so.
     private static final Map<String, Supplement> BY_TICKER =
             Map.ofEntries(
-                    // Verge rejects a spend whose nTime is older than any input's
-                    // origin time (XVG src/consensus/tx_verify.cpp,
-                    // "bad-txs-and-input-times"), so its parents must be read.
-                    Map.entry("XVG", new Supplement(16_555_000_000L, 90009, "XVG", "main", true)),
-                    // Blocknet: supply, protocol version, network id and payment protocol
-                    // id are consensus constants the configuration repository does not
-                    // carry, so they stay compiled in. Its prefixes, divisor, fees, port
-                    // and dust floor are NOT here — they come from its configuration file
-                    // like any other coin's.
-                    Map.entry("BLOCK", new Supplement(43_199_500L, 70_712, "BLOCK", "main")),
+                    // XVG src/consensus/tx_verify.cpp rejects a spend whose nTime is
+                    // older than an input's origin time, so its parents must be read.
+                    Map.entry("XVG", new Supplement(16_555_000_000L, 90_009, "XVG", "main", true)),
+                    Map.entry("BLOCK", new Supplement(21_000_000L, 70_713, "BLOCK", "main")),
                     Map.entry(
                             "BTC",
-                            new Supplement(21_000_000L, 70012, "org.bitcoin.production", "main")),
-                    // BCHN v29 speaks 70016; the legacy preimage is rejected with
-                    // MUST_USE_FORKID (src/script/sigencoding.cpp), so the signature
-                    // hash is the ForkID one.
+                            new Supplement(21_000_000L, 70_016, "org.bitcoin.production", "main")),
+                    // BCHN v29 rejects the legacy preimage with MUST_USE_FORKID
+                    // (src/script/sigencoding.cpp), so the signature hash is ForkID.
                     Map.entry(
                             "BCH",
                             new Supplement(
-                                    21_000_000L, 70016, "BCH", "main", false, SighashStyle.FORKID)),
-                    // BitCore 0.90.9.10: MAX_MONEY 84000000 COIN (src/amount.h:26),
-                    // PROTOCOL_VERSION 80008 (src/version.h:15).
-                    Map.entry("BTX", new Supplement(84_000_000L, 80008, "BTX", "main")),
-                    Map.entry("DASH", new Supplement(22_000_000L, 70210, "DASH", "main")),
-                    Map.entry("DGB", new Supplement(2_000_000_000L, 70002, "DGB", "main")),
-                    Map.entry("DOGE", new Supplement(2_000_000_000L, 70004, "DOGE", "main")),
-                    Map.entry("LTC", new Supplement(84_000_000L, 70015, "LTC", "main")),
-                    Map.entry("PIVX", new Supplement(100_000_000L, 70007, "PIVX", "main")),
-                    Map.entry("PKOIN", new Supplement(21_000_000L, 70031, "PKOIN", "main")),
-                    Map.entry("RVN", new Supplement(100_000_000L, 70026, "RVN", "main")),
-                    Map.entry("SYS", new Supplement(888_000_000L, 70227, "SYS", "main")),
-                    Map.entry("UNO", new Supplement(250_000L, 70002, "UNO", "main")));
+                                    21_000_000L,
+                                    70_016,
+                                    "BCH",
+                                    "main",
+                                    false,
+                                    SighashStyle.FORKID)),
+                    Map.entry("BTX", new Supplement(84_000_000L, 80_008, "BTX", "main")),
+                    Map.entry("DASH", new Supplement(21_000_000L, 70_240, "DASH", "main")),
+                    Map.entry("DGB", new Supplement(21_000_000_000L, 70_019, "DGB", "main")),
+                    Map.entry("DOGE", new Supplement(10_000_000_000L, 70_015, "DOGE", "main")),
+                    Map.entry("LTC", new Supplement(84_000_000L, 70_017, "LTC", "main")),
+                    // MAX_MONEY is consensus.nMaxMoneyOut (src/chainparams.cpp:235).
+                    Map.entry("PIVX", new Supplement(21_000_000L, 70_927, "PIVX", "main")),
+                    Map.entry("PKOIN", new Supplement(21_000_000L, 70_016, "PKOIN", "main")),
+                    Map.entry("RVN", new Supplement(21_000_000_000L, 70_028, "RVN", "main")),
+                    // MAX_MONEY is 1e18-1 base units (src/consensus/amount.h:28), not a
+                    // whole-coin multiple. Rounded up by one base unit rather than
+                    // down by 0.99999999 coins.
+                    Map.entry("SYS", new Supplement(10_000_000_000L, 70_017, "SYS", "main")),
+                    Map.entry("UNO", new Supplement(250_000L, 70_002, "UNO", "main")));
 
     /**
      * Test seam: supplements registered here shadow the compiled table, so a test can construct a

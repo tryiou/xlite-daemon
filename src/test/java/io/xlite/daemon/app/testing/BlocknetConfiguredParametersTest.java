@@ -145,7 +145,11 @@ class BlocknetConfiguredParametersTest extends TestHelper {
         // in the suite is 1e8, which is why a hardcoded 1e8 divisor can sit in
         // two places at once and still make them agree.
         final long sixDecimals = 1_000_000L;
-        final long blockSupplyInCoins = 43_199_500L;
+        // Blocknet's MAX_MONEY, from its own source (src/amount.h:25). Duplicated
+        // here on purpose: the point is that the ceiling equals the compiled
+        // figure times the configured factor, so the expected value must not be
+        // read back out of the class under test.
+        final long blockSupplyInCoins = 21_000_000L;
         final long expectedCeiling = blockSupplyInCoins * sixDecimals;
 
         CoinConfigRegistry.loadForTest(
