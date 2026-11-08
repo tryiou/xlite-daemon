@@ -160,9 +160,16 @@ for its service-node list, and verifies the signature on every ping. A ping
 supplies the node's XRouter host, port, TLS flag and advertised wallets.
 
 Each coin then opens a session to a discovered endpoint at
-`ws://host:port/ws/<TICKER>`. The advertised wallet list is a hint; the
-handshake is what proves a coin is served. TLS-only nodes are skipped until
-certificate verification exists.
+`ws://host:port/ws/<TICKER>`. All discovered endpoints are probed; one primary
+serves the coin and the others stay warm as standbys. A failed primary is
+replaced automatically, and a transaction broadcast goes to every healthy
+provider. The advertised wallet list is a hint; the handshake is what proves a
+coin is served. TLS-only nodes are skipped until certificate verification
+exists.
+
+Genesis hashes are compared across providers. Three or more need a two-thirds
+majority; one provider is reported as unverified and two as weak, and are still
+served. A provider on another chain is never promoted.
 
 | Purpose | Flag | Environment |
 |---|---|---|

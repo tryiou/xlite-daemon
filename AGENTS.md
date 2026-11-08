@@ -12,9 +12,11 @@ commands, gates, style, and conventions.
   signed P2P `snlp`/`snp`/`snr` pings; the advertised host and port become
   `ws://host:port/ws/<TICKER>`. There is no base URL setting. `--addnode`
   adds P2P peers and `--noseed` suppresses the built-in seed list.
-- **One session per coin.** History, unspents, transactions, broadcast, and the
-  tip use that session. Node-only chain calls are forwarded on it too; the
-  backend must answer them.
+- **Provider pool per coin.** Every discovered endpoint is probed; one primary serves
+  history, unspents, transactions and the tip, and the rest stay warm as standbys.
+  A dead primary is replaced by the next provider on the agreed chain. Broadcasts
+  go to every healthy provider. Genesis is agreed by quorum; a weak or unverified
+  set is served and reported, never hidden.
 - **No local chain.** SPV/p2p chain startup is not part of the wallet path. Do
   not reintroduce a block store as a data source.
 - **Local startup.** Wallets and listeners come up without waiting for the
@@ -89,7 +91,7 @@ src/main/java/io/xlite/daemon/app/
   net/            CoinInstance, CoinTicker, protocols, xrouter
   net/api/        JSON-RPC servers (master, per-coin, HTTP client)
   net/discovery/  P2P service-node discovery, signed pings, provider endpoints
-  net/electrumx/  provider session, history engine
+  net/electrumx/  provider pool, probes, provider session, history engine
   util/           config, logging, ports, discovery, helpers
   wallet/         WalletHelper
 ```

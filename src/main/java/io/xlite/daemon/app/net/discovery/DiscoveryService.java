@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
@@ -29,6 +30,7 @@ public final class DiscoveryService {
 
     private final List<DiscoveryPeer> extraPeers = new ArrayList<>();
     private boolean useDefaultSeeds = true;
+    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private DiscoveryService() {}
 
@@ -62,6 +64,27 @@ public final class DiscoveryService {
         return List.copyOf(extraPeers);
     }
 
+    /** Registers a callback for every accepted service-node ping. */
+    public void addListener(Runnable listener) {
+        if (listener != null && !listeners.contains(listener)) {
+            listeners.add(listener);
+        }
+    }
+
+    public void removeListener(Runnable listener) {
+        listeners.remove(listener);
+    }
+
+    private void notifyListeners() {
+        for (Runnable listener : listeners) {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "[discovery] provider listener failed", e);
+            }
+        }
+    }
+
     /** Starts discovery once the Blocknet coin is configured. Repeated calls are no-ops. */
     public synchronized void start() {
         if (started) {
@@ -85,7 +108,9 @@ public final class DiscoveryService {
         BlocknetPeerGroup group = null;
         try {
             Context.propagate(new Context(params));
-            group = new BlocknetPeerGroup(block, params, null, peers(), useDefaultSeeds);
+            group =
+                    new BlocknetPeerGroup(
+                            block, params, null, peers(), useDefaultSeeds, this::notifyListeners);
             group.start();
             peerGroup = group;
             started = true;

@@ -91,6 +91,8 @@ public class BlocknetPeerGroup {
 
     private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
 
+    private final Runnable onServiceNodePing;
+
     private ExecutorService threadPool;
 
     private AtomicInteger activeConnectionCount;
@@ -100,17 +102,21 @@ public class BlocknetPeerGroup {
      *
      * @param extraPeers peers added on the command line or through the environment
      * @param useDefaultSeeds whether the network's built-in seed nodes are dialled as well
+     * @param onServiceNodePing callback after an accepted ping, so provider pools can re-read the
+     *     registry
      */
     public BlocknetPeerGroup(
             CoinInstance blocknetInstance,
             BlocknetNetworkParameters blocknetNetworkParameters,
             BlockChain chain,
             List<DiscoveryPeer> extraPeers,
-            boolean useDefaultSeeds) {
+            boolean useDefaultSeeds,
+            Runnable onServiceNodePing) {
         this.blocknetInstance = blocknetInstance;
         blocknetInstance.attachBlocknetPeerGroup(this);
         this.blocknetNetworkParameters = blocknetNetworkParameters;
         this.blockChain = chain;
+        this.onServiceNodePing = onServiceNodePing;
 
         peers = new CopyOnWriteArrayList<>();
         pendingPeers = new CopyOnWriteArrayList<>();
@@ -335,6 +341,28 @@ public class BlocknetPeerGroup {
         }
     }
 
+    private boolean handleServiceNodeMessage(ServiceNodeMessage message) {
+        String command = message.getCommand().toLowerCase(Locale.ROOT);
+        if (!"snr".equals(command) && !"snp".equals(command) && !"snlp".equals(command)) {
+            return false;
+        }
+        ServiceNodePing ping = serviceNodes.accept(message.getPayload());
+        if (ping == null) {
+            return true;
+        }
+        LOGGER.fine(
+                "[discovery] ping from "
+                        + ping.pubkeyHex()
+                        + " host="
+                        + ping.host()
+                        + ":"
+                        + ping.port());
+        if (onServiceNodePing != null) {
+            onServiceNodePing.run();
+        }
+        return true;
+    }
+
     private void sendServiceNodeListRequest(BlocknetPeer peer) {
         try {
             peer.sendCommand("snl", new byte[0]);
@@ -554,21 +582,9 @@ public class BlocknetPeerGroup {
 
             peer.addPreMessageReceivedEventListener((thisPeer, message) -> {
                 LOGGER.finer("[blocknet-peer] Message received from peer: " + peer.getAddress());
-                if (message instanceof ServiceNodeMessage serviceNodeMessage) {
-                    String command = serviceNodeMessage.getCommand().toLowerCase(Locale.ROOT);
-                    if ("snr".equals(command) || "snp".equals(command) || "snlp".equals(command)) {
-                        ServiceNodePing ping = serviceNodes.accept(serviceNodeMessage.getPayload());
-                        if (ping != null) {
-                            LOGGER.fine(
-                                    "[discovery] ping from "
-                                            + ping.pubkeyHex()
-                                            + " host="
-                                            + ping.host()
-                                            + ":"
-                                            + ping.port());
-                        }
-                        return null;
-                    }
+                if (message instanceof ServiceNodeMessage serviceNodeMessage
+                        && handleServiceNodeMessage(serviceNodeMessage)) {
+                    return null;
                 }
                 if (message instanceof XRouterMessage) {
                     LOGGER.finer("[blocknet-peer] XRouter message received.");

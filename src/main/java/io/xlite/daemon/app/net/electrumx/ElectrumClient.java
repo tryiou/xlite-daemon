@@ -53,6 +53,9 @@ public final class ElectrumClient implements ElectrumApi {
         void onConnected();
 
         void onDisconnected();
+
+        /** A dial or handshake attempt failed; {@code detail} is the same text logged. */
+        default void onConnectFailed(String detail) {}
     }
 
     private static final String CLIENT_NAME = "xlite-daemon";
@@ -79,6 +82,8 @@ public final class ElectrumClient implements ElectrumApi {
     private volatile boolean closed;
     private volatile WebSocket socket;
     private volatile boolean handshaken;
+    private volatile JsonObject features;
+    private volatile String lastError;
 
     /** True once this outage has been reported at WARNING; repeats log at FINE. */
     private volatile boolean announcedDown;
@@ -119,6 +124,21 @@ public final class ElectrumClient implements ElectrumApi {
                 && handshaken
                 && !current.isOutputClosed()
                 && !current.isInputClosed();
+    }
+
+    /** The chain's genesis hash as reported by the provider, or null when unavailable. */
+    public String getGenesisHash() {
+        JsonObject current = features;
+        if (current == null) {
+            return null;
+        }
+        JsonElement value = current.get("genesis_hash");
+        return value != null && value.isJsonPrimitive() ? value.getAsString() : null;
+    }
+
+    /** The most recent dial/handshake failure detail, or null after a successful handshake. */
+    public String getLastError() {
+        return lastError;
     }
 
     /**
@@ -233,8 +253,10 @@ public final class ElectrumClient implements ElectrumApi {
                 if (!version.isJsonArray() || version.getAsJsonArray().size() != 2) {
                     throw new IllegalStateException("malformed server.version " + version);
                 }
-                sendOn(webSocket, "server.features", new JsonArray())
-                        .get(HANDSHAKE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                JsonElement featuresElement =
+                        sendOn(webSocket, "server.features", new JsonArray())
+                                .get(HANDSHAKE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+                features = requireFeatures(featuresElement);
                 if (closed) {
                     webSocket.abort();
                     return;
@@ -242,6 +264,7 @@ public final class ElectrumClient implements ElectrumApi {
                 backoffSeconds = 1;
                 handshaken = true;
                 announcedDown = false;
+                lastError = null;
                 LOGGER.info(
                         "[electrum] connected to "
                                 + endpoint
@@ -271,6 +294,13 @@ public final class ElectrumClient implements ElectrumApi {
         });
     }
 
+    private static JsonObject requireFeatures(JsonElement element) {
+        if (!element.isJsonObject()) {
+            throw new IllegalStateException("malformed server.features " + element);
+        }
+        return element.getAsJsonObject();
+    }
+
     /**
      * Reports a failed dial once per outage, then at FINE.
      *
@@ -278,12 +308,17 @@ public final class ElectrumClient implements ElectrumApi {
      * state that matters is "this coin is unavailable, here is why", repeated only when it changes.
      */
     private void announceDown(String detail) {
+        lastError = detail;
         String message = "[electrum] " + endpoint.getPath() + " unavailable: " + detail;
         if (announcedDown) {
             LOGGER.fine(message);
         } else {
             announcedDown = true;
             LOGGER.warning(message);
+        }
+        Listener current = listener;
+        if (current != null) {
+            current.onConnectFailed(detail);
         }
     }
 

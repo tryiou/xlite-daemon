@@ -304,8 +304,7 @@ public class HTTPClient {
         }
         try {
             JsonElement result =
-                    api.request("blockchain.transaction.broadcast", args(rawTx))
-                            .get(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+                    api.broadcast(args(rawTx)).get(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
             return result == null ? null : ok(result);
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();

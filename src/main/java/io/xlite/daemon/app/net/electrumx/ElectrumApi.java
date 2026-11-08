@@ -32,6 +32,14 @@ public interface ElectrumApi extends AutoCloseable {
      */
     List<CompletableFuture<JsonElement>> batch(List<Call> calls);
 
+    /**
+     * Broadcast a raw transaction. A single-session client sends it once; a pool sends it to every
+     * healthy provider.
+     */
+    default CompletableFuture<JsonElement> broadcast(JsonArray params) {
+        return request("blockchain.transaction.broadcast", params);
+    }
+
     @Override
     void close();
 }

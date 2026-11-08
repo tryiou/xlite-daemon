@@ -17,9 +17,8 @@ import io.xlite.daemon.app.net.api.JSONRPCServer;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 import io.xlite.daemon.app.net.electrumx.ElectrumApi;
-import io.xlite.daemon.app.net.electrumx.ElectrumClient;
-import io.xlite.daemon.app.net.electrumx.ElectrumEndpoints;
 import io.xlite.daemon.app.net.electrumx.HistoryEngine;
+import io.xlite.daemon.app.net.electrumx.ProviderPool;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetNetworkParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
@@ -52,7 +51,6 @@ import org.bitcoinj.wallet.Wallet;
 import org.json.JSONArray;
 
 import java.math.BigDecimal;
-import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -139,7 +137,7 @@ public final class CoinInstance {
             new ConcurrentHashMap<>();
     private volatile HistoryEngine historyEngine;
 
-    /** The coin's single native provider connection; null until the engine starts. */
+    /** The coin's provider pool; null until discovery supplies candidates. */
     private volatile ElectrumApi electrumApi;
 
     private volatile boolean providerStopped;
@@ -148,6 +146,9 @@ public final class CoinInstance {
      * Set once the wallet exists, so a late provider can start history on the right address set.
      */
     private volatile boolean walletReady;
+
+    /** Discovery notifies this coin when a new service-node ping arrives. */
+    private final Runnable discoveryListener = this::onDiscoveryChanged;
 
     private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
             new CopyOnWriteArrayList<>();
@@ -432,6 +433,7 @@ public final class CoinInstance {
     }
 
     public void deinit() {
+        DiscoveryService.getInstance().removeListener(discoveryListener);
         providerStopped = true;
         walletReady = false;
         if (getTicker() == getActiveBlocknetNetwork() && blocknetPeerGroup != null) {
@@ -645,80 +647,54 @@ public final class CoinInstance {
     }
 
     /**
-     * Opens the coin's provider session before the wallet exists.
+     * Builds the coin's provider pool from the discovered endpoints.
      *
-     * <p>Address discovery asks the provider which derived addresses have funds, so the session has
-     * to be usable before {@code createWallet} runs. The history engine attaches to this same
-     * session afterwards; one connection per coin either way.
+     * <p>Address discovery asks the provider which derived addresses have funds, so a pool has to
+     * be usable before {@code createWallet} runs. The history engine attaches to the same pool
+     * afterwards; the pool keeps one primary and all other probed providers as standbys.
      */
-    private void startProviderSession() {
+    private synchronized void startProviderSession() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
         if (networkParameters == null) {
             LOGGER.warning("[provider] no network parameters for " + tickerName);
             return;
         }
-        if (electrumApi != null || providerStopped) {
+        if (providerStopped) {
             return;
         }
+        ElectrumApi api = electrumApi;
+        if (api instanceof ProviderPool pool) {
+            pool.updateCandidates(DiscoveryService.getInstance().providersFor(tickerName));
+            return;
+        }
+        if (api != null) {
+            return;
+        }
+        DiscoveryService.getInstance().addListener(discoveryListener);
         List<ProviderEndpoint> providers = DiscoveryService.getInstance().providersFor(tickerName);
         if (providers.isEmpty()) {
             LOGGER.info("[provider] waiting for discovery for " + tickerName);
-            waitForProvider(tickerName);
             return;
         }
-        startProvider(providers.get(0), tickerName);
+        startProviderPool(providers, tickerName);
     }
 
-    /** Opens the session for a discovered endpoint. The provider pool will own this later. */
-    private synchronized void startProvider(ProviderEndpoint provider, String tickerName) {
-        if (electrumApi != null || providerStopped) {
-            return;
-        }
-        try {
-            URI uri = ElectrumEndpoints.websocket(provider.baseUrl(), tickerName);
-            ElectrumClient client = new ElectrumClient(uri);
-            electrumApi = client;
-            client.start();
-            LOGGER.info(
-                    "[provider] native session for "
-                            + tickerName
-                            + " via "
-                            + uri
-                            + " (discovery "
-                            + provider.pubkeyHex().substring(0, 8)
-                            + "…)");
-            startHistoryEngine();
-        } catch (RuntimeException e) {
-            LOGGER.log(
-                    java.util.logging.Level.SEVERE,
-                    "[provider] cannot start the session for " + tickerName,
-                    e);
-        }
+    /** Creates the coin's provider pool and lets it start probing the discovered endpoints. */
+    private void startProviderPool(List<ProviderEndpoint> providers, String tickerName) {
+        ProviderPool pool = new ProviderPool(tickerName);
+        electrumApi = pool;
+        pool.updateCandidates(providers);
+        LOGGER.info(
+                "[provider] pool started for "
+                        + tickerName
+                        + " with "
+                        + providers.size()
+                        + " candidate(s)");
+        startHistoryEngine();
     }
 
-    /** Retries discovery until an endpoint for this coin appears. */
-    private void waitForProvider(String tickerName) {
-        Thread worker =
-                new Thread(
-                        () -> {
-                            while (!providerStopped && electrumApi == null) {
-                                try {
-                                    Thread.sleep(5_000);
-                                } catch (InterruptedException e) {
-                                    Thread.currentThread().interrupt();
-                                    return;
-                                }
-                                List<ProviderEndpoint> providers =
-                                        DiscoveryService.getInstance().providersFor(tickerName);
-                                if (!providers.isEmpty()) {
-                                    startProvider(providers.get(0), tickerName);
-                                    return;
-                                }
-                            }
-                        },
-                        "provider-discovery-" + tickerName);
-        worker.setDaemon(true);
-        worker.start();
+    private void onDiscoveryChanged() {
+        startProviderSession();
     }
 
     /**
