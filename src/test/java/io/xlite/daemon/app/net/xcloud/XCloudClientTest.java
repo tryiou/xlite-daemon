@@ -53,6 +53,8 @@ class XCloudClientTest {
                         + "\"value\":7,\"address\":\"D-address\"}]},\"error\":null}");
         provider.respond("/xr/BLOCK/xrgetblockcount", "42");
         provider.respond("/xr/BLOCK/xrgetblockhash", "\"hash\"");
+        provider.respond("/xr/BLOCK/xrgetblock", "{\"hash\":\"block-hash\"}");
+        provider.respond("/xr/BLOCK/xrgetrawmempool", "[\"aa\"]");
         provider.respond("/xr/BLOCK/xrgettransactions", "[{\"txid\":\"bb\"}]");
         provider.respond("/xr/BLOCK/xrsendtransaction", "\"txid\"");
         client = new XCloudClient("http://127.0.0.1:" + provider.port() + "/", "block");
@@ -108,6 +110,14 @@ class XCloudClientTest {
         assertEquals("hash", client.blockHash(7));
         assertEquals("bb", client.transactions(List.of("bb")).get(0).get("txid").getAsString());
         assertEquals("txid", client.sendTransaction("00"));
+    }
+
+    @Test
+    void blockAndMempoolReadTheChainSurface() throws Exception {
+        assertEquals(
+                "block-hash",
+                client.block("block-hash", 1).getAsJsonObject().get("hash").getAsString());
+        assertTrue(client.rawMempool(false).isJsonArray());
     }
 
     @Test

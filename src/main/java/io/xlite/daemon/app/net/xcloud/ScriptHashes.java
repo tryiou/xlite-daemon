@@ -1,4 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 import org.bitcoinj.core.Address;
 import org.bitcoinj.core.NetworkParameters;
@@ -11,12 +11,11 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 
 /**
- * Script hashes as ElectrumX names them.
+ * Script hashes and ownership tokens.
  *
- * <p>The indexer never sees addresses: it indexes {@code sha256(scriptPubKey)}. A subscription or a
- * history query therefore needs the same script the wallet would pay to, hashed and byte-reversed
- * for the wire. Ownership checks inside a transaction use hashX (the first eleven bytes of the same
- * digest, in forward order), which is what ElectrumX's own history code compares.
+ * <p>The index never sees addresses: it indexes {@code sha256(scriptPubKey)}. A history query names
+ * the script the wallet would pay to. Ownership checks inside a transaction use hashX (the first
+ * eleven bytes of the same digest, in forward order).
  */
 public final class ScriptHashes {
 

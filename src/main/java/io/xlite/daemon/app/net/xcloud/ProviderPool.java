@@ -1,7 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
-
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
+package io.xlite.daemon.app.net.xcloud;
 
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 
@@ -9,25 +6,36 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 /**
  * All discovered providers for one coin, with one primary and warm standbys.
  *
- * <p>The pool owns the probes, chooses the primary, and forwards the primary's connection and
- * notification events to the history engine. Reads go to the primary; a transaction broadcast is
- * sent to every healthy provider so a single dead endpoint cannot swallow a send.
+ * <p>The pool owns the probes and chooses the primary from the endpoints that answered {@code
+ * /xrs/ping} and agree on genesis. Reads go to the primary's {@link XCloudClient}; a transaction
+ * broadcast is sent to every healthy provider so a single dead endpoint cannot swallow a send.
  *
  * <p>Genesis is agreed by provider quorum ({@link GenesisQuorum}). A provider on another chain is
- * never promoted. Weak or unverified sets are served and reported, not hidden.
+ * never promoted. Weak or unverified sets are served and reported, not hidden. Probes are repeated
+ * on a timer: the probe itself never retries.
  */
-public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
+public class ProviderPool implements ProviderProbe.Listener {
+
+    /** Called when the primary appears, disappears or changes. */
+    public interface Listener {
+        void onReady();
+
+        void onLost();
+    }
 
     /** Safety cap: the current network has three clearnet XRouter nodes, not eighty. */
     public static final int DEFAULT_MAX_PROVIDERS = 8;
+
+    private static final long RECHECK_SECONDS = 10;
 
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
@@ -36,11 +44,11 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
     private final int maxProviders;
     private final Object lock = new Object();
     private final Map<String, ProviderProbe> probes = new LinkedHashMap<>();
+    private final ScheduledExecutorService recheck;
 
     private volatile ProviderProbe primary;
-    private volatile ElectrumClient.Listener listener;
+    private volatile Listener listener;
     private volatile boolean closed;
-    private volatile boolean primaryNotified;
 
     private volatile String agreedGenesis;
     private volatile GenesisQuorum.Status genesisStatus = GenesisQuorum.Status.UNVERIFIED;
@@ -52,12 +60,17 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
     ProviderPool(String ticker, int maxProviders) {
         this.ticker = ticker;
         this.maxProviders = maxProviders;
+        this.recheck =
+                Executors.newSingleThreadScheduledExecutor(
+                        runnable -> daemonThread(runnable, "provider-recheck-" + ticker));
+        this.recheck.scheduleWithFixedDelay(
+                this::recheckProbes, RECHECK_SECONDS, RECHECK_SECONDS, TimeUnit.SECONDS);
     }
 
     /**
      * Adds candidates to the pool and starts probing them. Safe to call on every discovery update;
-     * known public keys are ignored. It never removes a connected provider, because a live session
-     * is better evidence than an ageing ping.
+     * known public keys are ignored. It never removes a live provider, because a live session is
+     * better evidence than an ageing ping.
      */
     public void updateCandidates(List<ProviderEndpoint> candidates) {
         synchronized (lock) {
@@ -72,56 +85,80 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
                     continue;
                 }
                 try {
-                    ProviderProbe probe = new ProviderProbe(endpoint, ticker, this);
+                    ProviderProbe probe = createProbe(endpoint);
                     probes.put(endpoint.pubkeyHex(), probe);
                     LOGGER.info("[provider-" + ticker + "] probing " + endpoint.baseUrl());
                     probe.start();
-                } catch (RuntimeException e) {
+                } catch (RuntimeException error) {
                     LOGGER.warning(
                             "[provider-"
                                     + ticker
                                     + "] cannot probe "
                                     + endpoint.baseUrl()
                                     + ": "
-                                    + e.getMessage());
+                                    + error.getMessage());
                 }
             }
         }
     }
 
+    /** Test seam: a pool test supplies a probe that answers without a socket. */
+    ProviderProbe createProbe(ProviderEndpoint endpoint) {
+        return new ProviderProbe(endpoint, ticker, this);
+    }
+
     @Override
     public void onProbeChanged(ProviderProbe probe) {
+        Notification notification;
         synchronized (lock) {
             if (closed) {
                 return;
             }
-            recomputeGenesis();
-            if (primary != null && !eligible(primary)) {
-                notifyDisconnected();
-                primary = null;
-            }
-            if (primary == null) {
-                ProviderProbe next = firstEligible();
-                if (next != null) {
-                    primary = next;
-                    LOGGER.info(
-                            "[provider-"
-                                    + ticker
-                                    + "] primary "
-                                    + next.endpoint().baseUrl()
-                                    + " ("
-                                    + genesisStatus
-                                    + ")");
-                    notifyConnected();
-                }
+            notification = elect();
+        }
+        if (notification.lost() != null) {
+            notification.lost().onLost();
+        }
+        if (notification.ready() != null) {
+            notification.ready().onReady();
+        }
+    }
+
+    private record Notification(Listener lost, Listener ready) {}
+
+    /** Recomputes the primary and says which listener events the change requires. */
+    private Notification elect() {
+        recomputeGenesis();
+        ProviderProbe previous = primary;
+        if (primary != null && !eligible(primary)) {
+            primary = null;
+        }
+        if (primary == null) {
+            ProviderProbe next = firstEligible();
+            if (next != null) {
+                primary = next;
+                LOGGER.info(
+                        "[provider-"
+                                + ticker
+                                + "] primary "
+                                + next.endpoint().baseUrl()
+                                + " ("
+                                + genesisStatus
+                                + ")");
             }
         }
+        Listener current = listener;
+        if (previous == primary || current == null) {
+            return new Notification(null, null);
+        }
+        return new Notification(
+                previous == null ? null : current, primary == null ? null : current);
     }
 
     private void recomputeGenesis() {
         Map<String, String> byPubkey = new LinkedHashMap<>();
         for (ProviderProbe probe : probes.values()) {
-            if (probe.status() == ProviderStatus.WS_OK && probe.genesis() != null) {
+            if (probe.status() == ProviderStatus.READY && probe.genesis() != null) {
                 byPubkey.put(probe.endpoint().pubkeyHex(), probe.genesis());
             }
         }
@@ -142,52 +179,45 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
     }
 
     private boolean eligible(ProviderProbe probe) {
-        return probe.status() == ProviderStatus.WS_OK
+        return probe.status() == ProviderStatus.READY
                 && (agreedGenesis == null || agreedGenesis.equals(probe.genesis()));
     }
 
     private ProviderProbe firstEligible() {
         for (ProviderProbe probe : probes.values()) {
-            if (eligible(probe) && probe.isConnected()) {
+            if (eligible(probe)) {
                 return probe;
             }
         }
         return null;
     }
 
-    private void notifyConnected() {
-        ElectrumClient.Listener current = listener;
-        if (current != null && primary != null) {
-            primaryNotified = true;
-            current.onConnected();
+    private void recheckProbes() {
+        List<ProviderProbe> current;
+        synchronized (lock) {
+            if (closed) {
+                return;
+            }
+            current = new ArrayList<>(probes.values());
+        }
+        for (ProviderProbe probe : current) {
+            try {
+                probe.start();
+            } catch (RuntimeException error) {
+                LOGGER.fine(
+                        "[provider-"
+                                + ticker
+                                + "] recheck failed for "
+                                + probe.endpoint().baseUrl()
+                                + ": "
+                                + error.getMessage());
+            }
         }
     }
 
-    private void notifyDisconnected() {
-        ElectrumClient.Listener current = listener;
-        if (current != null && primaryNotified) {
-            primaryNotified = false;
-            current.onDisconnected();
-        }
-    }
-
-    @Override
-    public void onNotification(ProviderProbe probe, String method, JsonArray params) {
-        ElectrumClient.Listener current = listener;
-        if (current != null && probe == primary) {
-            current.onNotification(method, params);
-        }
-    }
-
-    @Override
-    public void setListener(ElectrumClient.Listener newListener) {
+    public void setListener(Listener newListener) {
         synchronized (lock) {
             listener = newListener;
-            if (newListener != null && primary != null && primary.isConnected()) {
-                // HistoryEngine.start reconciles once when it attaches to a live session; record
-                // that so a later disconnect still closes readiness.
-                primaryNotified = true;
-            }
         }
     }
 
@@ -211,7 +241,7 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
                                 probe.endpoint().port(),
                                 probe.status().name(),
                                 probe == primary,
-                                probe.isConnected(),
+                                probe.isReady(),
                                 probe.genesis(),
                                 probe.detail()));
             }
@@ -226,68 +256,48 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
         }
     }
 
-    @Override
-    public void start() {
-        // Probes start when candidates are added, before the history engine attaches.
-    }
-
-    @Override
-    public boolean isConnected() {
+    /** The primary's HTTP client, or null while no provider is ready on the agreed chain. */
+    public XCloudClient client() {
         ProviderProbe current = primary;
-        return current != null && current.isConnected();
+        return current == null ? null : current.client();
     }
 
-    @Override
-    public CompletableFuture<JsonElement> request(String method, JsonArray params) {
-        ProviderProbe current = primary;
-        if (current == null) {
-            return CompletableFuture.failedFuture(
-                    new ElectrumUnavailableException("no provider for " + ticker));
-        }
-        return current.request(method, params);
-    }
-
-    @Override
-    public List<CompletableFuture<JsonElement>> batch(List<Call> calls) {
-        ProviderProbe current = primary;
-        if (current == null) {
-            RuntimeException error = new ElectrumUnavailableException("no provider for " + ticker);
-            List<CompletableFuture<JsonElement>> failed = new ArrayList<>();
-            for (int index = 0; index < calls.size(); index++) {
-                failed.add(CompletableFuture.failedFuture(error));
-            }
-            return failed;
-        }
-        return current.batch(calls);
-    }
-
-    @Override
-    public CompletableFuture<JsonElement> broadcast(JsonArray params) {
+    /**
+     * Sends a raw transaction to every ready provider on the agreed chain.
+     *
+     * @return the first successful answer
+     * @throws XCloudException when every provider refused or was unreachable
+     */
+    public String broadcast(String hex) throws XCloudException {
         List<ProviderProbe> healthy = healthy();
         if (healthy.isEmpty()) {
-            return CompletableFuture.failedFuture(
-                    new ElectrumUnavailableException("no provider for " + ticker));
+            throw new XCloudException(0, 0, "no provider for " + ticker, null);
         }
-        CompletableFuture<JsonElement> first = new CompletableFuture<>();
-        AtomicInteger remaining = new AtomicInteger(healthy.size());
+        String success = null;
+        XCloudException failure = null;
         for (ProviderProbe probe : healthy) {
-            probe.request("blockchain.transaction.broadcast", params)
-                    .whenComplete((value, error) -> {
-                        if (error == null) {
-                            first.complete(value);
-                        } else if (remaining.decrementAndGet() == 0) {
-                            first.completeExceptionally(error);
-                        }
-                    });
+            try {
+                String answer = probe.client().sendTransaction(hex);
+                if (success == null) {
+                    success = answer;
+                }
+            } catch (XCloudException error) {
+                failure = error;
+            }
         }
-        return first;
+        if (success != null) {
+            return success;
+        }
+        throw failure == null
+                ? new XCloudException(0, 0, "broadcast failed for " + ticker, null)
+                : failure;
     }
 
     private List<ProviderProbe> healthy() {
         synchronized (lock) {
             List<ProviderProbe> out = new ArrayList<>();
             for (ProviderProbe probe : probes.values()) {
-                if (eligible(probe) && probe.isConnected()) {
+                if (eligible(probe)) {
                     out.add(probe);
                 }
             }
@@ -295,7 +305,6 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
         }
     }
 
-    @Override
     public void close() {
         List<ProviderProbe> current;
         synchronized (lock) {
@@ -308,8 +317,15 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
             primary = null;
             listener = null;
         }
+        recheck.shutdownNow();
         for (ProviderProbe probe : current) {
             probe.close();
         }
+    }
+
+    private static Thread daemonThread(Runnable runnable, String name) {
+        Thread thread = new Thread(runnable, name);
+        thread.setDaemon(true);
+        return thread;
     }
 }

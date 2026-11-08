@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 import com.subgraph.orchid.encoders.Hex;
 
 import io.xlite.daemon.app.net.CoinInstance;
-import io.xlite.daemon.app.net.electrumx.HistoryEngine;
+import io.xlite.daemon.app.net.xcloud.HistoryEngine;
 import io.xlite.daemon.app.util.AddressBalance;
 
 import org.bitcoinj.core.Address;

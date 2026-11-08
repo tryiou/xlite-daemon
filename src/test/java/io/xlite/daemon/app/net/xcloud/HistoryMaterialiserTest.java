@@ -1,4 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;

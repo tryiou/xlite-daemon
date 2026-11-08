@@ -143,8 +143,8 @@ public final class DiscoveryService {
 
     /**
      * Running service nodes that advertise a wallet endpoint for {@code ticker}. The claim is a
-     * hint: the pool still has to complete the {@code /ws/<ticker>} handshake. TLS-only nodes are
-     * excluded until the wallet can verify their certificates.
+     * hint: the pool still has to answer {@code /xrs/ping}. TLS-only nodes are excluded until the
+     * wallet can verify their certificates.
      */
     public List<ProviderEndpoint> providersFor(String ticker) {
         long nowSeconds = System.currentTimeMillis() / 1000L;

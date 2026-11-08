@@ -1,4 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,7 +28,7 @@ final class GenesisQuorum {
     private GenesisQuorum() {}
 
     /**
-     * @param genesisByPubkey genesis reported by each WS_OK provider, keyed by its public key
+     * @param genesisByPubkey genesis reported by each READY provider, keyed by its public key
      */
     static Result evaluate(Map<String, String> genesisByPubkey) {
         Map<String, Integer> counts = count(genesisByPubkey);

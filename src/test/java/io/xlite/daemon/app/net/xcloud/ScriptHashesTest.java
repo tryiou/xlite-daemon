@@ -1,12 +1,9 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import org.junit.jupiter.api.Test;
-
-import java.net.URI;
 
 class ScriptHashesTest {
 
@@ -28,25 +25,5 @@ class ScriptHashesTest {
         assertEquals("e2f6c234985456932db846", ScriptHashes.hashXFromScriptHex(P2PKH_SCRIPT));
         assertNull(ScriptHashes.hashXFromScriptHex("not-hex"));
         assertNull(ScriptHashes.hashXFromScriptHex(""));
-    }
-
-    @Test
-    void websocketEndpointKeepsSchemeAndAppendsTheCoin() {
-        assertEquals(
-                URI.create("ws://127.0.0.1:5000/ws/BLOCK"),
-                ElectrumEndpoints.websocket("http://127.0.0.1:5000/", "BLOCK"));
-        assertEquals(
-                URI.create("wss://hub.example/ws/XVG"),
-                ElectrumEndpoints.websocket("https://hub.example", "xvg"));
-        assertEquals(
-                URI.create("ws://hub.example:8080/base/ws/LTC"),
-                ElectrumEndpoints.websocket("ws://hub.example:8080/base", "LTC"));
-    }
-
-    @Test
-    void websocketEndpointRejectsUnknownSchemes() {
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> ElectrumEndpoints.websocket("localhost:5000", "BLOCK"));
     }
 }

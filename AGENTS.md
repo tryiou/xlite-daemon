@@ -9,26 +9,31 @@ commands, gates, style, and conventions.
 ## Architecture invariants
 
 - **Discovery is the only provider path.** Service nodes are learned from
-  signed P2P `snlp`/`snp`/`snr` pings; the advertised host and port become
-  `ws://host:port/ws/<TICKER>`. There is no base URL setting. `--addnode`
-  adds P2P peers and `--noseed` suppresses the built-in seed list.
-- **Provider pool per coin.** Every discovered endpoint is probed; one primary serves
-  history, unspents, transactions and the tip, and the rest stay warm as standbys.
-  A dead primary is replaced by the next provider on the agreed chain. Broadcasts
-  go to every healthy provider. Genesis is agreed by quorum; a weak or unverified
-  set is served and reported, never hidden.
+  signed P2P `snlp`/`snp`/`snr` pings; the advertised host and port form the
+  HTTP provider base URL. Chain data comes from `/xr/<TICKER>/…` and the index
+  from `/xrs/…` on that same service node. There is no base URL setting.
+  `--addnode` adds P2P peers and `--noseed` suppresses the built-in seed list.
+- **Provider pool per coin.** Every discovered endpoint is probed with
+  `/xrs/ping`; one primary serves history, unspents, transactions, blocks and
+  the tip, and the rest stay warm as standbys. A dead primary is replaced by the
+  next provider on the agreed chain. Broadcasts go to every healthy provider.
+  Genesis is agreed by quorum; a weak or unverified set is served and reported,
+  never hidden.
+- **XRouter is the chain-data path.** The wallet reads and writes chain data
+  through the service node's HTTP `/xr` routes and polls the index through
+  `/xrs`; there is no WebSocket and no ElectrumX transport. History is polled
+  with `since_height`, not pushed by a subscription. The Blocknet P2P layer is
+  used only to discover service nodes; keep the XRouter service-call code, do
+  not delete or prune it.
 - **No local chain.** SPV/p2p chain startup is not part of the wallet path. Do
   not reintroduce a block store as a data source.
 - **Local startup.** Wallets and listeners come up without waiting for the
   provider. The master endpoint starts after the coin-init pass or its timeout.
 - **Readiness is per method.** `isInstanceRunning()` reflects the provider
-  session. Wallet-local methods always answer; chain-data methods are gated
-  while the session is down. History is reported separately.
-- **Retry is permanent.** The client reconnects with capped, jittered backoff;
-  there is no terminal "not served" state.
-- **XRouter is reserved.** `net/xrouter/` is not part of the wallet data path.
-  The Blocknet P2P layer is used only to discover service nodes; keep the
-  XRouter service-call code, do not delete or prune it.
+  pool's primary. Wallet-local methods always answer; chain-data methods are
+  gated while the pool has no ready provider. History is reported separately.
+- **Retry is permanent.** The pool re-probes discovered endpoints; there is no
+  terminal "not served" state.
 
 ## Contributor commands
 
@@ -91,7 +96,7 @@ src/main/java/io/xlite/daemon/app/
   net/            CoinInstance, CoinTicker, protocols, xrouter
   net/api/        JSON-RPC servers (master, per-coin, HTTP client)
   net/discovery/  P2P service-node discovery, signed pings, provider endpoints
-  net/electrumx/  provider pool, probes, provider session, history engine
+  net/xcloud/     provider pool, probes, provider session, history engine
   util/           config, logging, ports, discovery, helpers
   wallet/         WalletHelper
 ```

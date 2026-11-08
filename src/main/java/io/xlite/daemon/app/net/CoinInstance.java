@@ -16,13 +16,12 @@ import io.xlite.daemon.app.net.api.JSONRPCController;
 import io.xlite.daemon.app.net.api.JSONRPCServer;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
-import io.xlite.daemon.app.net.electrumx.ElectrumApi;
-import io.xlite.daemon.app.net.electrumx.HistoryEngine;
-import io.xlite.daemon.app.net.electrumx.ProviderPool;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetNetworkParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeerGroup;
+import io.xlite.daemon.app.net.xcloud.HistoryEngine;
+import io.xlite.daemon.app.net.xcloud.ProviderPool;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.AddressBalance;
@@ -138,7 +137,7 @@ public final class CoinInstance {
     private volatile HistoryEngine historyEngine;
 
     /** The coin's provider pool; null until discovery supplies candidates. */
-    private volatile ElectrumApi electrumApi;
+    private volatile ProviderPool providerPool;
 
     private volatile boolean providerStopped;
 
@@ -471,15 +470,15 @@ public final class CoinInstance {
         }
         HistoryEngine engine = historyEngine;
         if (engine != null) {
-            // The engine owns the session it was constructed with and closes it.
+            // The engine owns the pool it was constructed with and closes it.
             engine.close();
             historyEngine = null;
-            electrumApi = null;
+            providerPool = null;
         } else {
-            ElectrumApi api = electrumApi;
-            if (api != null) {
-                api.close();
-                electrumApi = null;
+            ProviderPool pool = providerPool;
+            if (pool != null) {
+                pool.close();
+                providerPool = null;
             }
         }
     }
@@ -662,12 +661,9 @@ public final class CoinInstance {
         if (providerStopped) {
             return;
         }
-        ElectrumApi api = electrumApi;
-        if (api instanceof ProviderPool pool) {
+        ProviderPool pool = providerPool;
+        if (pool != null) {
             pool.updateCandidates(DiscoveryService.getInstance().providersFor(tickerName));
-            return;
-        }
-        if (api != null) {
             return;
         }
         DiscoveryService.getInstance().addListener(discoveryListener);
@@ -682,7 +678,7 @@ public final class CoinInstance {
     /** Creates the coin's provider pool and lets it start probing the discovered endpoints. */
     private void startProviderPool(List<ProviderEndpoint> providers, String tickerName) {
         ProviderPool pool = new ProviderPool(tickerName);
-        electrumApi = pool;
+        providerPool = pool;
         pool.updateCandidates(providers);
         LOGGER.info(
                 "[provider] pool started for "
@@ -712,8 +708,8 @@ public final class CoinInstance {
             LOGGER.warning("[history] no network parameters for " + tickerName);
             return;
         }
-        ElectrumApi api = electrumApi;
-        if (api == null) {
+        ProviderPool pool = providerPool;
+        if (pool == null) {
             LOGGER.info("[history] waiting for provider session for " + tickerName);
             return;
         }
@@ -729,7 +725,7 @@ public final class CoinInstance {
                     new HistoryEngine(
                             tickerName,
                             networkParameters,
-                            api,
+                            pool,
                             new EngineSink(),
                             address -> {
                                 Address parsed =
@@ -755,15 +751,15 @@ public final class CoinInstance {
         return historyEngine;
     }
 
-    /** The coin's one native provider connection, or null while it is not configured. */
-    public ElectrumApi getElectrumApi() {
-        return electrumApi;
+    /** The coin's provider pool, or null while discovery has not supplied one. */
+    public ProviderPool getProviderPool() {
+        return providerPool;
     }
 
     /** Secret-free provider snapshot for the master RPC; null before discovery creates a pool. */
     public ProviderPool.State providerSnapshot() {
-        ElectrumApi api = electrumApi;
-        return api instanceof ProviderPool pool ? pool.snapshot() : null;
+        ProviderPool pool = providerPool;
+        return pool == null ? null : pool.snapshot();
     }
 
     /** Replace the whole history snapshot atomically; readers keep a consistent map. */
@@ -1575,8 +1571,8 @@ public final class CoinInstance {
         }
 
         // Without a session there is nothing to scan; the next onReady retries.
-        ElectrumApi api = electrumApi;
-        if (api == null || !api.isConnected()) {
+        ProviderPool pool = providerPool;
+        if (pool == null || pool.client() == null) {
             LOGGER.fine("[coin-" + currency + "] Provider not connected, deferring discovery");
             return false;
         }
@@ -1613,7 +1609,7 @@ public final class CoinInstance {
                             + "keeping current count: "
                             + currentCount);
         }
-        return api.isConnected() && discoveryService.wasComplete();
+        return pool.client() != null && discoveryService.wasComplete();
     }
 
     /**
@@ -1653,8 +1649,8 @@ public final class CoinInstance {
      * error instead.
      */
     public boolean isInstanceRunning() {
-        ElectrumApi api = electrumApi;
-        return api != null && api.isConnected();
+        ProviderPool pool = providerPool;
+        return pool != null && pool.client() != null;
     }
 
     public static void setAddressDiscoveryEnabled(boolean enabled) {

@@ -30,8 +30,8 @@ import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
-import io.xlite.daemon.app.net.electrumx.ProviderPool;
-import io.xlite.daemon.app.net.electrumx.ProviderState;
+import io.xlite.daemon.app.net.xcloud.ProviderPool;
+import io.xlite.daemon.app.net.xcloud.ProviderState;
 import io.xlite.daemon.app.util.ConfigHelper;
 
 import java.nio.charset.StandardCharsets;

@@ -23,7 +23,7 @@ import java.util.Locale;
  * the xCloud {@code {result, error}} envelope; the chain surface answers the bare result. Every
  * failure is surfaced as {@link XCloudException} so the probe and the engine can classify it.
  */
-public final class XCloudClient {
+public class XCloudClient {
 
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 60_000;
@@ -92,6 +92,14 @@ public final class XCloudClient {
 
     public String blockHash(int height) throws XCloudException {
         return post("/xr/" + ticker + "/xrgetblockhash", params(height)).getAsString();
+    }
+
+    public JsonElement block(String hash, int verbosity) throws XCloudException {
+        return post("/xr/" + ticker + "/xrgetblock", params(hash, verbosity));
+    }
+
+    public JsonElement rawMempool(boolean verbose) throws XCloudException {
+        return post("/xr/" + ticker + "/xrgetrawmempool", params(verbose));
     }
 
     public List<JsonObject> transactions(List<String> txids) throws XCloudException {

@@ -1,4 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -19,9 +19,9 @@ import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 /**
- * Turns native ElectrumX history plus verbose transactions into wallet rows.
+ * Turns xCloud index history plus verbose transactions into wallet rows.
  *
- * <p>This is the wallet's own classification, not the indexer's: ElectrumX knows that a script
+ * <p>This is the wallet's own classification, not the indexer's: the index knows that a script
  * changed and at which height, while only the wallet knows which addresses it owns and therefore
  * what an input or output means. Ownership is decided by script hash, never by address spelling: a
  * BCH node reports cashaddr while the wallet may hold the legacy form, and both are the same

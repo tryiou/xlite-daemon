@@ -296,8 +296,8 @@ public final class AddressDiscoveryService {
      *
      * <p>This reads the RPC row shape ({@code txid}, {@code vout}, {@code confirmations}, {@code
      * value} in whole coins), because the probe consumes {@code getUtxosUncached}'s rendered
-     * output. The engine reads native {@code scripthash.listunspent} rows instead, so the two
-     * shapes are parsed where they are produced, not through a shared shape that fits neither.
+     * output. The engine reads the provider's native unspent rows instead, so the two shapes are
+     * parsed where they are produced, not through a shared shape that fits neither.
      */
     private UTXO parseUtxo(JsonObject row) {
         String address = requiredString(row, "address");

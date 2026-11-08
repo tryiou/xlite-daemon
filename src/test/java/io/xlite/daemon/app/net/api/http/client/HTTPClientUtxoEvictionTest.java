@@ -3,18 +3,17 @@ package io.xlite.daemon.app.net.api.http.client;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
-import io.xlite.daemon.app.net.electrumx.ElectrumApi;
-import io.xlite.daemon.app.net.electrumx.ScriptHashes;
+import io.xlite.daemon.app.net.xcloud.Account;
+import io.xlite.daemon.app.net.xcloud.XCloudClient;
+import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.UTXO;
 
-import org.bitcoinj.core.Address;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,11 +22,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CompletableFuture;
 
 /**
  * Eviction of provider-omitted addresses from the UTXO view.
@@ -55,58 +52,36 @@ public class HTTPClientUtxoEvictionTest {
     private CoinInstance coin;
     private String addrA;
     private String addrB;
-    private FakeApi api;
+    private FakeXCloudClient api;
 
-    /** One native session: per-scripthash unspent rows, no network. */
-    static final class FakeApi implements ElectrumApi {
-        final Map<String, JsonArray> rows = new HashMap<>();
+    /** One provider client: per-address unspent rows, no network. */
+    static final class FakeXCloudClient extends XCloudClient {
+        final Map<String, List<Utxo>> rows = new LinkedHashMap<>();
         boolean failing;
 
-        @Override
-        public void setListener(io.xlite.daemon.app.net.electrumx.ElectrumClient.Listener l) {}
-
-        @Override
-        public void start() {}
-
-        @Override
-        public boolean isConnected() {
-            return true;
+        FakeXCloudClient() {
+            super("http://127.0.0.1:1", "TEST");
         }
 
         @Override
-        public CompletableFuture<JsonElement> request(String method, JsonArray params) {
-            CompletableFuture<JsonElement> result = new CompletableFuture<>();
+        public List<Utxo> utxos(Account account) throws XCloudException {
             if (failing) {
-                result.completeExceptionally(new IllegalStateException("provider down"));
-                return result;
+                throw new XCloudException(0, 0, "provider down", null);
             }
-            result.complete(rows.getOrDefault(params.get(0).getAsString(), new JsonArray()));
-            return result;
+            return rows.getOrDefault(account.value(), List.of());
         }
-
-        @Override
-        public List<CompletableFuture<JsonElement>> batch(List<Call> calls) {
-            List<CompletableFuture<JsonElement>> futures = new ArrayList<>();
-            for (Call call : calls) {
-                futures.add(request(call.method(), call.params()));
-            }
-            return futures;
-        }
-
-        @Override
-        public void close() {}
     }
 
-    static final class FakeClient extends HTTPClient {
-        private final FakeApi api;
+    static final class FakeHttpClient extends HTTPClient {
+        private final FakeXCloudClient client;
 
-        FakeClient(FakeApi api) {
-            this.api = api;
+        FakeHttpClient(FakeXCloudClient client) {
+            this.client = client;
         }
 
         @Override
-        ElectrumApi api(CoinTicker ticker) {
-            return api;
+        XCloudClient client(CoinTicker ticker) {
+            return client;
         }
     }
 
@@ -125,7 +100,7 @@ public class HTTPClientUtxoEvictionTest {
         addrA = pairs.get(0).getAddress().toBase58();
         addrB = pairs.get(1).getAddress().toBase58();
         assertNotEquals(addrA, addrB);
-        api = new FakeApi();
+        api = new FakeXCloudClient();
     }
 
     private void installCoinConfig() {
@@ -166,22 +141,13 @@ public class HTTPClientUtxoEvictionTest {
         CoinInstance.getCoinInstances().clear();
     }
 
-    /** Publish the unspent rows for one address, keyed by its native script hash. */
+    /** Publish the unspent rows for one address. */
     private void setRows(String address, String txid, int vout) {
-        JsonArray entries = new JsonArray();
+        List<XCloudClient.Utxo> entries = new ArrayList<>();
         if (txid != null) {
-            JsonObject row = new JsonObject();
-            row.addProperty("tx_hash", txid);
-            row.addProperty("tx_pos", vout);
-            row.addProperty("height", 100);
-            row.addProperty("value", ROW_VALUE);
-            entries.add(row);
+            entries.add(new XCloudClient.Utxo(txid, vout, 100, false, ROW_VALUE, address));
         }
-        api.rows.put(scripthash(address), entries);
-    }
-
-    private String scripthash(String address) {
-        return ScriptHashes.scripthash(Address.fromString(coin.getNetworkParameters(), address));
+        api.rows.put(address, entries);
     }
 
     private static double balanceOf(CoinInstance c, String addr) {
@@ -203,7 +169,7 @@ public class HTTPClientUtxoEvictionTest {
 
     @Test
     void omittedAddressRowsAreEvictedOnNextFetch() {
-        FakeClient client = new FakeClient(api);
+        FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
         assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
@@ -223,7 +189,7 @@ public class HTTPClientUtxoEvictionTest {
 
     @Test
     void wholeCallFailureKeepsStoredRows() {
-        FakeClient client = new FakeClient(api);
+        FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
         api.failing = true;
@@ -233,7 +199,7 @@ public class HTTPClientUtxoEvictionTest {
 
     @Test
     void spentMarkedRowsSurviveEviction() {
-        FakeClient client = new FakeClient(api);
+        FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
         assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
@@ -248,7 +214,7 @@ public class HTTPClientUtxoEvictionTest {
 
     @Test
     void unspentRowsCarryTheRpcSurfaceFields() {
-        FakeClient client = new FakeClient(api);
+        FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 1);
         JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, new String[] {addrA});
         assertNotNull(rows);

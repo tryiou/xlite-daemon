@@ -159,13 +159,13 @@ built-in seed nodes (or only the peers given with `--noseed`), asks each peer
 for its service-node list, and verifies the signature on every ping. A ping
 supplies the node's XRouter host, port, TLS flag and advertised wallets.
 
-Each coin then opens a session to a discovered endpoint at
-`ws://host:port/ws/<TICKER>`. All discovered endpoints are probed; one primary
-serves the coin and the others stay warm as standbys. A failed primary is
-replaced automatically, and a transaction broadcast goes to every healthy
-provider. The advertised wallet list is a hint; the handshake is what proves a
-coin is served. TLS-only nodes are skipped until certificate verification
-exists.
+Each coin then talks HTTP to a discovered endpoint: chain data through
+`/xr/<TICKER>/…` and the address index through `/xrs/…`. All discovered
+endpoints are probed with `/xrs/ping`; one primary serves the coin and the
+others stay warm as standbys. A failed primary is replaced automatically, and a
+transaction broadcast goes to every healthy provider. The advertised wallet
+list is a hint; a successful ping is what proves a coin is served. TLS-only
+nodes are skipped until certificate verification exists.
 
 Genesis hashes are compared across providers. Three or more need a two-thirds
 majority; one provider is reported as unverified and two as weak, and are still

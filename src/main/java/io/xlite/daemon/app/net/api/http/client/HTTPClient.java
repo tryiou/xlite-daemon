@@ -3,15 +3,16 @@ package io.xlite.daemon.app.net.api.http.client;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.subgraph.orchid.encoders.Hex;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
-import io.xlite.daemon.app.net.electrumx.ElectrumApi;
-import io.xlite.daemon.app.net.electrumx.ElectrumApi.Call;
-import io.xlite.daemon.app.net.electrumx.ElectrumException;
-import io.xlite.daemon.app.net.electrumx.ScriptHashes;
+import io.xlite.daemon.app.net.xcloud.Account;
+import io.xlite.daemon.app.net.xcloud.ProviderPool;
+import io.xlite.daemon.app.net.xcloud.XCloudClient;
+import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.UTXO;
 
 import org.bitcoinj.core.Address;
@@ -24,40 +25,30 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 /**
  * The remote provider behind the coin's local RPC surface.
  *
- * <p>Every call is a native ElectrumX request on the coin's one provider connection. There is no
- * second transport and no fallback: a coin whose provider is unreachable returns {@code null},
- * which the existing handlers already read as "not ready". The local RPC contract is unchanged;
- * only the source of the data moved.
- *
- * <p>Stock ElectrumX has no block-by-hash and no raw mempool. Those two calls, plus {@code
- * getblockhash}, are answered by the node on the same socket; they are the node's own methods, not
- * a second endpoint.
+ * <p>Every call goes through the coin's {@link ProviderPool} to the {@link XCloudClient} for its
+ * primary provider. There is no second transport and no fallback: a coin whose provider is not
+ * ready returns {@code null}, which the existing handlers already read as "not ready". The local
+ * RPC contract is unchanged; only the source of the data moved.
  */
 public class HTTPClient {
 
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    private static final long REQUEST_TIMEOUT_SECONDS = 60;
-
     private final ConcurrentHashMap<CoinTicker, Long> lastFetchTimes = new ConcurrentHashMap<>();
 
     public HTTPClient() {}
 
-    /** Kept for callers that build one per channel; the connection is owned by the coin. */
+    /** Kept for callers that build one per channel; the pool is owned by the coin. */
     public void close() {
-        // The provider session is CoinInstance-owned and outlives every RPC channel.
+        // The provider pool is CoinInstance-owned and outlives every RPC channel.
     }
 
     // -- UTXOs -------------------------------------------------------------
@@ -112,111 +103,56 @@ public class HTTPClient {
     }
 
     private UtxoBatch fetchUtxos(CoinTicker coinTicker, String[] addresses) {
-        ElectrumApi api = api(coinTicker);
+        XCloudClient client = client(coinTicker);
         CoinInstance coin = CoinInstance.getInstance(coinTicker);
-        if (api == null || coin == null || coin.getNetworkParameters() == null) {
+        if (client == null || coin == null || coin.getNetworkParameters() == null) {
             return null;
         }
-        List<Call> calls = listUnspentCalls(coinTicker, coin.getNetworkParameters(), addresses);
-        if (calls == null) {
-            return null;
-        }
-        List<CompletableFuture<JsonElement>> futures = api.batch(calls);
         List<UTXO> utxos = new ArrayList<>();
         Set<String> returned = new HashSet<>();
-        for (int index = 0; index < addresses.length; index++) {
-            JsonElement result = awaitUtxos(coinTicker, addresses[index], futures.get(index));
-            if (result == null) {
+        for (String address : addresses) {
+            if (!isValidAddress(coin, address, coinTicker)) {
                 return null;
             }
-            if (collectUtxos(coinTicker, addresses[index], result, utxos) > 0) {
-                returned.add(addresses[index]);
+            List<XCloudClient.Utxo> rows;
+            try {
+                rows = client.utxos(Account.address(address));
+            } catch (XCloudException | RuntimeException error) {
+                logFailure(coinTicker, "getutxos", address, error);
+                return null;
+            }
+            if (!rows.isEmpty()) {
+                returned.add(address);
+            }
+            for (XCloudClient.Utxo row : rows) {
+                utxos.add(
+                        new UTXO(
+                                coinTicker,
+                                address,
+                                row.txid(),
+                                row.vout(),
+                                row.height(),
+                                row.value()));
             }
         }
         return new UtxoBatch(utxos, returned);
     }
 
-    /** One {@code scripthash.listunspent} call per address, or null when an address cannot hash. */
-    private static List<Call> listUnspentCalls(
-            CoinTicker coinTicker, NetworkParameters parameters, String[] addresses) {
-        List<Call> calls = new ArrayList<>();
-        for (String address : addresses) {
-            try {
-                calls.add(
-                        new Call(
-                                "blockchain.scripthash.listunspent",
-                                args(
-                                        ScriptHashes.scripthash(
-                                                Address.fromString(parameters, address)))));
-            } catch (RuntimeException error) {
-                LOGGER.warning(
-                        "[provider] "
-                                + CoinTickerUtils.tickerToString(coinTicker)
-                                + " cannot derive script hash for "
-                                + address
-                                + ": "
-                                + error.getMessage());
-                return null;
-            }
-        }
-        return calls;
-    }
-
-    private JsonElement awaitUtxos(
-            CoinTicker coinTicker, String address, CompletableFuture<JsonElement> future) {
-        JsonElement result;
+    private static boolean isValidAddress(
+            CoinInstance coin, String address, CoinTicker coinTicker) {
         try {
-            result = future.get(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException | TimeoutException error) {
-            // One line, no stack: an unserved coin is an expected state, not a programming fault.
-            Throwable cause = error.getCause() == null ? error : error.getCause();
-            String detail =
-                    cause.getMessage() == null
-                            ? cause.getClass().getSimpleName()
-                            : cause.getMessage();
+            Address.fromString(coin.getNetworkParameters(), address);
+            return true;
+        } catch (RuntimeException error) {
             LOGGER.warning(
                     "[provider] "
                             + CoinTickerUtils.tickerToString(coinTicker)
-                            + " listunspent failed for "
+                            + " cannot parse address "
                             + address
                             + ": "
-                            + detail);
-            return null;
+                            + error.getMessage());
+            return false;
         }
-        if (result == null || !result.isJsonArray()) {
-            LOGGER.warning(
-                    "[provider] "
-                            + CoinTickerUtils.tickerToString(coinTicker)
-                            + " malformed listunspent for "
-                            + address);
-            return null;
-        }
-        return result;
-    }
-
-    /** Appends one address's unspent rows; returns how many were appended. */
-    private static int collectUtxos(
-            CoinTicker coinTicker, String address, JsonElement result, List<UTXO> utxos) {
-        int added = 0;
-        for (JsonElement element : result.getAsJsonArray()) {
-            if (!element.isJsonObject()) {
-                continue;
-            }
-            JsonObject row = element.getAsJsonObject();
-            utxos.add(
-                    new UTXO(
-                            coinTicker,
-                            address,
-                            row.get("tx_hash").getAsString(),
-                            row.get("tx_pos").getAsInt(),
-                            row.get("height").getAsInt(),
-                            row.get("value").getAsLong()));
-            added++;
-        }
-        return added;
     }
 
     private JsonArray renderUtxos(CoinTicker coinTicker, List<UTXO> utxos) {
@@ -293,37 +229,45 @@ public class HTTPClient {
     }
 
     private JsonObject transaction(CoinTicker coinTicker, String txid, boolean verbose) {
-        JsonElement result = call(coinTicker, "blockchain.transaction.get", args(txid, verbose));
+        JsonElement result =
+                call(
+                        coinTicker,
+                        "transaction",
+                        client -> {
+                            List<JsonObject> transactions = client.transactions(List.of(txid));
+                            if (transactions.isEmpty()) {
+                                return null;
+                            }
+                            JsonObject decoded = transactions.get(0);
+                            if (verbose) {
+                                return decoded;
+                            }
+                            JsonElement hex = decoded.get("hex");
+                            return hex == null || hex.isJsonNull() ? decoded : hex;
+                        });
         return result == null ? null : ok(result);
     }
 
     public JsonObject sendRawTransaction(CoinTicker coinTicker, String rawTx) {
-        ElectrumApi api = api(coinTicker);
-        if (api == null) {
+        ProviderPool pool = pool(coinTicker);
+        if (pool == null || pool.client() == null) {
             return null;
         }
         try {
-            JsonElement result =
-                    api.broadcast(args(rawTx)).get(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            return result == null ? null : ok(result);
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException error) {
-            Throwable cause = error.getCause();
-            if (cause instanceof ElectrumException rejected) {
-                return error(rejected.getCode(), rejected.getMessage());
-            }
+            return ok(new JsonPrimitive(pool.broadcast(rawTx)));
+        } catch (XCloudException error) {
             LOGGER.warning(
                     "[provider] broadcast failed for "
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + ": "
-                            + cause);
-            return null;
-        } catch (TimeoutException error) {
+                            + error.getMessage());
+            return error(error.code(), error.getMessage());
+        } catch (RuntimeException error) {
             LOGGER.warning(
-                    "[provider] broadcast timed out for "
-                            + CoinTickerUtils.tickerToString(coinTicker));
+                    "[provider] broadcast failed for "
+                            + CoinTickerUtils.tickerToString(coinTicker)
+                            + ": "
+                            + error.getMessage());
             return null;
         }
     }
@@ -331,57 +275,69 @@ public class HTTPClient {
     // -- blocks and mempool ------------------------------------------------
 
     public JsonObject getBlock(CoinTicker coinTicker, String hash, boolean verbose) {
-        JsonElement result = call(coinTicker, "getblock", args(hash, verbose));
+        JsonElement result =
+                call(coinTicker, "getblock", client -> client.block(hash, verbose ? 1 : 0));
         return result == null ? null : ok(result);
     }
 
     public JsonObject getBlockHash(CoinTicker coinTicker, int height) {
-        JsonElement result = call(coinTicker, "getblockhash", args(height));
+        JsonElement result =
+                call(
+                        coinTicker,
+                        "getblockhash",
+                        client -> new JsonPrimitive(client.blockHash(height)));
         return result == null ? null : ok(result);
     }
 
     public JsonObject getRawMempool(CoinTicker coinTicker, boolean verbose) {
-        JsonElement result = call(coinTicker, "getrawmempool", args(verbose));
+        JsonElement result =
+                call(coinTicker, "getrawmempool", client -> client.rawMempool(verbose));
         return result == null ? null : ok(result);
     }
 
     // -- transport ---------------------------------------------------------
 
     /** Overridable so a unit test can supply a fake native session. */
-    ElectrumApi api(CoinTicker coinTicker) {
+    ProviderPool pool(CoinTicker coinTicker) {
         CoinInstance coin = CoinInstance.getInstance(coinTicker);
-        return coin == null ? null : coin.getElectrumApi();
+        return coin == null ? null : coin.getProviderPool();
     }
 
-    private JsonElement call(CoinTicker coinTicker, String method, JsonArray params) {
-        ElectrumApi api = api(coinTicker);
-        if (api == null) {
+    /** Overridable so a unit test can supply a fake client directly. */
+    XCloudClient client(CoinTicker coinTicker) {
+        ProviderPool pool = pool(coinTicker);
+        return pool == null ? null : pool.client();
+    }
+
+    @FunctionalInterface
+    private interface CloudCall {
+        JsonElement call(XCloudClient client) throws XCloudException;
+    }
+
+    private JsonElement call(CoinTicker coinTicker, String method, CloudCall body) {
+        XCloudClient client = client(coinTicker);
+        if (client == null) {
             return null;
         }
         try {
-            return api.request(method, params).get(REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (ExecutionException error) {
-            Throwable cause = error.getCause();
-            LOGGER.warning(
-                    "[provider] "
-                            + CoinTickerUtils.tickerToString(coinTicker)
-                            + " "
-                            + method
-                            + " failed: "
-                            + (cause == null ? error : cause.getMessage()));
-            return null;
-        } catch (TimeoutException error) {
-            LOGGER.warning(
-                    "[provider] "
-                            + CoinTickerUtils.tickerToString(coinTicker)
-                            + " "
-                            + method
-                            + " timed out");
+            return body.call(client);
+        } catch (XCloudException | RuntimeException error) {
+            logFailure(coinTicker, method, null, error);
             return null;
         }
+    }
+
+    private static void logFailure(
+            CoinTicker coinTicker, String method, String address, Exception error) {
+        String detail = error.getMessage() == null ? "unavailable" : error.getMessage();
+        LOGGER.warning(
+                "[provider] "
+                        + CoinTickerUtils.tickerToString(coinTicker)
+                        + " "
+                        + method
+                        + (address == null ? "" : " for " + address)
+                        + " failed: "
+                        + detail);
     }
 
     private static JsonObject ok(JsonElement result) {
@@ -399,21 +355,5 @@ public class HTTPClient {
         detail.addProperty("message", message == null ? "" : message);
         envelope.add("error", detail);
         return envelope;
-    }
-
-    private static JsonArray args(Object... values) {
-        JsonArray array = new JsonArray();
-        for (Object value : values) {
-            if (value instanceof String text) {
-                array.add(text);
-            } else if (value instanceof Number number) {
-                array.add(number);
-            } else if (value instanceof Boolean flag) {
-                array.add(flag);
-            } else {
-                throw new IllegalArgumentException("unsupported provider argument " + value);
-            }
-        }
-        return array;
     }
 }

@@ -1,4 +1,4 @@
-package io.xlite.daemon.app.net.electrumx;
+package io.xlite.daemon.app.net.xcloud;
 
 /** Secret-free view of one provider, served by the master RPC. */
 public record ProviderState(
