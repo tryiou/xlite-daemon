@@ -1,39 +1,43 @@
 package io.xlite.daemon.app.net;
 
-import com.google.common.collect.HashBiMap;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class CoinTickerUtils {
     private CoinTickerUtils() {}
 
-    private static HashBiMap<CoinTicker, String> tickers;
+    private static final Map<CoinTicker, String> TICKERS = new EnumMap<>(CoinTicker.class);
+    private static final Map<String, CoinTicker> TICKERS_BY_NAME = new HashMap<>();
 
     static {
-        tickers = HashBiMap.create();
+        register(CoinTicker.BLOCKNET, "BLOCK");
+        register(CoinTicker.BITCOIN, "BTC");
+        register(CoinTicker.LITECOIN, "LTC");
+        register(CoinTicker.DASHCOIN, "DASH");
+        register(CoinTicker.DOGECOIN, "DOGE");
+        register(CoinTicker.SYSCOIN, "SYS");
+        register(CoinTicker.PIVX, "PIVX");
+        register(CoinTicker.DIGIBYTE, "DGB");
+        register(CoinTicker.BITCOIN_CASH, "BCH");
+        register(CoinTicker.RAVENCOIN, "RVN");
+        register(CoinTicker.BITCORE, "BTX");
+        register(CoinTicker.UNOBTANIUM, "UNO");
+        register(CoinTicker.PKOIN, "PKOIN");
+        register(CoinTicker.VERGE, "XVG");
+    }
 
-        tickers.put(CoinTicker.BLOCKNET, "BLOCK");
-        tickers.put(CoinTicker.BITCOIN, "BTC");
-        tickers.put(CoinTicker.LITECOIN, "LTC");
-        tickers.put(CoinTicker.DASHCOIN, "DASH");
-        tickers.put(CoinTicker.DOGECOIN, "DOGE");
-        tickers.put(CoinTicker.SYSCOIN, "SYS");
-        tickers.put(CoinTicker.PIVX, "PIVX");
-
-        tickers.put(CoinTicker.DIGIBYTE, "DGB");
-        tickers.put(CoinTicker.BITCOIN_CASH, "BCH");
-        tickers.put(CoinTicker.RAVENCOIN, "RVN");
-        tickers.put(CoinTicker.BITCORE, "BTX");
-
-        tickers.put(CoinTicker.UNOBTANIUM, "UNO");
-        tickers.put(CoinTicker.PKOIN, "PKOIN");
-        tickers.put(CoinTicker.VERGE, "XVG");
+    private static void register(CoinTicker ticker, String name) {
+        TICKERS.put(ticker, name);
+        TICKERS_BY_NAME.put(name, ticker);
     }
 
     public static String tickerToString(CoinTicker ticker) {
-        return tickers.get(ticker);
+        return TICKERS.get(ticker);
     }
 
     public static CoinTicker stringToTicker(String string) {
-        return tickers.inverse().get(string);
+        return TICKERS_BY_NAME.get(string);
     }
 
     /**
@@ -48,7 +52,7 @@ public final class CoinTickerUtils {
     }
 
     public static boolean tickerExists(String string) {
-        return tickers.inverse().containsKey(string);
+        return TICKERS_BY_NAME.containsKey(string);
     }
 
     public static boolean isActiveTicker(CoinTicker ticker) {

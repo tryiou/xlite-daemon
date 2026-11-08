@@ -1,7 +1,6 @@
 package io.xlite.daemon.app.util;
 
 import com.google.common.base.Splitter;
-import com.google.common.collect.HashBiMap;
 
 import java.io.IOException;
 import java.io.StringReader;
@@ -30,18 +29,19 @@ public class XRouterConfiguration {
     private int port;
     private boolean tls;
 
-    private static HashBiMap<String, Class> pluginParamTypes;
-
-    static {
-        pluginParamTypes = HashBiMap.create(2);
-
-        pluginParamTypes.put("string", String.class);
-        pluginParamTypes.put("int", Integer.class);
-        pluginParamTypes.put("bool", Boolean.class);
-    }
+    private static final Map<String, Class<?>> PLUGIN_PARAM_TYPES =
+            Map.of(
+                    "string", String.class,
+                    "int", Integer.class,
+                    "bool", Boolean.class);
 
     public static String getStringByClass(Class clazz) {
-        return pluginParamTypes.inverse().get(clazz);
+        for (Map.Entry<String, Class<?>> entry : PLUGIN_PARAM_TYPES.entrySet()) {
+            if (entry.getValue().equals(clazz)) {
+                return entry.getKey();
+            }
+        }
+        return null;
     }
 
     public static class XRouterPluginConfiguration {
@@ -96,7 +96,7 @@ public class XRouterConfiguration {
         }
 
         private static Class requireKnownParamType(String rawParamType) {
-            Class<?> type = pluginParamTypes.get(rawParamType);
+            Class<?> type = PLUGIN_PARAM_TYPES.get(rawParamType);
             if (type == null) {
                 LOGGER.finer(
                         "[xrouter-plugin-config-parser] ERROR: Invalid/unsupported plugin"
