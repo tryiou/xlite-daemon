@@ -38,9 +38,8 @@ is strong enough, the daemon generates and stores a new wallet.
 --getmnemonic <password>
 --changepassword <current> <new>
 --enablerpcandconfigure
---exr-endpoint [url]
---development-endpoint [url]
---electrum-endpoint [url]
+--addnode <host[:port]>
+--noseed
 --blockchain-configuration-files <path-or-url>
 --version
 --help
@@ -54,15 +53,17 @@ is strong enough, the daemon generates and stores a new wallet.
 | `--getmnemonic` | Prints the wallet phrase to stdout, then exits |
 | `--changepassword` | Re-encrypts `key.dat` under a new password, then exits |
 | `--enablerpcandconfigure` | Writes new credentials, enables every coin listener and the master endpoint, then exits |
-| `--exr-endpoint` | Sets the indexing-service base URL |
-| `--development-endpoint` | Sets the indexing-service base URL |
-| `--electrum-endpoint` | Sets a single-indexer base URL for testing |
+| `--addnode <host[:port]>` | Adds a Blocknet P2P peer used for service-node discovery; repeatable, port defaults to 41412 |
+| `--noseed` | Uses only `--addnode` peers, not the built-in seed nodes |
 | `--blockchain-configuration-files` | Sets the coin-metadata source |
 | `--version` | Prints the daemon version, then exits |
 | `--help` | Prints the flag list, then exits |
 
-Omitting a value after an endpoint or config-source flag falls back to its
-environment variable. Wallet creation flags do nothing when `key.dat` exists.
+Discovery peers can also be supplied through `XLITE_ADD_NODES` (comma
+separated) and the built-in seeds disabled with `XLITE_NO_SEED=1`. A value
+missing after `--blockchain-configuration-files` falls back to
+`BLOCKCHAIN_CONFIGURATION_FILES`; wallet creation flags do nothing when
+`key.dat` exists.
 
 ### Exit codes
 
@@ -151,28 +152,37 @@ The value is a local directory or a base URL. GitHub web URLs are normalized to
 their raw form. A remote source is cached under `coinconfig-cache/`; when the
 source is unreachable and a cache exists, the cached copy is used.
 
-### Indexing service
+### Service-node discovery
 
-The daemon talks to one indexing service. Unless overridden, the built-in
-default is used. Exactly one of these may be set:
+The daemon learns its providers from the Blocknet P2P network. It dials the
+built-in seed nodes (or only the peers given with `--noseed`), asks each peer
+for its service-node list, and verifies the signature on every ping. A ping
+supplies the node's XRouter host, port, TLS flag and advertised wallets.
+
+Each coin then opens a session to a discovered endpoint at
+`ws://host:port/ws/<TICKER>`. The advertised wallet list is a hint; the
+handshake is what proves a coin is served. TLS-only nodes are skipped until
+certificate verification exists.
 
 | Purpose | Flag | Environment |
 |---|---|---|
-| Single-indexer override | `--electrum-endpoint` | `ELECTRUM_ENDPOINT` |
-| Service-node connector | `--exr-endpoint` | `EXR_ENDPOINT` |
-| Direct provider | `--development-endpoint` | `BASE_URL` |
+| Add a discovery peer | `--addnode <host[:port]>` | `XLITE_ADD_NODES` (comma separated) |
+| Disable built-in seeds | `--noseed` | `XLITE_NO_SEED=1` |
 
-All three accept the same base-URL forms. Setting more than one, in any
-combination, aborts startup. A comma-separated `EXR_ENDPOINT` uses only its
-first entry.
+`--addnode` is repeatable and defaults to port 41412. `--noseed` is intended
+for local stacks: `--noseed --addnode 127.0.0.1:41412` starts discovery from
+the local service node instead of the public seeds. The node's reply can still
+name other service nodes.
 
-`http://host` becomes `ws://host/ws/<TICKER>`; `https://host` becomes
-`wss://host/ws/<TICKER>`. The ticker is upper-cased. Each coin opens its own
-session. There is no fallback provider and no aggregation.
+Startup does not wait for discovery. A coin with no endpoint yet keeps a local
+listener and retries; wallet-local methods answer, and methods that need chain
+data return the unavailable error described in the JSON-RPC section. History
+starts as soon as both the wallet and the provider session exist.
 
-Startup does not wait for the service. A coin whose session is not connected
-still has a listener; wallet-local methods answer, and methods that need chain
-data return the unavailable error described in the JSON-RPC section.
+`BASE_URL`, `EXR_ENDPOINT`, `ELECTRUM_ENDPOINT` and the
+`--development-endpoint`, `--exr-endpoint`, `--electrum-endpoint` flags were
+removed. The environment variables are ignored with a startup warning; the
+flags stop startup with a message pointing at `--addnode`.
 
 ## JSON-RPC
 

@@ -6,6 +6,7 @@ import io.xlite.daemon.app.crypto.KeyHandler;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.discovery.DiscoveryPeer;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
 import io.xlite.daemon.app.util.CoinConfigEnsurer;
 import io.xlite.daemon.app.util.ConfigHelper;
@@ -84,10 +85,6 @@ public class ConsoleMenu {
         String newWalletStr =
                 KeyHandler.existsBaseECKeyFromLocal() ? "- Disabled. Wallet already exists." : "";
 
-        // Environment variables are already applied; refuse a mixed pair before any
-        // wallet work. Startup flags are applied first, so their position relative
-        // to --password does not matter.
-        validateProviderOrExit();
         List<String> walletArguments = applyStartupFlags();
         if (!walletArguments.isEmpty() && handleArguments(walletArguments, input)) {
             return;
@@ -96,16 +93,6 @@ public class ConsoleMenu {
             return;
         }
         interactiveMenu(input, newWalletStr);
-    }
-
-    /** Refuses a mixed provider configuration, ending the process instead of starting one. */
-    private static void validateProviderOrExit() {
-        try {
-            App.validateProviderConfig();
-        } catch (IllegalStateException error) {
-            LOGGER.severe(error.getMessage());
-            System.exit(1);
-        }
     }
 
     /**
@@ -124,9 +111,10 @@ public class ConsoleMenu {
                     autoGenerateRPCConfig();
                     System.exit(0);
                 }
-                case "--development-endpoint" -> index = setDevelopmentEndpoint(arguments, index);
-                case "--exr-endpoint" -> index = setExrEndpoint(arguments, index);
-                case "--electrum-endpoint" -> index = setElectrumEndpoint(arguments, index);
+                case "--addnode" -> index = addDiscoveryNode(arguments, index);
+                case "--noseed" -> DiscoveryService.getInstance().setUseDefaultSeeds(false);
+                case "--development-endpoint", "--exr-endpoint", "--electrum-endpoint" ->
+                        rejectRemovedProviderFlag(argument);
                 case "--blockchain-configuration-files" ->
                         index = consumeConfigSourceValue(arguments, index);
                 case "--version" -> {
@@ -140,6 +128,7 @@ public class ConsoleMenu {
                 default -> walletArguments.add(argument);
             }
         }
+        applyDiscoveryEnvironment();
         return walletArguments;
     }
 
@@ -189,71 +178,74 @@ public class ConsoleMenu {
         };
     }
 
-    private int setDevelopmentEndpoint(String[] args, int index) {
-        if (index + 1 < args.length) {
-            String customEndpoint = args[index + 1];
-            if (customEndpoint.startsWith("--")) {
-                LOGGER.warning("Invalid endpoint: " + customEndpoint);
-                return index;
-            }
-            App.setBaseUrl(customEndpoint);
-            validateProviderOrExit();
-            return index + 1;
+    private int addDiscoveryNode(String[] args, int index) {
+        if (index + 1 >= args.length || args[index + 1].startsWith("--")) {
+            failStartup("Missing value after '--addnode' (expected host[:port])");
+            return index;
         }
-        String envEndpoint = App.getEnv("BASE_URL");
-        if (envEndpoint != null && !envEndpoint.isEmpty()) {
-            App.setBaseUrl(envEndpoint);
-            validateProviderOrExit();
-        } else {
-            LOGGER.warning("Missing custom endpoint after '--development-endpoint'");
-        }
-        return index;
+        addDiscoveryPeer(args[index + 1]);
+        return index + 1;
     }
 
-    private int setExrEndpoint(String[] args, int index) {
-        if (index + 1 < args.length) {
-            String exrEndpoint = args[index + 1];
-            if (exrEndpoint.startsWith("--")) {
-                LOGGER.warning("Invalid endpoint: " + exrEndpoint);
-                return index;
-            }
-            enableExr(exrEndpoint);
-            return index + 1;
+    /** Adds one discovery peer, rejecting a malformed spec instead of starting with less. */
+    private static void addDiscoveryPeer(String spec) {
+        try {
+            DiscoveryPeer peer = DiscoveryPeer.parse(spec);
+            DiscoveryService.getInstance().addPeer(peer);
+            LOGGER.info("[discovery] added peer " + peer);
+        } catch (IllegalArgumentException e) {
+            failStartup("Invalid discovery peer '" + spec + "': " + e.getMessage());
         }
-        String envExrEndpoint = App.getEnv("EXR_ENDPOINT");
-        if (envExrEndpoint != null && !envExrEndpoint.isEmpty()) {
-            enableExr(envExrEndpoint);
-        } else {
-            LOGGER.warning("Missing EXR endpoint after '--exr-endpoint'");
-        }
-        return index;
     }
 
-    private int setElectrumEndpoint(String[] args, int index) {
-        if (index + 1 < args.length) {
-            String endpoint = args[index + 1];
-            if (endpoint.startsWith("--")) {
-                LOGGER.warning("Invalid endpoint: " + endpoint);
-                return index;
+    /** Applies the environment mirror of {@code --addnode} and {@code --noseed}. */
+    private static void applyDiscoveryEnvironment() {
+        String peers = App.getEnv("XLITE_ADD_NODES");
+        if (peers != null) {
+            for (String spec : peers.split(",")) {
+                if (!spec.isBlank()) {
+                    addDiscoveryPeer(spec);
+                }
             }
-            App.setElectrumEndpoint(endpoint);
-            LOGGER.info("[console] native history enabled through " + endpoint);
-            return index + 1;
         }
-        String envEndpoint = App.getEnv("ELECTRUM_ENDPOINT");
-        if (envEndpoint != null && !envEndpoint.isEmpty()) {
-            App.setElectrumEndpoint(envEndpoint);
-            LOGGER.info("[console] native history enabled through " + envEndpoint);
-        } else {
-            LOGGER.warning("Missing endpoint after '--electrum-endpoint'");
+        String noSeed = App.getEnv("XLITE_NO_SEED");
+        if (noSeed != null && isTruthy(noSeed)) {
+            DiscoveryService.getInstance().setUseDefaultSeeds(false);
         }
-        return index;
     }
 
-    private void enableExr(String endpoint) {
-        App.setExrEndpoint(endpoint);
-        LOGGER.info("[console] EXR provider enabled: " + endpoint);
-        validateProviderOrExit();
+    private static boolean isTruthy(String value) {
+        String normalized = value.trim();
+        return "1".equals(normalized)
+                || "true".equalsIgnoreCase(normalized)
+                || "yes".equalsIgnoreCase(normalized)
+                || "on".equalsIgnoreCase(normalized);
+    }
+
+    /** Rejects removed provider flags before any startup work, including config loading. */
+    public static void rejectRemovedProviderFlags(String[] args) {
+        for (String arg : args) {
+            if ("--development-endpoint".equals(arg)
+                    || "--exr-endpoint".equals(arg)
+                    || "--electrum-endpoint".equals(arg)) {
+                rejectRemovedProviderFlag(arg);
+            }
+        }
+    }
+
+    /** Removed provider flags are a hard error: discovery cannot honor what they asked for. */
+    private static void rejectRemovedProviderFlag(String flag) {
+        failStartup(
+                flag
+                        + " was removed; provider endpoints are discovered from service nodes."
+                        + " Use --addnode <host[:port]> to add a discovery peer and --noseed to"
+                        + " use only added peers.");
+    }
+
+    private static void failStartup(String message) {
+        LOGGER.severe(message);
+        System.err.println(message);
+        System.exit(2);
     }
 
     private int consumeConfigSourceValue(String[] args, int index) {
@@ -818,14 +810,10 @@ public class ConsoleMenu {
         return "Usage: xlite-daemon [options]\n"
                 + "Options:\n"
                 + "  --enablerpcandconfigure    Enable and configure RPC\n"
-                + "  --development-endpoint     Set a custom development endpoint\n"
-                + "                             Example: --development-endpoint"
-                + " <https://url.endpoint.org/>\n"
-                + "  --exr-endpoint             Set EXR endpoint for EXR server\n"
-                + "                             Example: --exr-endpoint"
-                + " <http://exrproxy1.airdns.org:42114>\n"
-                + "  --electrum-endpoint        Base URL of the native ElectrumX hub\n"
-                + "                             Example: --electrum-endpoint ws://127.0.0.1:5000\n"
+                + "  --addnode <host[:port]>    Add a P2P peer used for service-node discovery\n"
+                + "                             Repeatable. Port defaults to 41412.\n"
+                + "  --noseed                   Discover only through --addnode peers, not the\n"
+                + "                             built-in seed nodes\n"
                 + "  --blockchain-configuration-files  Set blockchain-configuration-files"
                 + " source\n"
                 + "                             Example: --blockchain-configuration-files"

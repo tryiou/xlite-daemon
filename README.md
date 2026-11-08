@@ -2,8 +2,8 @@
 
 Wallet engine for the XLite desktop wallet. It stores the encrypted seed,
 derives addresses, builds and signs transactions, and serves one local JSON-RPC
-endpoint per coin. Chain state comes from a remote indexing service; the daemon
-does not download blockchains.
+endpoint per coin. Chain state comes from Blocknet service nodes the daemon
+discovers over P2P; the daemon does not download blockchains.
 
 Supported tickers: `BLOCK`, `BTC`, `BCH`, `BTX`, `LTC`, `DASH`, `DGB`, `DOGE`,
 `SYS`, `PIVX`, `UNO`, `PKOIN`, `RVN`, `XVG`. Mainnet only.

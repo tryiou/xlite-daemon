@@ -55,4 +55,19 @@ class ConsoleMenuStartupFlagsTest {
 
         assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
     }
+
+    @Test
+    void discoveryFlagsAreConsumedBeforeWalletActions() {
+        ConsoleMenu menu =
+                new ConsoleMenu(
+                        new String[] {
+                            "--addnode",
+                            "127.0.0.1:41412",
+                            "--noseed",
+                            "--password",
+                            "test-password"
+                        });
+
+        assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
+    }
 }

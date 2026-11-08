@@ -27,10 +27,39 @@ public final class DiscoveryService {
     private volatile BlocknetPeerGroup peerGroup;
     private volatile boolean started;
 
+    private final List<DiscoveryPeer> extraPeers = new ArrayList<>();
+    private boolean useDefaultSeeds = true;
+
     private DiscoveryService() {}
 
     public static DiscoveryService getInstance() {
         return INSTANCE;
+    }
+
+    /**
+     * Adds a P2P peer used by the next discovery start.
+     *
+     * <p>It is an addition, not a replacement: {@link #setUseDefaultSeeds(boolean)} controls the
+     * built-in list. Adding a peer while discovery runs takes effect on the next start.
+     */
+    public synchronized void addPeer(DiscoveryPeer peer) {
+        if (peer == null) {
+            throw new IllegalArgumentException("peer is null");
+        }
+        extraPeers.add(peer);
+        if (started) {
+            LOGGER.warning("[discovery] added peer " + peer + " applies after the next restart");
+        }
+    }
+
+    /** Whether discovery also dials the network's built-in seed nodes. */
+    public synchronized void setUseDefaultSeeds(boolean value) {
+        useDefaultSeeds = value;
+    }
+
+    /** The peers added through the command line and environment, in the order supplied. */
+    public synchronized List<DiscoveryPeer> peers() {
+        return List.copyOf(extraPeers);
     }
 
     /** Starts discovery once the Blocknet coin is configured. Repeated calls are no-ops. */
@@ -46,11 +75,17 @@ public final class DiscoveryService {
             LOGGER.warning("[discovery] Blocknet parameters are not loaded; discovery is idle");
             return;
         }
+        if (!useDefaultSeeds && extraPeers.isEmpty()) {
+            LOGGER.severe(
+                    "[discovery] --noseed is set but no --addnode peer is configured;"
+                            + " discovery is idle");
+            return;
+        }
 
         BlocknetPeerGroup group = null;
         try {
             Context.propagate(new Context(params));
-            group = new BlocknetPeerGroup(block, params, null);
+            group = new BlocknetPeerGroup(block, params, null, peers(), useDefaultSeeds);
             group.start();
             peerGroup = group;
             started = true;

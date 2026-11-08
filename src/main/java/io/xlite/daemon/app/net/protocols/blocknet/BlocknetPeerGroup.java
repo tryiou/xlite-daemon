@@ -13,6 +13,7 @@ import com.google.common.util.concurrent.Uninterruptibles;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.discovery.DiscoveryPeer;
 import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.discovery.ServiceNodeRegistry;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
@@ -94,10 +95,18 @@ public class BlocknetPeerGroup {
 
     private AtomicInteger activeConnectionCount;
 
+    /**
+     * Builds a peer group over the built-in seeds and/or the supplied discovery peers.
+     *
+     * @param extraPeers peers added on the command line or through the environment
+     * @param useDefaultSeeds whether the network's built-in seed nodes are dialled as well
+     */
     public BlocknetPeerGroup(
             CoinInstance blocknetInstance,
             BlocknetNetworkParameters blocknetNetworkParameters,
-            BlockChain chain) {
+            BlockChain chain,
+            List<DiscoveryPeer> extraPeers,
+            boolean useDefaultSeeds) {
         this.blocknetInstance = blocknetInstance;
         blocknetInstance.attachBlocknetPeerGroup(this);
         this.blocknetNetworkParameters = blocknetNetworkParameters;
@@ -108,8 +117,13 @@ public class BlocknetPeerGroup {
 
         blocknetSeeds = new ArrayList<>();
 
-        for (String ipAddr : blocknetNetworkParameters.getDnsSeeds()) {
-            blocknetSeeds.add(new BlocknetSeed(ipAddr, blocknetNetworkParameters.getPort()));
+        if (useDefaultSeeds) {
+            for (String ipAddr : blocknetNetworkParameters.getDnsSeeds()) {
+                blocknetSeeds.add(new BlocknetSeed(ipAddr, blocknetNetworkParameters.getPort()));
+            }
+        }
+        for (DiscoveryPeer peer : extraPeers) {
+            blocknetSeeds.add(new BlocknetSeed(peer.host(), peer.port()));
         }
 
         Collections.shuffle(blocknetSeeds);

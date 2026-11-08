@@ -230,4 +230,14 @@
         <Bug pattern="URF_UNREAD_FIELD"/>
     </Match>
 
+    <!-- DiscoveryService is the process-wide discovery owner by design: its
+         constructor is private and every mutation goes through synchronized
+         methods. Returning the singleton is the accessor, not a leaked
+         representation. -->
+    <Match>
+        <Class name="io.xlite.daemon.app.net.discovery.DiscoveryService"/>
+        <Method name="getInstance"/>
+        <Bug pattern="MS_EXPOSE_REP"/>
+    </Match>
+
 </FindBugsFilter>

@@ -8,9 +8,10 @@ commands, gates, style, and conventions.
 
 ## Architecture invariants
 
-- **One provider.** Exactly one provider setting supplies the base URL; mixing
-  them is a startup error. The URL becomes `ws(s)://…/ws/<TICKER>`, and each
-  coin opens its own session. There is no fallback and no aggregation.
+- **Discovery is the only provider path.** Service nodes are learned from
+  signed P2P `snlp`/`snp`/`snr` pings; the advertised host and port become
+  `ws://host:port/ws/<TICKER>`. There is no base URL setting. `--addnode`
+  adds P2P peers and `--noseed` suppresses the built-in seed list.
 - **One session per coin.** History, unspents, transactions, broadcast, and the
   tip use that session. Node-only chain calls are forwarded on it too; the
   backend must answer them.
@@ -23,8 +24,9 @@ commands, gates, style, and conventions.
   while the session is down. History is reported separately.
 - **Retry is permanent.** The client reconnects with capped, jittered backoff;
   there is no terminal "not served" state.
-- **XRouter is reserved.** `net/xrouter/` and the Blocknet p2p extras are not
-  part of the wallet data path. Keep them; do not delete or prune them.
+- **XRouter is reserved.** `net/xrouter/` is not part of the wallet data path.
+  The Blocknet P2P layer is used only to discover service nodes; keep the
+  XRouter service-call code, do not delete or prune it.
 
 ## Contributor commands
 
@@ -86,6 +88,7 @@ src/main/java/io/xlite/daemon/app/
   crypto/         KeyHandler
   net/            CoinInstance, CoinTicker, protocols, xrouter
   net/api/        JSON-RPC servers (master, per-coin, HTTP client)
+  net/discovery/  P2P service-node discovery, signed pings, provider endpoints
   net/electrumx/  provider session, history engine
   util/           config, logging, ports, discovery, helpers
   wallet/         WalletHelper
@@ -116,8 +119,8 @@ fixtures live in `testing/`.
 - Use `@TempDir`; never point tests at a real data directory.
 - `ConfigHelper.setConfigDir("")` restores the platform default. Do not enable
   JUnit parallel execution: the config root is mutable static state.
-- A global Jupiter extension points provider sessions at a closed loopback
-  port, so tests never dial the default backend.
+- Tests do not start discovery. A coin that finds no discovered provider waits
+  for one instead of dialling a fixed host, so the suite stays off the network.
 - Surefire attaches the ByteBuddy agent required by Mockito.
 
 ## Gotchas
