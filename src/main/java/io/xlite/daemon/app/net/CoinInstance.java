@@ -760,6 +760,12 @@ public final class CoinInstance {
         return electrumApi;
     }
 
+    /** Secret-free provider snapshot for the master RPC; null before discovery creates a pool. */
+    public ProviderPool.State providerSnapshot() {
+        ElectrumApi api = electrumApi;
+        return api instanceof ProviderPool pool ? pool.snapshot() : null;
+    }
+
     /** Replace the whole history snapshot atomically; readers keep a consistent map. */
     public void publishHistory(List<Transaction> rows) {
         ConcurrentHashMap<String, Transaction> next = new ConcurrentHashMap<>();

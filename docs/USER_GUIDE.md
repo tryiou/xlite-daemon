@@ -214,10 +214,17 @@ use the HTTP status codes in the error table.
 | `stop` | none | shuts the process down |
 | `reloadconfig` | `<ticker>` | `true`; reload runs after the reply |
 | `getCoins` (`listCoins`) | none | coin metadata array |
+| `getServiceNodes` (`getProviders`) | none | discovered providers per coin |
 
 `getCoins` rows contain `ticker`, `blockchain`, `verId`, `addressPrefix`,
 `scriptPrefix`, `secretPrefix`, `coin`, `feePerByte`, `minTxFee`, `port`, and
 `dustAmount`.
+
+`getServiceNodes` rows contain `ticker`, `genesis`, `genesisStatus` and
+`providers`; each provider has `pubkey`, `host`, `port`, `status`, `primary`,
+`connected`, `genesis` and `detail`. `status` is one of `PROBING`, `WS_OK`,
+`WS_ABSENT`, `UPSTREAM_DOWN`, `COIN_DOWN`, `UNREACHABLE`, `WRONG_CHAIN` or
+`CLOSED`. The reply contains no credentials.
 
 ### Coin endpoints
 

@@ -30,6 +30,8 @@ import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.electrumx.ProviderPool;
+import io.xlite.daemon.app.net.electrumx.ProviderState;
 import io.xlite.daemon.app.util.ConfigHelper;
 
 import java.nio.charset.StandardCharsets;
@@ -203,8 +205,40 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
             case "help" -> help();
             case "stop" -> stop();
             case "getcoins", "listcoins" -> coinConfigs(params);
+            case "getservicenodes", "getproviders" -> serviceNodes();
             default -> error(-32601, "Method not found.");
         };
+    }
+
+    private JsonObject serviceNodes() {
+        JsonArray out = new JsonArray();
+        for (CoinInstance instance : CoinInstance.getCoinInstances()) {
+            JsonObject coin = new JsonObject();
+            coin.addProperty("ticker", CoinTickerUtils.tickerToString(instance.getTicker()));
+            ProviderPool.State state = instance.providerSnapshot();
+            if (state == null) {
+                coin.add("providers", new JsonArray());
+            } else {
+                coin.addProperty("genesis", state.genesis());
+                coin.addProperty("genesisStatus", state.genesisStatus());
+                JsonArray providers = new JsonArray();
+                for (ProviderState provider : state.providers()) {
+                    JsonObject entry = new JsonObject();
+                    entry.addProperty("pubkey", provider.pubkeyHex());
+                    entry.addProperty("host", provider.host());
+                    entry.addProperty("port", provider.port());
+                    entry.addProperty("status", provider.status());
+                    entry.addProperty("primary", provider.primary());
+                    entry.addProperty("connected", provider.connected());
+                    entry.addProperty("genesis", provider.genesis());
+                    entry.addProperty("detail", provider.detail());
+                    providers.add(entry);
+                }
+                coin.add("providers", providers);
+            }
+            out.add(coin);
+        }
+        return ok(out);
     }
 
     private static JsonObject help() {
@@ -223,6 +257,8 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
                                 + "reloadconfig <token> - Reload configuration for specified"
                                 + " token\n"
                                 + "getCoins - List coin configurations (alias listCoins)\n"
+                                + "getServiceNodes - Discovered providers per coin"
+                                + " (alias getProviders)\n"
                                 + "version - Get version\n"));
     }
 

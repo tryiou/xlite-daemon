@@ -199,6 +199,33 @@ public final class ProviderPool implements ElectrumApi, ProviderProbe.Listener {
         return genesisStatus;
     }
 
+    /** Secret-free snapshot for the master RPC. */
+    public State snapshot() {
+        synchronized (lock) {
+            List<ProviderState> providers = new ArrayList<>();
+            for (ProviderProbe probe : probes.values()) {
+                providers.add(
+                        new ProviderState(
+                                probe.endpoint().pubkeyHex(),
+                                probe.endpoint().host(),
+                                probe.endpoint().port(),
+                                probe.status().name(),
+                                probe == primary,
+                                probe.isConnected(),
+                                probe.genesis(),
+                                probe.detail()));
+            }
+            return new State(agreedGenesis, genesisStatus.name(), providers);
+        }
+    }
+
+    /** The pool-wide genesis decision and every probed provider. */
+    public record State(String genesis, String genesisStatus, List<ProviderState> providers) {
+        public State {
+            providers = List.copyOf(providers);
+        }
+    }
+
     @Override
     public void start() {
         // Probes start when candidates are added, before the history engine attaches.
