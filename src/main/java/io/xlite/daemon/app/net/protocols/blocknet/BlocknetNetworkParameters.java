@@ -237,15 +237,21 @@ public class BlocknetNetworkParameters extends BlocknetParameters {
 
     @Override
     public String[] getDnsSeeds() {
-        int nodeCount = 5;
-
-        String[] dnsSeeds = new String[nodeCount];
-
-        for (int i = 0; i < nodeCount; i++) {
-            dnsSeeds[i] = "node-" + i + ".cloudchainsinc.com";
-        }
-
-        return dnsSeeds;
+        return new String[] {
+            "seednode1.blocknet.org",
+            "seednode2.blocknet.org",
+            "5.189.179.250",
+            "169.58.115.176",
+            "157.90.75.76",
+            "88.99.144.106",
+            "199.241.137.81",
+            "94.23.163.163",
+            "135.181.141.137",
+            "62.77.152.159",
+            "134.195.198.209",
+            "45.27.73.200",
+            "64.31.61.150"
+        };
     }
 
     @Override

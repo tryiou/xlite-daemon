@@ -13,18 +13,20 @@ import com.google.common.util.concurrent.Uninterruptibles;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.discovery.ServiceNodePing;
+import io.xlite.daemon.app.net.discovery.ServiceNodeRegistry;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerConnectedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerDisconnectedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.messagequeue.MessageSource;
 import io.xlite.daemon.app.net.protocols.blocknet.messagequeue.QueueItem;
+import io.xlite.daemon.app.net.protocols.blocknet.messages.ServiceNodeMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterCommandUtils;
 import io.xlite.daemon.app.net.xrouter.XRouterInitialMessagesSentListener;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.UTXO;
 import io.xlite.daemon.app.util.XRouterConfiguration;
-import io.xlite.daemon.app.util.background.BackgroundTimerThread;
 
 import org.bitcoinj.core.BlockChain;
 import org.bitcoinj.core.Message;
@@ -43,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -53,8 +56,10 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -82,6 +87,8 @@ public class BlocknetPeerGroup {
     private ArrayList<BlocknetSeed> blocknetSeeds;
 
     private Queue<QueueItem> messageQueue = new LinkedBlockingQueue<>();
+
+    private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
 
     private ExecutorService threadPool;
 
@@ -222,19 +229,13 @@ public class BlocknetPeerGroup {
 
         return executor.submit(() -> {
             try {
-                //                clientManager.startAsync();
-                //                clientManager.awaitRunning();
-                //                startConnections();
+                clientManager.startAsync();
+                clientManager.awaitRunning();
+                startConnections();
                 startBackgroundThreads();
-
-                if (!(BackgroundTimerThread.HTTP_BLOCK_COUNT_UPDATES
-                        && BackgroundTimerThread.HTTP_BALANCE_UPDATES)) {
-                    scheduleReconnects();
-                }
-
-                //                scheduleMessageQueueRuns();
+                scheduleReconnects();
             } catch (Throwable e) {
-                LOGGER.warning("[blocknet] Error starting connections" + e.getMessage());
+                LOGGER.log(Level.WARNING, "[blocknet] Error starting connections", e);
             }
             return null;
         });
@@ -247,12 +248,17 @@ public class BlocknetPeerGroup {
     public void stop() {
         try {
             clientManager.stopAsync();
-            clientManager.awaitTerminated();
+            // Bounded: this runs from the JVM shutdown hook, so a wedged peer must not be able to
+            // hold the process open.
+            clientManager.awaitTerminated(10, TimeUnit.SECONDS);
+        } catch (TimeoutException e) {
+            LOGGER.warning("[blocknet] peer group did not stop within 10s");
+        } catch (Exception e) {
+            LOGGER.warning("[blocknet] Error stopping peer group: " + e.getMessage());
+        } finally {
             if (threadPool != null) {
                 threadPool.shutdownNow();
             }
-        } catch (Exception e) {
-            LOGGER.warning("[blocknet] Error stopping peer group" + e.getMessage());
         }
     }
 
@@ -312,6 +318,15 @@ public class BlocknetPeerGroup {
             return new ArrayList<>(pendingPeers);
         } finally {
             lock.unlock();
+        }
+    }
+
+    private void sendServiceNodeListRequest(BlocknetPeer peer) {
+        try {
+            peer.sendCommand("snl", new byte[0]);
+            LOGGER.finer("[discovery] requested service-node list from " + peer.getAddress());
+        } catch (Exception e) {
+            LOGGER.fine("[discovery] could not request service-node list: " + e.getMessage());
         }
     }
 
@@ -525,11 +540,29 @@ public class BlocknetPeerGroup {
 
             peer.addPreMessageReceivedEventListener((thisPeer, message) -> {
                 LOGGER.finer("[blocknet-peer] Message received from peer: " + peer.getAddress());
+                if (message instanceof ServiceNodeMessage serviceNodeMessage) {
+                    String command = serviceNodeMessage.getCommand().toLowerCase(Locale.ROOT);
+                    if ("snr".equals(command) || "snp".equals(command) || "snlp".equals(command)) {
+                        ServiceNodePing ping = serviceNodes.accept(serviceNodeMessage.getPayload());
+                        if (ping != null) {
+                            LOGGER.fine(
+                                    "[discovery] ping from "
+                                            + ping.pubkeyHex()
+                                            + " host="
+                                            + ping.host()
+                                            + ":"
+                                            + ping.port());
+                        }
+                        return null;
+                    }
+                }
                 if (message instanceof XRouterMessage) {
                     LOGGER.finer("[blocknet-peer] XRouter message received.");
                 }
                 return message;
             });
+
+            sendServiceNodeListRequest(peer);
 
             LOGGER.finer(
                     "[peer] Peer "
@@ -559,10 +592,12 @@ public class BlocknetPeerGroup {
                     });
 
             if (!peer.getHaveConfig().get()) {
-                sendInitialXRouterMessages(peer);
-                LOGGER.finer(
-                        "[blocknet-peer-group] Sent initial messages to peer: "
-                                + peer.getAddress());
+                if (blocknetInstance.getXRouterPacketManager() != null) {
+                    sendInitialXRouterMessages(peer);
+                    LOGGER.finer(
+                            "[blocknet-peer-group] Sent initial messages to peer: "
+                                    + peer.getAddress());
+                }
             }
 
             peer.getBlocknetSeed().resetCounters();
@@ -637,7 +672,7 @@ public class BlocknetPeerGroup {
                     }
                 }
             } catch (Exception e) {
-                LOGGER.warning("[blocknet] Error handling peer group event" + e.getMessage());
+                LOGGER.log(Level.WARNING, "[blocknet] peer reconnect cycle failed", e);
             }
         };
     }
@@ -787,5 +822,9 @@ public class BlocknetPeerGroup {
 
     public int getActiveConnectionCount() {
         return activeConnectionCount.get();
+    }
+
+    public ServiceNodeRegistry getServiceNodeRegistry() {
+        return serviceNodes;
     }
 }

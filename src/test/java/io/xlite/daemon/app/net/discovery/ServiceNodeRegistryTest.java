@@ -1,0 +1,47 @@
+package io.xlite.daemon.app.net.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.subgraph.orchid.encoders.Hex;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+class ServiceNodeRegistryTest {
+
+    private static byte[] fixture() throws Exception {
+        try (InputStream in =
+                ServiceNodeRegistryTest.class.getResourceAsStream("/discovery/local-snlp.hex")) {
+            if (in == null) {
+                throw new IllegalStateException("missing local-snlp.hex fixture");
+            }
+            return Hex.decode(new String(in.readAllBytes(), StandardCharsets.US_ASCII).trim());
+        }
+    }
+
+    @Test
+    void keepsOnlyPingsInsideTheRunningWindow() throws Exception {
+        ServiceNodeRegistry registry = new ServiceNodeRegistry();
+        ServiceNodePing ping = registry.accept(fixture());
+
+        assertEquals(1, registry.running(ping.pingTime() + 10, 300).size());
+        assertTrue(registry.running(ping.pingTime() + 400, 300).isEmpty());
+    }
+
+    @Test
+    void anOlderPingDoesNotReplaceANewerOne() throws Exception {
+        ServiceNodeRegistry registry = new ServiceNodeRegistry();
+        ServiceNodePing first = registry.accept(fixture());
+        ServiceNodePing duplicate = registry.accept(fixture());
+
+        assertSame(first, duplicate);
+        List<ServiceNodePing> running = registry.running(first.pingTime() + 1, 300);
+        assertEquals(1, running.size());
+        assertEquals(first.pingTime(), running.get(0).pingTime());
+    }
+}

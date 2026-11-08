@@ -2,6 +2,7 @@ package io.xlite.daemon.app.net.protocols.blocknet;
 
 import com.subgraph.orchid.encoders.Hex;
 
+import io.xlite.daemon.app.net.protocols.blocknet.messages.ServiceNodeMessage;
 import io.xlite.daemon.app.net.protocols.blocknet.messages.VersionMessageImpl;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 
@@ -28,7 +29,6 @@ import org.bitcoinj.core.ProtocolException;
 import org.bitcoinj.core.RejectMessage;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.UTXOsMessage;
-import org.bitcoinj.core.UnknownMessage;
 import org.bitcoinj.core.VersionAck;
 import org.bitcoinj.core.VersionMessage;
 
@@ -38,6 +38,8 @@ import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.Locale;
+import java.util.Set;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -107,7 +109,10 @@ public final class BlocknetSerializer extends BitcoinSerializer {
         }
 
         int length = blocknetPacketHeader.getLength();
-        String command = blocknetPacketHeader.getCommand().toLowerCase();
+        String command = blocknetPacketHeader.getCommand().toLowerCase(Locale.ROOT);
+        if ("snr".equals(command) || "snp".equals(command) || "snlp".equals(command)) {
+            return new ServiceNodeMessage(params, command, payloadBytes);
+        }
         Deserialized result = deserializeControl(command, payloadBytes, length);
         if (!result.handled()) {
             result = deserializeChainData(command, payloadBytes, length);
@@ -122,10 +127,10 @@ public final class BlocknetSerializer extends BitcoinSerializer {
             return result.message();
         }
         LOGGER.finer(
-                "[blocknet-serializer] Warning: This serializer does not support deserializing "
+                "[blocknet-serializer] Warning: This serializer does not model "
                         + blocknetPacketHeader.getCommand()
-                        + " packets (yet).");
-        return new UnknownMessage(params, blocknetPacketHeader.getCommand(), payloadBytes);
+                        + " packets (yet); retaining the raw payload.");
+        return new ServiceNodeMessage(params, blocknetPacketHeader.getCommand(), payloadBytes);
     }
 
     /** Whether a command was recognised, and the message it produced (null when ignored). */
@@ -214,17 +219,27 @@ public final class BlocknetSerializer extends BitcoinSerializer {
     }
 
     /** Packet types this serializer recognises but does not model yet. */
+    private static final Set<String> IGNORED_COMMANDS =
+            Set.of(
+                    "getsporks",
+                    "ssc",
+                    "mnget",
+                    "xbridge",
+                    "dseg",
+                    "sendheaders",
+                    "feefilter",
+                    "getaddr",
+                    "sendcmpct",
+                    "cmpctblock",
+                    "blocktxn",
+                    "getblocktxn",
+                    "wtxidrelay",
+                    "addrv2");
+
     private static Deserialized deserializeIgnored(String command) {
-        switch (command) {
-            case "getsporks":
-            case "ssc":
-            case "mnget":
-            case "xbridge":
-            case "dseg":
-                return Deserialized.ignored();
-            default:
-                return Deserialized.unhandled();
-        }
+        return IGNORED_COMMANDS.contains(command)
+                ? Deserialized.ignored()
+                : Deserialized.unhandled();
     }
 
     @Override

@@ -6,6 +6,7 @@ import io.xlite.daemon.app.crypto.KeyHandler;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.discovery.DiscoveryService;
 import io.xlite.daemon.app.util.CoinConfigEnsurer;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.SecureTokens;
@@ -549,6 +550,7 @@ public class ConsoleMenu {
     }
 
     public void deinit() {
+        DiscoveryService.getInstance().stop();
         if (backgroundTimerThread != null) {
             backgroundTimerThread.stop();
         }
@@ -628,6 +630,7 @@ public class ConsoleMenu {
 
     private void startBackgroundServices() {
         App.getMasterRpc().start();
+        DiscoveryService.getInstance().start();
         backgroundTimerThread = new BackgroundTimerThread();
         // Sole deliberate non-daemon anchor: this named thread is what keeps the JVM alive
         // while the wallet runs. Every long-lived pool in the process (RPC, servers, probes,

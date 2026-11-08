@@ -95,51 +95,54 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
         byte[] readBuff = new byte[dbuf.capacity()];
 
         while (true) {
-            // TODO Kill the message duplication here
-            if (!(dbuf.remaining() > 0 && dbuf.remaining() <= readBuff.length)) {
-                throw new IllegalStateException();
-            }
-            int read =
-                    inputStream.read(
-                            readBuff,
-                            0,
-                            Math.max(1, Math.min(dbuf.remaining(), inputStream.available())));
+            int read = inputStream.read(readBuff, 0, dbuf.remaining());
             if (read == -1) {
                 return;
+            }
+            if (read == 0) {
+                continue;
             }
             dbuf.put(readBuff, 0, read);
 
             dbuf.flip();
 
             int bytesConsumed = connection.receiveBytes(dbuf);
-            if (dbuf.position() != bytesConsumed) {
+            if (bytesConsumed < 0 || bytesConsumed > dbuf.limit()) {
                 throw new IllegalStateException(
-                        "Buffer did not stop reading at the correct location.");
+                        "Invalid byte count from message parser: " + bytesConsumed);
             }
-
+            dbuf.position(bytesConsumed);
             dbuf.compact();
         }
     }
 
     @Override
     public void closeConnection() {
+        closeRequested = true;
+        Socket current = socket;
+        if (current == null) {
+            return;
+        }
         try {
-            closeRequested = true;
-            socket.close();
+            current.close();
         } catch (IOException e) {
-            LOGGER.warning("[blocknet] Error closing socket" + e.getMessage());
+            LOGGER.warning("[blocknet] Error closing socket: " + e.getMessage());
         }
     }
 
     @Override
     public synchronized ListenableFuture writeBytes(byte[] bytes) throws IOException {
+        Socket current = socket;
+        if (current == null) {
+            throw new IOException("connection is not open");
+        }
         try {
-            OutputStream out = socket.getOutputStream();
+            OutputStream out = current.getOutputStream();
             out.write(bytes);
             out.flush();
             return Futures.immediateFuture(null);
         } catch (IOException e) {
-            LOGGER.warning("[blocknet] Error writing bytes to socket" + e.getMessage());
+            LOGGER.warning("[blocknet] Error writing bytes to socket: " + e.getMessage());
             closeConnection();
             throw e;
         }

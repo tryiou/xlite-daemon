@@ -7,7 +7,6 @@ import com.google.gson.JsonObject;
 import com.subgraph.orchid.encoders.Hex;
 // import com.subgraph.orchid.encoders.Hex;
 
-import io.xlite.daemon.app.App;
 import io.xlite.daemon.app.Version;
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
 import io.xlite.daemon.app.coinconfig.CompiledCoinSupplement;
@@ -15,6 +14,8 @@ import io.xlite.daemon.app.coinconfig.SighashStyle;
 import io.xlite.daemon.app.crypto.KeyHandler;
 import io.xlite.daemon.app.net.api.JSONRPCController;
 import io.xlite.daemon.app.net.api.JSONRPCServer;
+import io.xlite.daemon.app.net.discovery.DiscoveryService;
+import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 import io.xlite.daemon.app.net.electrumx.ElectrumApi;
 import io.xlite.daemon.app.net.electrumx.ElectrumClient;
 import io.xlite.daemon.app.net.electrumx.ElectrumEndpoints;
@@ -140,6 +141,13 @@ public final class CoinInstance {
 
     /** The coin's single native provider connection; null until the engine starts. */
     private volatile ElectrumApi electrumApi;
+
+    private volatile boolean providerStopped;
+
+    /**
+     * Set once the wallet exists, so a late provider can start history on the right address set.
+     */
+    private volatile boolean walletReady;
 
     private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
             new CopyOnWriteArrayList<>();
@@ -416,7 +424,16 @@ public final class CoinInstance {
         return blocknetNetworkParameters != null;
     }
 
+    /** The XRouter-over-p2p parameters, or null for a coin that does not carry them. */
+    public BlocknetNetworkParameters getBlocknetNetworkParameters() {
+        return blocknetNetworkParameters instanceof BlocknetNetworkParameters parameters
+                ? parameters
+                : null;
+    }
+
     public void deinit() {
+        providerStopped = true;
+        walletReady = false;
         if (getTicker() == getActiveBlocknetNetwork() && blocknetPeerGroup != null) {
             blocknetPeerGroup.stop();
         }
@@ -466,6 +483,8 @@ public final class CoinInstance {
     }
 
     public CoinError init(char[] pw, String userMnemonic, boolean isMnemonic) {
+        providerStopped = false;
+        walletReady = false;
         CoinError parameterError = loadCoinParameters();
         if (parameterError != null) {
             return parameterError;
@@ -479,6 +498,7 @@ public final class CoinInstance {
         if (walletError != null) {
             return walletError;
         }
+        walletReady = true;
         startHistoryEngine();
         startRpcIfConfigured();
 
@@ -633,17 +653,41 @@ public final class CoinInstance {
      */
     private void startProviderSession() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
-        String endpoint = App.resolveProviderEndpoint(tickerName);
-        if (endpoint == null || endpoint.isBlank() || networkParameters == null) {
-            LOGGER.warning("[provider] no endpoint configured for " + tickerName);
+        if (networkParameters == null) {
+            LOGGER.warning("[provider] no network parameters for " + tickerName);
+            return;
+        }
+        if (electrumApi != null || providerStopped) {
+            return;
+        }
+        List<ProviderEndpoint> providers = DiscoveryService.getInstance().providersFor(tickerName);
+        if (providers.isEmpty()) {
+            LOGGER.info("[provider] waiting for discovery for " + tickerName);
+            waitForProvider(tickerName);
+            return;
+        }
+        startProvider(providers.get(0), tickerName);
+    }
+
+    /** Opens the session for a discovered endpoint. The provider pool will own this later. */
+    private synchronized void startProvider(ProviderEndpoint provider, String tickerName) {
+        if (electrumApi != null || providerStopped) {
             return;
         }
         try {
-            URI uri = ElectrumEndpoints.websocket(endpoint, tickerName);
+            URI uri = ElectrumEndpoints.websocket(provider.baseUrl(), tickerName);
             ElectrumClient client = new ElectrumClient(uri);
             electrumApi = client;
             client.start();
-            LOGGER.info("[provider] native session for " + tickerName + " via " + uri);
+            LOGGER.info(
+                    "[provider] native session for "
+                            + tickerName
+                            + " via "
+                            + uri
+                            + " (discovery "
+                            + provider.pubkeyHex().substring(0, 8)
+                            + "…)");
+            startHistoryEngine();
         } catch (RuntimeException e) {
             LOGGER.log(
                     java.util.logging.Level.SEVERE,
@@ -652,19 +696,56 @@ public final class CoinInstance {
         }
     }
 
+    /** Retries discovery until an endpoint for this coin appears. */
+    private void waitForProvider(String tickerName) {
+        Thread worker =
+                new Thread(
+                        () -> {
+                            while (!providerStopped && electrumApi == null) {
+                                try {
+                                    Thread.sleep(5_000);
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                    return;
+                                }
+                                List<ProviderEndpoint> providers =
+                                        DiscoveryService.getInstance().providersFor(tickerName);
+                                if (!providers.isEmpty()) {
+                                    startProvider(providers.get(0), tickerName);
+                                    return;
+                                }
+                            }
+                        },
+                        "provider-discovery-" + tickerName);
+        worker.setDaemon(true);
+        worker.start();
+    }
+
     /**
      * Starts the in-memory history engine on the coin's provider session.
      *
      * <p>It runs after the wallet's addresses exist and before the coin's RPC server accepts
-     * requests, so {@code listtransactions} never sees a half-built engine. A failure here is fatal
-     * to the coin's history, not to the wallet: the engine keeps retrying, and the RPC method
-     * reports "not ready" instead of serving an incomplete list.
+     * requests, so {@code listtransactions} never sees a half-built engine. When discovery has not
+     * produced an endpoint yet, the provider session calls this again once one connects. A failure
+     * here is fatal to the coin's history, not to the wallet: the engine keeps retrying, and the
+     * RPC method reports "not ready" instead of serving an incomplete list.
      */
-    private void startHistoryEngine() {
+    private synchronized void startHistoryEngine() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
+        if (networkParameters == null) {
+            LOGGER.warning("[history] no network parameters for " + tickerName);
+            return;
+        }
         ElectrumApi api = electrumApi;
-        if (api == null || networkParameters == null) {
-            LOGGER.warning("[history] no provider session for " + tickerName);
+        if (api == null) {
+            LOGGER.info("[history] waiting for provider session for " + tickerName);
+            return;
+        }
+        if (!walletReady) {
+            LOGGER.info("[history] waiting for wallet for " + tickerName);
+            return;
+        }
+        if (historyEngine != null) {
             return;
         }
         try {

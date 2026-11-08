@@ -14,6 +14,9 @@ class XRouterConfigurationTest {
     private static final String CONFIG =
             """
             [Main]
+            host=sn.example.org
+            port=42114
+            tls=1
             wallets=BLOCK,LTC
             timeout=30
             blocklimit=120
@@ -36,7 +39,22 @@ class XRouterConfigurationTest {
         assertEquals(30, config.getTimeout());
         assertEquals(120, config.getBlockLimit());
         assertEquals("sXu5Jxexample", config.getFeeAddress());
+        assertEquals("sn.example.org", config.getHost());
+        assertEquals(42114, config.getPort());
+        assertTrue(config.isTls());
         assertEquals(Map.of("xrService", 0.01, "xrGetBlockCount", 0.0001), config.getFeeMap());
+    }
+
+    @Test
+    void trimsHostAndWalletTokens() {
+        XRouterConfiguration config =
+                new XRouterConfiguration(
+                        "[Main]\nhost= sn.example.org \nwallets=BLOCK, LTC ,\ntimeout=1\n");
+
+        config.parseConfig();
+
+        assertEquals("sn.example.org", config.getHost());
+        assertEquals(List.of("BLOCK", "LTC"), config.getSupportedWallets());
     }
 
     @Test

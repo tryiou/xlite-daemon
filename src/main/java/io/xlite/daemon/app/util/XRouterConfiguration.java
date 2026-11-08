@@ -6,7 +6,6 @@ import com.google.common.collect.HashBiMap;
 import java.io.IOException;
 import java.io.StringReader;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -27,6 +26,9 @@ public class XRouterConfiguration {
     private String feeAddress;
     private int timeout;
     private int blockLimit;
+    private String host;
+    private int port;
+    private boolean tls;
 
     private static HashBiMap<String, Class> pluginParamTypes;
 
@@ -168,12 +170,21 @@ public class XRouterConfiguration {
         }
 
         String wallets = (String) main.get("wallets");
-        if (wallets != null && !wallets.isEmpty()) {
-            supportedWallets.addAll(Arrays.asList(wallets.split(",")));
+        if (wallets != null) {
+            for (String wallet : wallets.split(",")) {
+                String ticker = wallet.trim();
+                if (!ticker.isEmpty()) {
+                    supportedWallets.add(ticker);
+                }
+            }
         }
         timeout = parseInt(main, "timeout");
         blockLimit = parseInt(main, "blocklimit");
         feeAddress = (String) main.get("paymentaddress");
+        String configuredHost = (String) main.get("host");
+        host = configuredHost == null ? null : configuredHost.trim();
+        port = parseInt(main, "port");
+        tls = parseBoolean(main, "tls");
 
         for (Map.Entry<String, Properties> entry : properties.entrySet()) {
             String key = entry.getKey();
@@ -199,6 +210,15 @@ public class XRouterConfiguration {
         }
     }
 
+    private static boolean parseBoolean(Properties properties, String key) {
+        String value = (String) properties.get(key);
+        if (value == null) {
+            return false;
+        }
+        String trimmed = value.trim();
+        return "1".equals(trimmed) || "true".equalsIgnoreCase(trimmed);
+    }
+
     /** A read-only view of the wallets this node advertises. */
     public List<String> getSupportedWallets() {
         return Collections.unmodifiableList(supportedWallets);
@@ -219,6 +239,18 @@ public class XRouterConfiguration {
 
     public int getTimeout() {
         return timeout;
+    }
+
+    public String getHost() {
+        return host;
+    }
+
+    public int getPort() {
+        return port;
+    }
+
+    public boolean isTls() {
+        return tls;
     }
 
     /**

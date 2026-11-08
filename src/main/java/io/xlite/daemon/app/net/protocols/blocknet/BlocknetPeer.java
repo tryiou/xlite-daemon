@@ -362,6 +362,31 @@ public class BlocknetPeer extends PeerSocketHandler {
         return Futures.immediateFuture(null);
     }
 
+    /**
+     * Sends a command that has no modeled message class. Discovery uses this for {@code snl}, whose
+     * payload is empty.
+     *
+     * <p>Best effort: a write failure is reported as a completed future because discovery re-asks
+     * every peer on reconnect; the failure itself is logged at FINE.
+     */
+    public ListenableFuture sendCommand(String command, byte[] payload)
+            throws NotYetConnectedException {
+        lock.lock();
+        try {
+            if (writeTarget == null) {
+                throw new NotYetConnectedException();
+            }
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            serializer.serialize(command, payload, outputStream);
+            return writeTarget.writeBytes(outputStream.toByteArray());
+        } catch (IOException e) {
+            LOGGER.fine("[blocknet] cannot send " + command + ": " + e.getMessage());
+            return Futures.immediateFuture(null);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     @Override
     protected void processMessage(Message message) {
         message = applyPreMessageListeners(message);
