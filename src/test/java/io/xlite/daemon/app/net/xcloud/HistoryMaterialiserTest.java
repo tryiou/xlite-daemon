@@ -33,6 +33,42 @@ class HistoryMaterialiserTest {
     }
 
     @Test
+    void aPaymentToTheWalletTouchesItsScript() {
+        JsonObject payment = tx("t1", List.of(), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET)));
+
+        assertEquals(
+                Set.of(WALLET_HASH_X), materialiser().touchedHashX(payment, Set.of(WALLET_HASH_X)));
+    }
+
+    @Test
+    void spendingAWalletOutputTouchesItsScript() {
+        transactions.put("p1", tx("p1", List.of(), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET))));
+        JsonObject spend =
+                tx("t1", List.of(input("p1", 0)), List.of(output(1.0, 0, script("41"), "X")));
+
+        assertEquals(
+                Set.of(WALLET_HASH_X), materialiser().touchedHashX(spend, Set.of(WALLET_HASH_X)));
+    }
+
+    @Test
+    void aForeignTransactionTouchesNothing() {
+        transactions.put("p1", tx("p1", List.of(), List.of(output(1.0, 0, script("51"), "Y"))));
+        JsonObject foreign =
+                tx("t1", List.of(input("p1", 0)), List.of(output(1.0, 0, script("61"), "Z")));
+
+        assertTrue(materialiser().touchedHashX(foreign, Set.of(WALLET_HASH_X)).isEmpty());
+    }
+
+    @Test
+    void anInputWhoseParentIsMissingIsSkipped() {
+        JsonObject spend =
+                tx("t1", List.of(input("gone", 0)), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET)));
+
+        assertEquals(
+                Set.of(WALLET_HASH_X), materialiser().touchedHashX(spend, Set.of(WALLET_HASH_X)));
+    }
+
+    @Test
     void receiveIsPositiveAndFeeFree() {
         transactions.put("p1", tx("p1", List.of(), List.of(output(500.0, 0, script("21"), "F"))));
         transactions.put(

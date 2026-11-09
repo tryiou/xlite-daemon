@@ -50,6 +50,14 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     public interface Sink {
         List<AddressBalance> addresses();
 
+        /**
+         * Tracked addresses that are not derived from the HD account, so their history has to be
+         * read as its own account.
+         */
+        default Set<String> importedAddresses() {
+            return Set.of();
+        }
+
         void publish(List<Transaction> rows);
 
         void onTip(int height);
@@ -105,12 +113,14 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private final String name;
     private final ProviderPool pool;
     private final Sink sink;
+    private final String xpub;
     private final HistoryMaterialiser materialiser;
     private final ExecutorService worker;
     private final ScheduledExecutorService poller;
     private final BlockingQueue<Runnable> tasks = new LinkedBlockingQueue<>();
     private final Map<String, AddressState> states = new LinkedHashMap<>();
     private final Map<String, JsonObject> transactions = new HashMap<>();
+    private final Map<String, Integer> accountHistory = new LinkedHashMap<>();
 
     private volatile boolean running;
     private volatile boolean ready;
@@ -121,16 +131,21 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private volatile String lastTipHash;
     private volatile long lastMempoolPoll;
     private volatile boolean forced;
+    private int accountCoveredHeight;
+    private boolean accountInitialized;
+    private String accountFailure;
 
     public HistoryEngine(
             String name,
             NetworkParameters parameters,
             ProviderPool pool,
             Sink sink,
+            String xpub,
             Function<String, String> displayAddress) {
         this.name = name;
         this.pool = pool;
         this.sink = sink;
+        this.xpub = xpub;
         this.materialiser = new HistoryMaterialiser(parameters, transactions::get, displayAddress);
         this.worker =
                 Executors.newSingleThreadExecutor(
@@ -165,6 +180,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             if (state.failure != null) {
                 failed.add(new Failure(state.address, state.failure));
             }
+        }
+        if (accountFailure != null) {
+            failed.add(new Failure("xpub", accountFailure));
         }
         return new Status(ready, failed.isEmpty(), snapshot.size(), publishedRows, tip, failed);
     }
@@ -306,6 +324,10 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     private void resetAll() {
         LOGGER.info("[history-" + name + "] chain reorg; refetching every address from 0");
+        accountHistory.clear();
+        accountCoveredHeight = 0;
+        accountInitialized = false;
+        accountFailure = null;
         for (AddressState state : snapshotStates()) {
             state.history = new ArrayList<>();
             state.rows = List.of();
@@ -324,7 +346,20 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             XCloudClient client, List<AddressState> snapshot, boolean tipChanged) {
         boolean dirty = false;
         boolean failed = false;
+        if (xpub != null) {
+            try {
+                dirty |= reconcileAccount(client, tipChanged);
+                accountFailure = null;
+            } catch (XCloudException error) {
+                failed = true;
+                accountFailure = reasonOf(error);
+                LOGGER.fine("[history-" + name + "] account cannot be read: " + accountFailure);
+            }
+        }
         for (AddressState state : snapshot) {
+            if (state.hd) {
+                continue;
+            }
             try {
                 state.failure = null;
                 dirty |= reconcileAddress(client, state, tipChanged);
@@ -334,6 +369,217 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             }
         }
         return new Pass(dirty, failed);
+    }
+
+    /**
+     * One pass over the HD account: history since the account's covered height, then the unspent
+     * set, both keyed by the watching key instead of by address.
+     */
+    private boolean reconcileAccount(XCloudClient client, boolean tipChanged)
+            throws XCloudException {
+        int since = accountInitialized ? accountCoveredHeight + 1 : 0;
+        XCloudClient.History history = client.history(Account.xpub(xpub), since);
+        AccountDelta delta = mergeAccount(history.rows());
+        boolean dirty = !delta.isEmpty();
+        if (dirty) {
+            fetch(client, new ArrayList<>(delta.changed().keySet()));
+            distribute(client, delta);
+        }
+        // A new HD address joins an account already synced: it has no history of its own to read,
+        // so the account pass is what makes it initialized.
+        markHdInitialised();
+        dirty |= !accountInitialized;
+        accountInitialized = true;
+        if (!onlyMempool(history.rows())) {
+            accountCoveredHeight = Math.max(accountCoveredHeight, coverageThrough(history));
+        }
+        boolean refresh = dirty || tipChanged || !hdUnspentsLoaded();
+        if (refresh) {
+            refreshAccountUnspents(client);
+        }
+        return dirty || refresh;
+    }
+
+    /** Rows the account did not have, rows whose height changed, and dropped mempool rows. */
+    private record AccountDelta(Map<String, Integer> changed, Set<String> removed) {
+        private boolean isEmpty() {
+            return changed.isEmpty() && removed.isEmpty();
+        }
+    }
+
+    private AccountDelta mergeAccount(List<XCloudClient.HistoryRow> rows) {
+        Map<String, Integer> changed = new LinkedHashMap<>();
+        Set<String> removed = new HashSet<>();
+        Set<String> returnedMempool = new HashSet<>();
+        for (XCloudClient.HistoryRow row : rows) {
+            int height = row.mempool() || row.height() <= 0 ? 0 : row.height();
+            if (height == 0) {
+                returnedMempool.add(row.txid());
+            }
+            Integer previous = accountHistory.put(row.txid(), height);
+            if (previous == null || previous != height) {
+                changed.put(row.txid(), height);
+            }
+        }
+        Iterator<Map.Entry<String, Integer>> iterator = accountHistory.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<String, Integer> entry = iterator.next();
+            if (entry.getValue() == 0 && !returnedMempool.contains(entry.getKey())) {
+                iterator.remove();
+                removed.add(entry.getKey());
+            }
+        }
+        return new AccountDelta(changed, removed);
+    }
+
+    /**
+     * Sorts the account delta into the address views it touches.
+     *
+     * <p>A transaction is classified once against the wallet's script set, and only the addresses
+     * it touches are re-materialised. A transaction that touches none of them (someone else's
+     * coins, or an output on a chain this wallet does not show) needs no row here.
+     */
+    private void distribute(XCloudClient client, AccountDelta delta) throws XCloudException {
+        Map<String, String> addressByHashX = hdAddressByHashX();
+        Map<String, Map<String, Integer>> added = collectAdded(delta, addressByHashX);
+        Set<String> affected = new HashSet<>(added.keySet());
+        affected.addAll(applyRemovals(delta.removed()));
+        applyAdditions(added);
+        materialiseAll(client, affected);
+    }
+
+    private Map<String, String> hdAddressByHashX() {
+        Map<String, String> addressByHashX = new HashMap<>();
+        synchronized (states) {
+            for (AddressState state : states.values()) {
+                if (state.hd && state.addressHashX != null) {
+                    addressByHashX.put(state.addressHashX, state.address);
+                }
+            }
+        }
+        return addressByHashX;
+    }
+
+    private Map<String, Map<String, Integer>> collectAdded(
+            AccountDelta delta, Map<String, String> addressByHashX) {
+        Map<String, Map<String, Integer>> added = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> entry : delta.changed().entrySet()) {
+            JsonObject transaction = transactions.get(entry.getKey());
+            if (transaction == null) {
+                continue;
+            }
+            for (String hashX : materialiser.touchedHashX(transaction, addressByHashX.keySet())) {
+                String address = addressByHashX.get(hashX);
+                if (address == null) {
+                    continue;
+                }
+                added.computeIfAbsent(address, key -> new LinkedHashMap<>())
+                        .put(entry.getKey(), entry.getValue());
+            }
+        }
+        return added;
+    }
+
+    private Set<String> applyRemovals(Set<String> removed) {
+        Set<String> affected = new HashSet<>();
+        if (removed.isEmpty()) {
+            return affected;
+        }
+        synchronized (states) {
+            for (AddressState state : states.values()) {
+                if (!state.hd) {
+                    continue;
+                }
+                int before = state.history.size();
+                state.history.removeIf(ref -> removed.contains(ref.txid()));
+                if (state.history.size() != before) {
+                    affected.add(state.address);
+                }
+            }
+        }
+        return affected;
+    }
+
+    private void applyAdditions(Map<String, Map<String, Integer>> added) {
+        for (Map.Entry<String, Map<String, Integer>> entry : added.entrySet()) {
+            AddressState state = stateFor(entry.getKey());
+            if (state == null) {
+                continue;
+            }
+            Map<String, Integer> merged = new LinkedHashMap<>();
+            for (TxRef ref : state.history) {
+                merged.put(ref.txid(), ref.height());
+            }
+            merged.putAll(entry.getValue());
+            state.history = sorted(merged);
+        }
+    }
+
+    private void materialiseAll(XCloudClient client, Set<String> addresses) throws XCloudException {
+        for (String address : addresses) {
+            AddressState state = stateFor(address);
+            if (state != null) {
+                materialise(client, state);
+            }
+        }
+    }
+
+    private void markHdInitialised() {
+        synchronized (states) {
+            for (AddressState state : states.values()) {
+                if (state.hd) {
+                    state.initialized = true;
+                }
+            }
+        }
+    }
+
+    private boolean hdUnspentsLoaded() {
+        synchronized (states) {
+            for (AddressState state : states.values()) {
+                if (state.hd && !state.unspentsLoaded) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Applies the account's unspent set to every HD address.
+     *
+     * <p>The provider answers for the whole account, and an output missing from that answer is
+     * spent. Every address therefore receives a set, including the empty one; an output whose
+     * address is not one this wallet shows is dropped by the caller's chain policy.
+     */
+    private void refreshAccountUnspents(XCloudClient client) throws XCloudException {
+        Map<String, JsonArray> byAddress = new LinkedHashMap<>();
+        synchronized (states) {
+            for (AddressState state : states.values()) {
+                if (state.hd) {
+                    byAddress.put(state.address, new JsonArray());
+                }
+            }
+        }
+        for (XCloudClient.Utxo utxo : client.utxos(Account.xpub(xpub))) {
+            JsonArray rows = byAddress.get(utxo.address());
+            if (rows != null) {
+                rows.add(unspentRow(utxo));
+            }
+        }
+        for (Map.Entry<String, JsonArray> entry : byAddress.entrySet()) {
+            sink.applyUnspents(entry.getKey(), entry.getValue());
+            AddressState state = stateFor(entry.getKey());
+            if (state != null) {
+                state.unspentsLoaded = true;
+            }
+        }
+    }
+
+    private AddressState stateFor(String address) {
+        synchronized (states) {
+            return states.get(address);
+        }
     }
 
     private boolean reconcileAddress(XCloudClient client, AddressState state, boolean tipChanged)
@@ -448,18 +694,21 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     }
 
     private void refreshUnspents(XCloudClient client, AddressState state) throws XCloudException {
-        List<XCloudClient.Utxo> utxos = client.utxos(Account.address(state.address));
         JsonArray rows = new JsonArray();
-        for (XCloudClient.Utxo utxo : utxos) {
-            JsonObject row = new JsonObject();
-            row.addProperty("tx_hash", utxo.txid());
-            row.addProperty("tx_pos", utxo.vout());
-            row.addProperty("height", utxo.height());
-            row.addProperty("value", utxo.value());
-            rows.add(row);
+        for (XCloudClient.Utxo utxo : client.utxos(Account.address(state.address))) {
+            rows.add(unspentRow(utxo));
         }
         sink.applyUnspents(state.address, rows);
         state.unspentsLoaded = true;
+    }
+
+    private static JsonObject unspentRow(XCloudClient.Utxo utxo) {
+        JsonObject row = new JsonObject();
+        row.addProperty("tx_hash", utxo.txid());
+        row.addProperty("tx_pos", utxo.vout());
+        row.addProperty("height", utxo.height());
+        row.addProperty("value", utxo.value());
+        return row;
     }
 
     private void fetchMissing(XCloudClient client, List<TxRef> history) throws XCloudException {
@@ -511,8 +760,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         }
     }
 
+    private static String reasonOf(XCloudException error) {
+        return error.getMessage() == null ? "unavailable" : error.getMessage();
+    }
+
     private void recordFailure(AddressState state, XCloudException error) {
-        String reason = error.getMessage() == null ? "unavailable" : error.getMessage();
+        String reason = reasonOf(error);
         if (!reason.equals(state.failure)) {
             LOGGER.fine("[history-" + name + "] " + state.address + " cannot be read: " + reason);
         }
@@ -556,13 +809,19 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     }
 
     private void syncAddressesOnWorker() {
+        Set<String> imported = sink.importedAddresses();
         synchronized (states) {
             for (AddressBalance balance : sink.addresses()) {
                 String text = balance.getAddress().toBase58();
                 if (states.containsKey(text)) {
                     continue;
                 }
-                states.put(text, new AddressState(text, ScriptHashes.hashX(balance.getAddress())));
+                states.put(
+                        text,
+                        new AddressState(
+                                text,
+                                ScriptHashes.hashX(balance.getAddress()),
+                                !imported.contains(text)));
             }
         }
     }
@@ -595,6 +854,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private static final class AddressState {
         private final String address;
         private final String addressHashX;
+        private final boolean hd;
         private List<TxRef> history = new ArrayList<>();
         private List<Transaction> rows = List.of();
         private int coveredHeight;
@@ -604,9 +864,10 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         /** Why the provider could not answer for this address, or null when it did. */
         private String failure;
 
-        private AddressState(String address, String addressHashX) {
+        private AddressState(String address, String addressHashX, boolean hd) {
             this.address = address;
             this.addressHashX = addressHashX;
+            this.hd = hd;
         }
     }
 }

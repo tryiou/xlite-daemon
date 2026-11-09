@@ -2,6 +2,7 @@ package io.xlite.daemon.app.net.xcloud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -115,6 +116,28 @@ class XCloudClientTest {
         assertEquals(1, utxos.get(0).vout());
         assertFalse(utxos.get(0).mempool());
         assertTrue(utxos.get(1).mempool());
+    }
+
+    @Test
+    void utxosCarryDerivationCoordinates() throws Exception {
+        provider.respond(
+                "/xrs/getutxos",
+                "{\"result\":{\"utxos\":[{\"txid\":\"aa\",\"vout\":0,\"height\":10,"
+                        + "\"mempool\":false,\"value\":1,\"address\":\"D\","
+                        + "\"chain\":0,\"index\":7}]},\"error\":null}");
+
+        XCloudClient.Utxo utxo = client.utxos(Account.xpub("xpub-test")).get(0);
+
+        assertEquals(0, utxo.chain());
+        assertEquals(7, utxo.index());
+    }
+
+    @Test
+    void addressUtxosHaveNoDerivationCoordinates() throws Exception {
+        XCloudClient.Utxo utxo = client.utxos(Account.address("D-address")).get(0);
+
+        assertNull(utxo.chain());
+        assertNull(utxo.index());
     }
 
     @Test

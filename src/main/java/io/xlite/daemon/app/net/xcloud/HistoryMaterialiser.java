@@ -117,6 +117,53 @@ final class HistoryMaterialiser {
         return rows;
     }
 
+    /**
+     * Wallet-owned script hashes a transaction spends from or pays to.
+     *
+     * <p>An input touches the script of the output it spends, so the parent transaction has to be
+     * in the cache. A transaction that moves value only between addresses the wallet does not own
+     * yields an empty set: it needs no row in any of the wallet's address views.
+     */
+    Set<String> touchedHashX(JsonObject tx, Set<String> walletHashX) {
+        Set<String> touched = new HashSet<>();
+        for (JsonElement element : array(tx, "vin")) {
+            String hashX = inputHashX(element.getAsJsonObject());
+            if (hashX != null && walletHashX.contains(hashX)) {
+                touched.add(hashX);
+            }
+        }
+        for (JsonElement element : array(tx, "vout")) {
+            String hashX = hashXOf(element.getAsJsonObject());
+            if (hashX != null && walletHashX.contains(hashX)) {
+                touched.add(hashX);
+            }
+        }
+        return touched;
+    }
+
+    /** The script hash an input spends, or null when the parent or the position is unavailable. */
+    private String inputHashX(JsonObject input) {
+        String inputTxid = string(input, "txid");
+        if (inputTxid == null || inputTxid.replace("0", "").isEmpty()) {
+            return null;
+        }
+        JsonObject previous = transactions.apply(inputTxid);
+        JsonObject output = previous == null ? null : outputAt(previous, input.get("vout"));
+        return output == null ? null : hashXOf(output);
+    }
+
+    private static JsonObject outputAt(JsonObject tx, JsonElement index) {
+        if (index == null || index.isJsonNull()) {
+            return null;
+        }
+        JsonArray outputs = array(tx, "vout");
+        int position = index.getAsInt();
+        if (position < 0 || position >= outputs.size()) {
+            return null;
+        }
+        return outputs.get(position).getAsJsonObject();
+    }
+
     private List<Transaction> classify(JsonObject tx, int blockHeight, WalletView view) {
         Context context = new Context(tx, blockHeight, view);
         scanInputs(context);

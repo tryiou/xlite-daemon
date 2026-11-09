@@ -52,8 +52,28 @@ public class XCloudClient {
         }
     }
 
+    /**
+     * One unspent output.
+     *
+     * <p>{@code chain} and {@code index} are the derivation coordinates the index reports for an
+     * xpub account: 0 is the receive chain, 1 the change chain. They are null for an address
+     * account, which the index does not expand.
+     */
     public record Utxo(
-            String txid, int vout, int height, boolean mempool, long value, String address) {}
+            String txid,
+            int vout,
+            int height,
+            boolean mempool,
+            long value,
+            String address,
+            Integer chain,
+            Integer index) {
+
+        public Utxo(
+                String txid, int vout, int height, boolean mempool, long value, String address) {
+            this(txid, vout, height, mempool, value, address, null, null);
+        }
+    }
 
     public Ping ping() throws XCloudException {
         JsonObject result = post("/xrs/ping", params(ticker)).getAsJsonObject();
@@ -136,7 +156,9 @@ public class XCloudClient {
                 utxo.get("height").getAsInt(),
                 utxo.get("mempool").getAsBoolean(),
                 utxo.get("value").getAsLong(),
-                stringOrEmpty(utxo, "address"));
+                stringOrEmpty(utxo, "address"),
+                integerOrNull(utxo, "chain"),
+                integerOrNull(utxo, "index"));
     }
 
     private JsonElement post(String path, JsonArray arguments) throws XCloudException {
@@ -223,6 +245,11 @@ public class XCloudClient {
             }
         }
         return array;
+    }
+
+    private static Integer integerOrNull(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        return value == null || value.isJsonNull() ? null : value.getAsInt();
     }
 
     private static String stringOrEmpty(JsonObject object, String name) {

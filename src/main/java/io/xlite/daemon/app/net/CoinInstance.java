@@ -149,6 +149,8 @@ public final class CoinInstance {
     /** Discovery notifies this coin when a new service-node ping arrives. */
     private final Runnable discoveryListener = this::onDiscoveryChanged;
 
+    private final Set<String> importedAddresses = ConcurrentHashMap.newKeySet();
+
     private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
             new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<CloudTransaction> transactionObservableList =
@@ -170,7 +172,7 @@ public final class CoinInstance {
      */
     private BlocknetParameters blocknetNetworkParameters;
 
-    private NetworkParameters networkParameters;
+    private volatile NetworkParameters networkParameters;
     private Wallet wallet;
     private KeyHandler keyHandler;
     private XRouterPacketManager xRouterPacketManager = null;
@@ -308,6 +310,7 @@ public final class CoinInstance {
 
         if (addrExists == null) {
             addressKeyPairs.add(addressKeyPair);
+            importedAddresses.add(addressKeyPair.getAddress().toBase58());
             syncHistoryAddresses();
         }
     }
@@ -721,16 +724,18 @@ public final class CoinInstance {
             return;
         }
         try {
+            NetworkParameters parameters = networkParameters;
+            String watchingKey = wallet.getWatchingKey().serializePubB58(parameters);
             HistoryEngine engine =
                     new HistoryEngine(
                             tickerName,
-                            networkParameters,
+                            parameters,
                             pool,
                             new EngineSink(),
+                            watchingKey,
                             address -> {
                                 Address parsed =
-                                        Utility.parseAddress(
-                                                networkParameters, tickerName, address);
+                                        Utility.parseAddress(parameters, tickerName, address);
                                 return parsed == null ? address : parsed.toString();
                             });
             historyEngine = engine;
@@ -776,6 +781,11 @@ public final class CoinInstance {
         @Override
         public List<AddressBalance> addresses() {
             return getAddressKeyPairs();
+        }
+
+        @Override
+        public Set<String> importedAddresses() {
+            return Set.copyOf(importedAddresses);
         }
 
         @Override
@@ -1577,11 +1587,8 @@ public final class CoinInstance {
             return false;
         }
 
-        // A fresh service per attempt: it clears its cached chain key when it finishes, so a
-        // retry has to derive one again rather than scan with none.
-        AddressDiscoveryService discoveryService = new AddressDiscoveryService(this);
+        AddressDiscoveryService discoveryService = new AddressDiscoveryService(this, pool.client());
         int discoveredCount = discoveryService.discoverAddressCount();
-        discoveryService.clearExternalChainKey();
         int currentCount = configHelper.getAddressCount();
 
         if (discoveredCount > currentCount) {
@@ -1609,7 +1616,7 @@ public final class CoinInstance {
                             + "keeping current count: "
                             + currentCount);
         }
-        return pool.client() != null && discoveryService.wasComplete();
+        return discoveryService.wasComplete();
     }
 
     /**
