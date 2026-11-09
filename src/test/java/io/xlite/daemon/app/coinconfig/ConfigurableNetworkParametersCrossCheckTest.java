@@ -7,6 +7,9 @@ import io.xlite.daemon.app.wallet.WalletHelper;
 
 import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.crypto.ChildNumber;
+import org.bitcoinj.crypto.DeterministicKey;
+import org.bitcoinj.crypto.HDKeyDerivation;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -59,6 +62,29 @@ class ConfigurableNetworkParametersCrossCheckTest {
         assertEquals(19, p.getDumpedPrivateKeyHeader(), "dumped key header from config");
         assertEquals(777L, WalletHelper.getFeePerByte(p), "fee rate from config");
         assertEquals(88_800L, WalletHelper.getMinTxFee(p), "minimum fee from config");
+    }
+
+    @Test
+    void extendedKeysUseTheStandardBip32Version() {
+        // The configuration carries address prefixes, not an extended-key
+        // version. Unset, bitcoinj's field is 0 and the key serializes to a
+        // string no index can parse, which is what a funded wallet hit live.
+        ConfigurableNetworkParameters params =
+                ConfigurableNetworkParameters.from(
+                        CoinFixture.coin("LTC", "LTC")
+                                .prefixes(48, 50, 176)
+                                .coinFactor(100_000_000L)
+                                .fees(1L, 1000L)
+                                .port(9333)
+                                .build());
+        byte[] seed = new byte[32];
+        seed[0] = 1;
+        DeterministicKey key =
+                HDKeyDerivation.deriveChildKey(
+                        HDKeyDerivation.createMasterPrivateKey(seed), new ChildNumber(0, true));
+
+        assertTrue(key.serializePubB58(params).startsWith("xpub"));
+        assertTrue(key.serializePrivB58(params).startsWith("xprv"));
     }
 
     @Test

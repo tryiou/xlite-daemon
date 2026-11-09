@@ -44,11 +44,7 @@ public final class AddressDiscoveryService {
      *     output or the provider cannot answer
      */
     public int discoverAddressCount() {
-        String xpub =
-                coinInstance
-                        .getWallet()
-                        .getWatchingKey()
-                        .serializePubB58(coinInstance.getNetworkParameters());
+        String xpub = coinInstance.getWatchingXpub();
         List<XCloudClient.Utxo> utxos;
         try {
             utxos = client.utxos(Account.xpub(xpub));

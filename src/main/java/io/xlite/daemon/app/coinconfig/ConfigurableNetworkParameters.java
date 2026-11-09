@@ -53,6 +53,14 @@ public final class ConfigurableNetworkParameters extends NetworkParameters imple
         this.config = Objects.requireNonNull(config, "config");
         this.supplement = Objects.requireNonNull(supplement, "supplement");
         CoinConfigGate.validate(config);
+        // BIP32's own version bytes, not a coin value: the blockchain
+        // configuration carries address and script prefixes, which do not
+        // determine an extended-key version. The wallet's account key is a
+        // standard BIP32 public key and the indexer is configured to match,
+        // so the base class field has to be set here; left unset it is 0,
+        // which serializes to an extended key no index can parse.
+        this.bip32HeaderP2PKHpub = 0x0488B21E;
+        this.bip32HeaderP2PKHpriv = 0x0488ADE4;
         // The multiplier is the coin's own configured factor, so the product is
         // only as representable as the configuration is sane. A factor large
         // enough to overflow is a bad configuration, and is reported as one:

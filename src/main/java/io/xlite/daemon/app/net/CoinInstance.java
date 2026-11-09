@@ -725,7 +725,7 @@ public final class CoinInstance {
         }
         try {
             NetworkParameters parameters = networkParameters;
-            String watchingKey = wallet.getWatchingKey().serializePubB58(parameters);
+            String watchingKey = getWatchingXpub();
             HistoryEngine engine =
                     new HistoryEngine(
                             tickerName,
@@ -1002,6 +1002,11 @@ public final class CoinInstance {
 
     public Wallet getWallet() {
         return wallet;
+    }
+
+    /** The wallet's account key as a standard BIP32 public key. */
+    public String getWatchingXpub() {
+        return wallet.getWatchingKey().serializePubB58(networkParameters);
     }
 
     public String getMnemonic() {
