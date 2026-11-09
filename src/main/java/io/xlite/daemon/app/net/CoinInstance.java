@@ -25,9 +25,9 @@ import io.xlite.daemon.app.net.xcloud.ProviderPool;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.AddressBalance;
-import io.xlite.daemon.app.util.AddressDiscoveryService;
 import io.xlite.daemon.app.util.CloudTransaction;
 import io.xlite.daemon.app.util.ConfigHelper;
+import io.xlite.daemon.app.util.IssuedCountRecovery;
 import io.xlite.daemon.app.util.RpcPortClaims;
 import io.xlite.daemon.app.util.RpcPorts;
 import io.xlite.daemon.app.util.Sats;
@@ -789,6 +789,11 @@ public final class CoinInstance {
         }
 
         @Override
+        public int xpubGap() {
+            return getXpubGap();
+        }
+
+        @Override
         public void publish(List<Transaction> rows) {
             publishHistory(rows);
         }
@@ -1007,6 +1012,16 @@ public final class CoinInstance {
     /** The wallet's account key as a standard BIP32 public key. */
     public String getWatchingXpub() {
         return wallet.getWatchingKey().serializePubB58(networkParameters);
+    }
+
+    /**
+     * The derivation window every xpub query must use.
+     *
+     * <p>It covers every receive address the wallet has issued, plus the next one, so an address
+     * handed out can be paid at any time without falling outside the index's scan.
+     */
+    public int getXpubGap() {
+        return Math.max(1, configHelper.getAddressCount() + 1);
     }
 
     /** Tracked addresses that are not derived from the HD account: imported keys. */
@@ -1597,9 +1612,9 @@ public final class CoinInstance {
             return false;
         }
 
-        AddressDiscoveryService discoveryService = new AddressDiscoveryService(this, pool.client());
-        int discoveredCount = discoveryService.discoverAddressCount();
+        IssuedCountRecovery recovery = new IssuedCountRecovery(this, pool.client());
         int currentCount = configHelper.getAddressCount();
+        int discoveredCount = recovery.recover(currentCount);
 
         if (discoveredCount > currentCount) {
             LOGGER.info(
@@ -1626,7 +1641,7 @@ public final class CoinInstance {
                             + "keeping current count: "
                             + currentCount);
         }
-        return discoveryService.wasComplete();
+        return recovery.wasComplete();
     }
 
     /**

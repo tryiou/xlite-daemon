@@ -113,7 +113,7 @@ public class HTTPClient {
         }
         List<XCloudClient.Utxo> rows = new ArrayList<>();
         try {
-            rows.addAll(client.utxos(Account.xpub(coin.getWatchingXpub())));
+            rows.addAll(client.utxos(Account.xpub(coin.getWatchingXpub(), coin.getXpubGap())));
             for (String imported : coin.getImportedAddresses()) {
                 rows.addAll(client.utxos(Account.address(imported)));
             }

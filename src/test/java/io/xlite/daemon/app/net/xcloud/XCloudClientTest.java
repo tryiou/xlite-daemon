@@ -141,6 +141,22 @@ class XCloudClientTest {
     }
 
     @Test
+    void anXpubGapIsSentWithTheAccount() throws Exception {
+        client.utxos(Account.xpub("xpub-test", 877));
+
+        JsonArray sent = JsonParser.parseString(provider.bodies().get(0)).getAsJsonArray();
+        assertEquals(877, sent.get(1).getAsJsonObject().get("gap").getAsInt());
+    }
+
+    @Test
+    void anAccountWithoutAGapSendsNone() throws Exception {
+        client.utxos(Account.address("D-address"));
+
+        JsonArray sent = JsonParser.parseString(provider.bodies().get(0)).getAsJsonArray();
+        assertFalse(sent.get(1).getAsJsonObject().has("gap"));
+    }
+
+    @Test
     void chainCallsUseBareResults() throws Exception {
         assertEquals(42, client.blockCount());
         assertEquals("hash", client.blockHash(7));

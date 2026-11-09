@@ -73,6 +73,23 @@ class HistoryEngineTest {
     }
 
     @Test
+    void theAccountQueryCarriesTheSinkGap() throws Exception {
+        sink.gap = 877;
+        client.putAccountHistory(row("t1", 10));
+        client.putAccountHeight(100);
+        client.putTransaction("t1", receive("t1", 4.0));
+        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+
+        HistoryEngine engine = engine();
+        engine.start();
+        sink.next();
+        assertReady(engine);
+
+        assertEquals(877, client.accounts.get(0).gap());
+        engine.close();
+    }
+
+    @Test
     void aLaterPollAsksFromTheCoveredHeightAndMergesNewRows() throws Exception {
         client.putAccountHistory(row("t1", 10));
         client.putAccountHeight(100);
@@ -423,6 +440,7 @@ class HistoryEngineTest {
         private final Map<String, List<XCloudClient.Utxo>> utxos = new HashMap<>();
         private final Map<String, JsonObject> transactions = new LinkedHashMap<>();
         private final List<Integer> historySince = new ArrayList<>();
+        private final List<Account> accounts = new ArrayList<>();
         private final AtomicInteger blockCountCalls = new AtomicInteger();
 
         private volatile XCloudException failure;
@@ -486,6 +504,7 @@ class HistoryEngineTest {
                 throws XCloudException {
             maybeFail();
             historySince.add(sinceHeight);
+            accounts.add(account);
             List<XCloudClient.HistoryRow> returned = new ArrayList<>();
             for (XCloudClient.HistoryRow row : history.getOrDefault(account.value(), List.of())) {
                 if (row.mempool() || row.height() >= sinceHeight) {
@@ -522,6 +541,7 @@ class HistoryEngineTest {
         private final Map<String, Integer> unspentRows = new HashMap<>();
         private final AtomicInteger readyCalls = new AtomicInteger();
         private volatile int tip;
+        private int gap = 1;
 
         private FakeSink() {
             addresses.add(new AddressBalance(ADDRESS, null));
@@ -535,6 +555,11 @@ class HistoryEngineTest {
         @Override
         public Set<String> importedAddresses() {
             return imported;
+        }
+
+        @Override
+        public int xpubGap() {
+            return gap;
         }
 
         @Override

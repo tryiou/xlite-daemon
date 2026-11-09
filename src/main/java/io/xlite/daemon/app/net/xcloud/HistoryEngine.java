@@ -58,6 +58,11 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             return Set.of();
         }
 
+        /** The derivation window to ask the index for, covering every issued address. */
+        default int xpubGap() {
+            return 1;
+        }
+
         void publish(List<Transaction> rows);
 
         void onTip(int height);
@@ -378,7 +383,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private boolean reconcileAccount(XCloudClient client, boolean tipChanged)
             throws XCloudException {
         int since = accountInitialized ? accountCoveredHeight + 1 : 0;
-        XCloudClient.History history = client.history(Account.xpub(xpub), since);
+        XCloudClient.History history = client.history(Account.xpub(xpub, sink.xpubGap()), since);
         AccountDelta delta = mergeAccount(history.rows());
         boolean dirty = !delta.isEmpty();
         if (dirty) {
@@ -561,7 +566,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 }
             }
         }
-        for (XCloudClient.Utxo utxo : client.utxos(Account.xpub(xpub))) {
+        for (XCloudClient.Utxo utxo : client.utxos(Account.xpub(xpub, sink.xpubGap()))) {
             JsonArray rows = byAddress.get(utxo.address());
             if (rows != null) {
                 rows.add(unspentRow(utxo));
