@@ -1009,6 +1009,11 @@ public final class CoinInstance {
         return wallet.getWatchingKey().serializePubB58(networkParameters);
     }
 
+    /** Tracked addresses that are not derived from the HD account: imported keys. */
+    public Set<String> getImportedAddresses() {
+        return Set.copyOf(importedAddresses);
+    }
+
     public String getMnemonic() {
         return Joiner.on(" ")
                 .join(Objects.requireNonNull(getWallet().getKeyChainSeed().getMnemonicCode()));

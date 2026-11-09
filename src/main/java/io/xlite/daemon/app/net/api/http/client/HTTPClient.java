@@ -83,23 +83,76 @@ public class HTTPClient {
             return coin.getAllUTXOS();
         }
 
-        List<String> addresses = new ArrayList<>();
-        for (var balance : coin.getAddressKeyPairs()) {
-            addresses.add(balance.getAddress().toBase58());
-        }
-        if (addresses.isEmpty()) {
+        if (coin.getAddressKeyPairs().isEmpty()) {
             return coin.getAllUTXOS();
         }
 
-        UtxoBatch batch = fetchUtxos(coinTicker, addresses.toArray(new String[0]));
+        UtxoBatch batch = fetchWalletUtxos(coin);
         if (batch == null) {
             // An outage must never wipe the wallet's stored rows.
             return null;
         }
-        evictOmittedAddresses(coin, coin.getUTXOParams(), batch.addresses());
+        evictOmittedAddresses(coin, batch.addresses());
         lastFetchTimes.put(coinTicker, now);
         coin.processUtxos(batch.utxos());
         return coin.getAllUTXOS();
+    }
+
+    /**
+     * The wallet's unspent set in two kinds of query: one account answer for the HD wallet, one per
+     * imported key.
+     *
+     * <p>The index expands an xpub itself. Asking per address instead costs one request per address
+     * and a large wallet exhausts the provider's rate limit before it finishes, which surfaces as
+     * "listunspent not ready" and blocks sending.
+     */
+    private UtxoBatch fetchWalletUtxos(CoinInstance coin) {
+        XCloudClient client = client(coin.getTicker());
+        if (client == null || coin.getNetworkParameters() == null) {
+            return null;
+        }
+        List<XCloudClient.Utxo> rows = new ArrayList<>();
+        try {
+            rows.addAll(client.utxos(Account.xpub(coin.getWatchingXpub())));
+            for (String imported : coin.getImportedAddresses()) {
+                rows.addAll(client.utxos(Account.address(imported)));
+            }
+        } catch (XCloudException | RuntimeException error) {
+            logFailure(coin.getTicker(), "getutxos", "xpub", error);
+            return null;
+        }
+        return trackedBatch(coin, rows);
+    }
+
+    /**
+     * The rows this wallet can attribute, in the local {@link UTXO} shape.
+     *
+     * <p>A row whose address is not one this wallet shows is dropped: that is a change-chain output
+     * the wallet never displays, not a discrepancy to report.
+     */
+    private static UtxoBatch trackedBatch(CoinInstance coin, List<XCloudClient.Utxo> rows) {
+        Set<String> tracked = new HashSet<>();
+        for (var balance : coin.getAddressKeyPairs()) {
+            tracked.add(balance.getAddress().toBase58());
+        }
+        List<UTXO> utxos = new ArrayList<>(rows.size());
+        Set<String> returned = new HashSet<>();
+        for (XCloudClient.Utxo row : rows) {
+            String address = row.address();
+            if (address == null || address.isEmpty() || !tracked.contains(address)) {
+                continue;
+            }
+            utxos.add(
+                    new UTXO(
+                            coin.getTicker(),
+                            address,
+                            row.txid(),
+                            row.vout(),
+                            row.height(),
+                            row.value()));
+            returned.add(address);
+        }
+        return new UtxoBatch(utxos, returned);
     }
 
     private UtxoBatch fetchUtxos(CoinTicker coinTicker, String[] addresses) {
@@ -189,28 +242,9 @@ public class HTTPClient {
      * <p>{@code processUtxos} only clears addresses present in the response, so without this an
      * address with no unspent outputs keeps its dead rows forever.
      */
-    void evictOmittedAddresses(
-            CoinInstance coinInstance, List<String> requestedParams, Set<String> returned) {
-        Set<String> requested = new HashSet<>();
-        try {
-            if (requestedParams.size() > 1) {
-                JsonArray array =
-                        com.google.gson.JsonParser.parseString(requestedParams.get(1))
-                                .getAsJsonArray();
-                for (JsonElement element : array) {
-                    requested.add(element.getAsString());
-                }
-            }
-        } catch (RuntimeException error) {
-            LOGGER.warning("[provider] cannot parse requested addresses: " + error.getMessage());
-            return;
-        }
-        for (String address : requested) {
-            if (returned.contains(address)) {
-                continue;
-            }
-            var balance = coinInstance.getAddressBalance(address);
-            if (balance == null) {
+    void evictOmittedAddresses(CoinInstance coinInstance, Set<String> returned) {
+        for (var balance : coinInstance.getAddressKeyPairs()) {
+            if (returned.contains(balance.getAddress().toBase58())) {
                 continue;
             }
             balance.clearUtxos();

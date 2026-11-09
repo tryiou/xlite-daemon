@@ -14,6 +14,8 @@ import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.UTXO;
 
+import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.LegacyAddress;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -63,11 +65,25 @@ public class HTTPClientUtxoEvictionTest {
             super("http://127.0.0.1:1", "TEST");
         }
 
+        final java.util.concurrent.atomic.AtomicInteger xpubCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicInteger addressCalls =
+                new java.util.concurrent.atomic.AtomicInteger();
+
         @Override
         public List<Utxo> utxos(Account account) throws XCloudException {
             if (failing) {
                 throw new XCloudException(0, 0, "provider down", null);
             }
+            if (account.type() == Account.Type.XPUB) {
+                xpubCalls.incrementAndGet();
+                List<Utxo> all = new ArrayList<>();
+                for (List<Utxo> entries : rows.values()) {
+                    all.addAll(entries);
+                }
+                return all;
+            }
+            addressCalls.incrementAndGet();
             return rows.getOrDefault(account.value(), List.of());
         }
     }
@@ -185,6 +201,36 @@ public class HTTPClientUtxoEvictionTest {
                 "provider-omitted address kept stale rows: " + txidsOf(coin, addrB));
         assertEquals(0.01000599, balanceOf(coin, addrA), 1e-9);
         assertEquals(0.0, balanceOf(coin, addrB), 1e-9);
+    }
+
+    @Test
+    void theHdWalletIsOneAccountQuery() {
+        FakeHttpClient client = new FakeHttpClient(api);
+        setRows(addrA, TX_A, 0);
+        setRows(addrB, TX_B, 0);
+
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+
+        assertEquals(1, api.xpubCalls.get(), "one query for the whole account");
+        assertEquals(0, api.addressCalls.get(), "no per-address queries");
+        assertEquals(List.of(TX_A), txidsOf(coin, addrA));
+        assertEquals(List.of(TX_B), txidsOf(coin, addrB));
+    }
+
+    @Test
+    void anImportedAddressIsQueriedAsItsOwnAccount() {
+        FakeHttpClient client = new FakeHttpClient(api);
+        ECKey key = new ECKey();
+        String imported = LegacyAddress.fromKey(coin.getNetworkParameters(), key).toBase58();
+        coin.importPrivateKey(key.getPrivateKeyEncoded(coin.getNetworkParameters()).toBase58());
+        setRows(addrA, TX_A, 0);
+        setRows(imported, TX_B, 0);
+
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+
+        assertEquals(1, api.xpubCalls.get());
+        assertEquals(1, api.addressCalls.get());
+        assertEquals(List.of(TX_B), txidsOf(coin, imported));
     }
 
     @Test
