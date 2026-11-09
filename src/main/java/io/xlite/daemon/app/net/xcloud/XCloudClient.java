@@ -37,7 +37,12 @@ public class XCloudClient {
     }
 
     public record Ping(
-            String ticker, String genesis, int height, String tipHash, int indexHeight) {}
+            String ticker,
+            String genesis,
+            int height,
+            String tipHash,
+            int indexHeight,
+            boolean inSync) {}
 
     public record HistoryRow(String txid, int height, boolean mempool) {}
 
@@ -52,12 +57,17 @@ public class XCloudClient {
 
     public Ping ping() throws XCloudException {
         JsonObject result = post("/xrs/ping", params(ticker)).getAsJsonObject();
+        // in_sync is part of the /xrs/ping contract. A provider that does not report
+        // it cannot be proven to be synced, so it is not used.
+        JsonElement sync = result.get("in_sync");
+        boolean inSync = sync != null && !sync.isJsonNull() && sync.getAsBoolean();
         return new Ping(
                 result.get("ticker").getAsString(),
                 result.get("genesis").getAsString(),
                 result.get("height").getAsInt(),
                 stringOrEmpty(result, "tiphash"),
-                result.get("index_height").getAsInt());
+                result.get("index_height").getAsInt(),
+                inSync);
     }
 
     public History history(Account account, int sinceHeight) throws XCloudException {

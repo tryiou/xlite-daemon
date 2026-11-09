@@ -39,7 +39,8 @@ class XCloudClientTest {
         provider.respond(
                 "/xrs/ping",
                 "{\"result\":{\"ticker\":\"BLOCK\",\"genesis\":\"genesis-hash\","
-                    + "\"height\":500,\"tiphash\":\"tip-hash\",\"index_height\":498},\"error\":null}");
+                        + "\"height\":500,\"tiphash\":\"tip-hash\",\"index_height\":498,"
+                        + "\"in_sync\":true},\"error\":null}");
         provider.respond(
                 "/xrs/gethistory",
                 "{\"result\":{\"rows\":[{\"txid\":\"aa\",\"height\":490,\"mempool\":false},"
@@ -74,7 +75,19 @@ class XCloudClientTest {
         assertEquals(500, ping.height());
         assertEquals("tip-hash", ping.tipHash());
         assertEquals(498, ping.indexHeight());
+        assertTrue(ping.inSync());
         assertEquals(List.of("[\"BLOCK\"]"), provider.bodies());
+    }
+
+    @Test
+    void pingWithoutSyncStateIsNotSynced() throws Exception {
+        provider.respond(
+                "/xrs/ping",
+                "{\"result\":{\"ticker\":\"BLOCK\",\"genesis\":\"genesis-hash\","
+                        + "\"height\":500,\"tiphash\":\"tip-hash\",\"index_height\":498},"
+                        + "\"error\":null}");
+
+        assertFalse(client.ping().inSync());
     }
 
     @Test

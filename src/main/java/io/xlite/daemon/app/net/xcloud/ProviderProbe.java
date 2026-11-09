@@ -71,8 +71,8 @@ class ProviderProbe {
         try {
             XCloudClient.Ping ping = client.ping();
             genesis = ping.genesis();
-            status = ProviderStatus.READY;
-            detail = null;
+            status = ping.inSync() ? ProviderStatus.READY : ProviderStatus.SYNCING;
+            detail = ping.inSync() ? null : "index not in sync";
         } catch (XCloudException error) {
             status = classify(error);
             detail = error.getMessage();

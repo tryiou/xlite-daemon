@@ -4,8 +4,12 @@ package io.xlite.daemon.app.net.xcloud;
 public enum ProviderStatus {
     /** No answer yet. */
     PROBING,
-    /** The {@code /xrs/ping} route answered and reported this coin's genesis. */
+    /**
+     * The {@code /xrs/ping} route answered, reported this coin's genesis, and the index is synced.
+     */
     READY,
+    /** The endpoint is alive but its Blockbook index is still catching up. */
+    SYNCING,
     /** The endpoint exists but has no wallet route (HTTP 404 or method not found). */
     SERVICE_ABSENT,
     /** The proxy is up but its upstream indexer is not (HTTP 5xx). */
