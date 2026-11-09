@@ -2,7 +2,13 @@ package io.xlite.daemon.app.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.xlite.daemon.app.net.CoinSelection;
+import io.xlite.daemon.app.net.CoinTicker;
+import io.xlite.daemon.app.net.discovery.DiscoveryService;
+
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,6 +22,12 @@ import java.util.List;
  * pass.
  */
 class ConsoleMenuStartupFlagsTest {
+
+    @AfterEach
+    void resetDiscoveryState() {
+        DiscoveryService.getInstance().setFixedProviders(List.of());
+        CoinSelection.selectAll();
+    }
 
     @Test
     void startupFlagAfterPasswordIsConsumedBeforeWalletActions() {
@@ -54,6 +66,30 @@ class ConsoleMenuStartupFlagsTest {
                         });
 
         assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
+    }
+
+    @Test
+    void providerAndCoinFlagsAreConsumedAndApplied() {
+        ConsoleMenu menu =
+                new ConsoleMenu(
+                        new String[] {
+                            "--provider",
+                            "127.0.0.1:55744",
+                            "--provider",
+                            "http://127.0.0.1:55745/",
+                            "--coins",
+                            "BLOCK",
+                            "--password",
+                            "test-password"
+                        });
+
+        List<String> walletArguments = menu.applyStartupFlags();
+
+        assertEquals(List.of("--password", "test-password"), walletArguments);
+        assertTrue(DiscoveryService.getInstance().hasFixedProviders());
+        assertEquals(2, DiscoveryService.getInstance().providersFor("BLOCK").size());
+        assertTrue(CoinSelection.isSelected(CoinTicker.BLOCKNET));
+        assertFalse(CoinSelection.isSelected(CoinTicker.BITCOIN));
     }
 
     @Test

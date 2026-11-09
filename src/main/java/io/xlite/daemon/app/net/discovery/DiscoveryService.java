@@ -30,6 +30,7 @@ public final class DiscoveryService {
 
     private final List<DiscoveryPeer> extraPeers = new ArrayList<>();
     private boolean useDefaultSeeds = true;
+    private volatile List<ProviderEndpoint> fixedProviders;
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private DiscoveryService() {}
@@ -57,6 +58,32 @@ public final class DiscoveryService {
     /** Whether discovery also dials the network's built-in seed nodes. */
     public synchronized void setUseDefaultSeeds(boolean value) {
         useDefaultSeeds = value;
+    }
+
+    /**
+     * Uses exactly these endpoints instead of the discovered network.
+     *
+     * <p>This is a run mode, not an additional source: P2P discovery is never started, so a run
+     * pinned to one node cannot pick up the rest of the network by gossip. An empty list returns
+     * the process to normal discovery.
+     *
+     * @param endpoints endpoints given on the command line
+     */
+    public synchronized void setFixedProviders(List<ProviderEndpoint> endpoints) {
+        if (endpoints == null || endpoints.isEmpty()) {
+            fixedProviders = null;
+            return;
+        }
+        fixedProviders = List.copyOf(endpoints);
+        LOGGER.info(
+                "[discovery] fixed providers: "
+                        + fixedProviders.size()
+                        + " endpoint(s), P2P discovery disabled");
+    }
+
+    /** Whether the process runs against fixed endpoints instead of discovered service nodes. */
+    public boolean hasFixedProviders() {
+        return fixedProviders != null;
     }
 
     /** The peers added through the command line and environment, in the order supplied. */
@@ -88,6 +115,11 @@ public final class DiscoveryService {
     /** Starts discovery once the Blocknet coin is configured. Repeated calls are no-ops. */
     public synchronized void start() {
         if (started) {
+            return;
+        }
+        if (fixedProviders != null) {
+            started = true;
+            LOGGER.info("[discovery] fixed providers in use; P2P discovery not started");
             return;
         }
 
@@ -147,6 +179,10 @@ public final class DiscoveryService {
      * wallet can verify their certificates.
      */
     public List<ProviderEndpoint> providersFor(String ticker) {
+        List<ProviderEndpoint> fixed = fixedProviders;
+        if (fixed != null) {
+            return fixed;
+        }
         long nowSeconds = System.currentTimeMillis() / 1000L;
         List<ProviderEndpoint> out = new ArrayList<>();
         for (ServiceNodePing ping :

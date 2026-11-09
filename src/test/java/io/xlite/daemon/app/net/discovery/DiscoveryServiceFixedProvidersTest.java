@@ -1,0 +1,40 @@
+package io.xlite.daemon.app.net.discovery;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+class DiscoveryServiceFixedProvidersTest {
+
+    @AfterEach
+    void reset() {
+        DiscoveryService.getInstance().setFixedProviders(List.of());
+    }
+
+    @Test
+    void fixedEndpointsReplaceTheDiscoveredSet() {
+        ProviderEndpoint endpoint = new ProviderEndpoint("", "127.0.0.1", 55744, 0);
+
+        DiscoveryService.getInstance().setFixedProviders(List.of(endpoint));
+
+        assertTrue(DiscoveryService.getInstance().hasFixedProviders());
+        assertEquals(List.of(endpoint), DiscoveryService.getInstance().providersFor("BLOCK"));
+        assertEquals(List.of(endpoint), DiscoveryService.getInstance().providersFor("DOGE"));
+    }
+
+    @Test
+    void clearingThemRestoresDiscovery() {
+        DiscoveryService.getInstance()
+                .setFixedProviders(List.of(new ProviderEndpoint("", "127.0.0.1", 55744, 0)));
+
+        DiscoveryService.getInstance().setFixedProviders(List.of());
+
+        assertFalse(DiscoveryService.getInstance().hasFixedProviders());
+        assertTrue(DiscoveryService.getInstance().providersFor("BLOCK").isEmpty());
+    }
+}

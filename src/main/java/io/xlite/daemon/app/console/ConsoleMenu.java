@@ -1,13 +1,15 @@
 package io.xlite.daemon.app.console;
 
 import io.xlite.daemon.app.App;
-import io.xlite.daemon.app.Version;
 import io.xlite.daemon.app.crypto.KeyHandler;
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.net.CoinSelection;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
 import io.xlite.daemon.app.net.discovery.DiscoveryPeer;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
+import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
+import io.xlite.daemon.app.net.discovery.ProviderEndpoints;
 import io.xlite.daemon.app.util.CoinConfigEnsurer;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.SecureTokens;
@@ -104,6 +106,8 @@ public class ConsoleMenu {
      */
     List<String> applyStartupFlags() {
         List<String> walletArguments = new ArrayList<>();
+        List<ProviderEndpoint> providers = new ArrayList<>();
+        List<String> coins = new ArrayList<>();
         for (int index = 0; index < arguments.length; index++) {
             String argument = arguments[index];
             switch (argument) {
@@ -113,23 +117,55 @@ public class ConsoleMenu {
                 }
                 case "--addnode" -> index = addDiscoveryNode(arguments, index);
                 case "--noseed" -> DiscoveryService.getInstance().setUseDefaultSeeds(false);
-                case "--development-endpoint", "--exr-endpoint", "--electrum-endpoint" ->
-                        rejectRemovedProviderFlag(argument);
+                case "--provider" -> index = addProvider(arguments, index, providers);
+                case "--coins" -> index = addCoins(arguments, index, coins);
                 case "--blockchain-configuration-files" ->
                         index = consumeConfigSourceValue(arguments, index);
-                case "--version" -> {
-                    LOGGER.info(Version.CLIENT_VERSION);
-                    System.exit(0);
-                }
-                case "--help" -> {
-                    displayHelp();
-                    System.exit(0);
-                }
                 default -> walletArguments.add(argument);
             }
         }
+        if (!providers.isEmpty()) {
+            DiscoveryService.getInstance().setFixedProviders(providers);
+        }
+        if (!coins.isEmpty()) {
+            CoinSelection.select(coins);
+        }
         applyDiscoveryEnvironment();
         return walletArguments;
+    }
+
+    /**
+     * Collects one {@code --provider} value.
+     *
+     * <p>Fixed providers are a run mode: discovery is not started, so a rig testing one node cannot
+     * reach the rest of the network through gossip.
+     */
+    private int addProvider(String[] args, int index, List<ProviderEndpoint> providers) {
+        if (index + 1 >= args.length || args[index + 1].startsWith("--")) {
+            failStartup("Missing value after '--provider' (expected host:port)");
+            return index;
+        }
+        try {
+            providers.add(ProviderEndpoints.parse(args[index + 1]));
+        } catch (IllegalArgumentException error) {
+            failStartup("Invalid --provider value: " + error.getMessage());
+            return index;
+        }
+        return index + 1;
+    }
+
+    /** Collects one {@code --coins} value; the list may be comma separated. */
+    private int addCoins(String[] args, int index, List<String> coins) {
+        if (index + 1 >= args.length || args[index + 1].startsWith("--")) {
+            failStartup("Missing value after '--coins' (expected TICKER[,TICKER...])");
+            return index;
+        }
+        for (String ticker : args[index + 1].split(",")) {
+            if (!ticker.trim().isEmpty()) {
+                coins.add(ticker.trim());
+            }
+        }
+        return index + 1;
     }
 
     /** Handles wallet actions. Returns true when startup is finished and no menu is due. */
@@ -578,7 +614,7 @@ public class ConsoleMenu {
      */
     private static void ensureCoinConfigs() {
         Map<CoinTicker, CoinConfigEnsurer.Outcome> report =
-                CoinConfigEnsurer.ensureMissing(CoinTicker.coins());
+                CoinConfigEnsurer.ensureMissing(CoinSelection.coins());
         long repaired =
                 report.values().stream()
                         .filter(outcome ->
@@ -613,7 +649,7 @@ public class ConsoleMenu {
     private static List<CoinTicker> otherCoins() {
         List<CoinTicker> otherCoins = new ArrayList<>();
         for (CoinTicker coinTicker : CoinTicker.coins()) {
-            if (coinTicker != CoinTicker.BLOCKNET) {
+            if (coinTicker != CoinTicker.BLOCKNET && CoinSelection.isSelected(coinTicker)) {
                 otherCoins.add(coinTicker);
             }
         }
@@ -814,6 +850,11 @@ public class ConsoleMenu {
                 + "                             Repeatable. Port defaults to 41412.\n"
                 + "  --noseed                   Discover only through --addnode peers, not the\n"
                 + "                             built-in seed nodes\n"
+                + "  --provider <host:port>     Use this provider instead of discovery.\n"
+                + "                             Repeatable. http:// prefix accepted; TLS not"
+                + " supported.\n"
+                + "  --coins <TICKER,...>       Start only these coins (BLOCK, DOGE, ...).\n"
+                + "                             Default: every supported coin.\n"
                 + "  --blockchain-configuration-files  Set blockchain-configuration-files"
                 + " source\n"
                 + "                             Example: --blockchain-configuration-files"
