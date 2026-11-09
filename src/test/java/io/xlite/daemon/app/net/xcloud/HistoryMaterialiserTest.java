@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
+import io.xlite.daemon.app.util.Sats;
 import io.xlite.daemon.app.util.history.Transaction;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
@@ -21,11 +23,18 @@ class HistoryMaterialiserTest {
     private static final String WALLET = "Bs8CAHhLFpStESjXqnRF4cTPKbD1ehGu2Y";
     private static final byte[] WALLET_SCRIPT = script("11");
     private static final String WALLET_HASH_X = ScriptHashes.hashX(WALLET_SCRIPT);
+    private static final long COIN_FACTOR = 100_000_000L;
+    private static final Map<String, JsonObject> PARENTS = new HashMap<>();
 
     private final Map<String, JsonObject> transactions = new HashMap<>();
 
+    @BeforeEach
+    void clearParents() {
+        PARENTS.clear();
+    }
+
     private HistoryMaterialiser materialiser() {
-        return new HistoryMaterialiser(null, transactions::get);
+        return new HistoryMaterialiser(null, transactions::get, COIN_FACTOR);
     }
 
     private List<Transaction> rows(String historyTxid, int height) {
@@ -181,12 +190,10 @@ class HistoryMaterialiserTest {
                         "t1",
                         List.of(input("p1", 0)),
                         List.of(output(100.0, 0, WALLET_SCRIPT, WALLET))));
-        transactions.put(
-                "bad",
-                tx(
-                        "bad",
-                        List.of(input("p1", 99)),
-                        List.of(output(1.0, 0, WALLET_SCRIPT, WALLET))));
+        JsonObject bad =
+                tx("bad", List.of(input("p1", 99)), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET)));
+        bad.getAsJsonArray("vout").get(0).getAsJsonObject().remove("n");
+        transactions.put("bad", bad);
 
         List<Transaction> rows =
                 materialiser()
@@ -439,8 +446,8 @@ class HistoryMaterialiserTest {
                 new HistoryMaterialiser(
                         null,
                         transactions::get,
-                        address ->
-                                address.startsWith("bitcoincash:") ? "1LegacySpelling" : address);
+                        address -> address.startsWith("bitcoincash:") ? "1LegacySpelling" : address,
+                        COIN_FACTOR);
         List<Transaction> rows =
                 materialiser.rows(WALLET, WALLET_HASH_X, List.of(new TxRef("t1", 1)));
 
@@ -475,7 +482,7 @@ class HistoryMaterialiserTest {
         scriptPubKey.addProperty("hex", org.bitcoinj.core.Utils.HEX.encode(script));
         scriptPubKey.addProperty("address", address);
         JsonObject output = new JsonObject();
-        output.addProperty("value", value);
+        output.addProperty("value", Sats.fromWholeCoins(value, COIN_FACTOR));
         output.addProperty("n", n);
         output.add("scriptPubKey", scriptPubKey);
         return output;
@@ -485,6 +492,20 @@ class HistoryMaterialiserTest {
         JsonObject input = new JsonObject();
         input.addProperty("txid", txid);
         input.addProperty("vout", vout);
+        JsonObject parent = PARENTS.get(txid + ":" + vout);
+        if (parent != null) {
+            input.addProperty("value", parent.get("value").getAsLong());
+            JsonObject parentScript = parent.getAsJsonObject("scriptPubKey");
+            JsonArray addresses = new JsonArray();
+            if (parentScript.has("address")) {
+                addresses.add(parentScript.get("address").getAsString());
+            }
+            input.add("addresses", addresses);
+            JsonObject script = new JsonObject();
+            script.add("addresses", addresses);
+            script.addProperty("hex", parentScript.get("hex").getAsString());
+            input.add("scriptPubKey", script);
+        }
         return input;
     }
 
@@ -497,6 +518,9 @@ class HistoryMaterialiserTest {
         JsonArray vout = new JsonArray();
         outputs.forEach(vout::add);
         tx.add("vout", vout);
+        for (JsonObject output : outputs) {
+            PARENTS.put(txid + ":" + output.get("n").getAsInt(), output);
+        }
         tx.addProperty("blockhash", "b".repeat(64));
         tx.addProperty("blocktime", 1000);
         tx.addProperty("confirmations", 10);

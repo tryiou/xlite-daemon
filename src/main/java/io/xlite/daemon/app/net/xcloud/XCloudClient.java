@@ -2,6 +2,7 @@ package io.xlite.daemon.app.net.xcloud;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -16,12 +17,12 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * HTTP client for one provider endpoint: the {@code /xrs} index surface and the {@code /xr} chain
+ * HTTP client for one provider endpoint: the {@code /xrs} wallet surface and the {@code /xr} chain
  * surface on the same service node.
  *
- * <p>Both surfaces take a JSON array of parameters as the request body. The index surface answers
- * the xCloud {@code {result, error}} envelope; the chain surface answers the bare result. Every
- * failure is surfaced as {@link XCloudException} so the probe and the engine can classify it.
+ * <p>The wallet surface takes one batched request and answers status, self-contained history rows
+ * and optional unspents per account. The chain surface answers the bare result. Every failure is
+ * surfaced as {@link XCloudException} so the poller and the RPC callers can classify it.
  */
 public class XCloudClient {
 
@@ -36,6 +37,10 @@ public class XCloudClient {
         this.ticker = ticker.toUpperCase(Locale.ROOT);
     }
 
+    public String baseUrl() {
+        return baseUrl;
+    }
+
     public record Ping(
             String ticker,
             String genesis,
@@ -44,21 +49,73 @@ public class XCloudClient {
             int indexHeight,
             boolean inSync) {}
 
-    public record HistoryRow(String txid, int height, boolean mempool) {}
+    /**
+     * One account in a wallet request.
+     *
+     * <p>{@code id} is chosen by the caller and echoed by the provider: one request can carry the
+     * HD account and every imported address without the provider guessing which is which.
+     */
+    public record WalletEntry(
+            String id,
+            String ticker,
+            Account account,
+            int sinceHeight,
+            Integer lastHeight,
+            String lastTipHash,
+            boolean wantHistory,
+            String wantUtxos,
+            boolean wantUsed) {
 
-    public record History(List<HistoryRow> rows, int height) {
-        public History {
-            rows = List.copyOf(rows);
+        /** A normal poll: the recovery index is not requested. */
+        public WalletEntry(
+                String id,
+                String ticker,
+                Account account,
+                int sinceHeight,
+                Integer lastHeight,
+                String lastTipHash,
+                boolean wantHistory,
+                String wantUtxos) {
+            this(
+                    id,
+                    ticker,
+                    account,
+                    sinceHeight,
+                    lastHeight,
+                    lastTipHash,
+                    wantHistory,
+                    wantUtxos,
+                    false);
+        }
+
+        public JsonObject toJson() {
+            JsonObject json = new JsonObject();
+            json.addProperty("id", id);
+            json.addProperty("ticker", ticker.toUpperCase(Locale.ROOT));
+            json.add("account", account.toJson());
+            json.addProperty("since_height", sinceHeight);
+            if (lastHeight != null) {
+                json.addProperty("last_height", lastHeight);
+            }
+            if (lastTipHash != null) {
+                json.addProperty("last_tiphash", lastTipHash);
+            }
+            json.addProperty("want_history", wantHistory);
+            json.addProperty("want_utxos", wantUtxos);
+            json.addProperty("want_used", wantUsed);
+            return json;
         }
     }
 
     /**
-     * One unspent output.
+     * One history row, with the transaction body that produced it.
      *
-     * <p>{@code chain} and {@code index} are the derivation coordinates the index reports for an
-     * xpub account: 0 is the receive chain, 1 the change chain. They are null for an address
-     * account, which the index does not expand.
+     * <p>The body is the provider's canonical projection: input value and address, output value and
+     * script, fee, block time. The wallet never fetches a transaction or a parent separately.
      */
+    public record HistoryRow(String txid, int height, boolean mempool, JsonObject transaction) {}
+
+    /** One unspent output. {@code chain}/{@code index} exist only for an xpub account. */
     public record Utxo(
             String txid,
             int vout,
@@ -72,6 +129,73 @@ public class XCloudClient {
         public Utxo(
                 String txid, int vout, int height, boolean mempool, long value, String address) {
             this(txid, vout, height, mempool, value, address, null, null);
+        }
+    }
+
+    /** One account's answer inside a wallet response. */
+    public record Coin(
+            String id,
+            String ticker,
+            int height,
+            String tipHash,
+            int indexHeight,
+            boolean inSync,
+            boolean initialSync,
+            int coveredThrough,
+            boolean reorg,
+            boolean truncated,
+            List<HistoryRow> rows,
+            List<Utxo> utxos,
+            Integer highestUsedIndex,
+            Integer derivedCount,
+            String error) {
+
+        /** An answer that did not ask for the recovery index. */
+        public Coin(
+                String id,
+                String ticker,
+                int height,
+                String tipHash,
+                int indexHeight,
+                boolean inSync,
+                boolean initialSync,
+                int coveredThrough,
+                boolean reorg,
+                boolean truncated,
+                List<HistoryRow> rows,
+                List<Utxo> utxos,
+                String error) {
+            this(
+                    id,
+                    ticker,
+                    height,
+                    tipHash,
+                    indexHeight,
+                    inSync,
+                    initialSync,
+                    coveredThrough,
+                    reorg,
+                    truncated,
+                    rows,
+                    utxos,
+                    null,
+                    null,
+                    error);
+        }
+
+        public Coin {
+            rows = List.copyOf(rows);
+            utxos = utxos == null ? null : List.copyOf(utxos);
+        }
+
+        public boolean failed() {
+            return error != null;
+        }
+    }
+
+    public record Wallet(List<Coin> coins) {
+        public Wallet {
+            coins = List.copyOf(coins);
         }
     }
 
@@ -90,30 +214,19 @@ public class XCloudClient {
                 inSync);
     }
 
-    public History history(Account account, int sinceHeight) throws XCloudException {
-        JsonObject result =
-                post("/xrs/gethistory", params(ticker, account.toJson(), sinceHeight))
-                        .getAsJsonObject();
-        List<HistoryRow> rows = new ArrayList<>();
-        for (JsonElement element : result.getAsJsonArray("rows")) {
-            JsonObject row = element.getAsJsonObject();
-            rows.add(
-                    new HistoryRow(
-                            row.get("txid").getAsString(),
-                            row.get("height").getAsInt(),
-                            row.get("mempool").getAsBoolean()));
+    public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
+        JsonObject request = new JsonObject();
+        JsonArray coins = new JsonArray();
+        for (WalletEntry entry : entries) {
+            coins.add(entry.toJson());
         }
-        return new History(rows, result.get("height").getAsInt());
-    }
-
-    public List<Utxo> utxos(Account account) throws XCloudException {
-        JsonObject result =
-                post("/xrs/getutxos", params(ticker, account.toJson())).getAsJsonObject();
-        List<Utxo> utxos = new ArrayList<>();
-        for (JsonElement element : result.getAsJsonArray("utxos")) {
-            utxos.add(parseUtxo(element.getAsJsonObject()));
+        request.add("coins", coins);
+        JsonObject result = post("/xrs/wallet", params(request)).getAsJsonObject();
+        List<Coin> answers = new ArrayList<>();
+        for (JsonElement element : result.getAsJsonArray("coins")) {
+            answers.add(parseCoin(element.getAsJsonObject()));
         }
-        return utxos;
+        return new Wallet(answers);
     }
 
     public int blockCount() throws XCloudException {
@@ -149,7 +262,47 @@ public class XCloudClient {
         return post("/xr/" + ticker + "/xrsendtransaction", params(hex)).getAsString();
     }
 
-    private Utxo parseUtxo(JsonObject utxo) {
+    private static Coin parseCoin(JsonObject coin) {
+        List<HistoryRow> rows = new ArrayList<>();
+        JsonElement rowsElement = coin.get("rows");
+        if (rowsElement != null && rowsElement.isJsonArray()) {
+            for (JsonElement element : rowsElement.getAsJsonArray()) {
+                JsonObject row = element.getAsJsonObject();
+                rows.add(
+                        new HistoryRow(
+                                row.get("txid").getAsString(),
+                                row.get("height").getAsInt(),
+                                row.get("mempool").getAsBoolean(),
+                                row));
+            }
+        }
+        List<Utxo> utxos = null;
+        JsonElement utxosElement = coin.get("utxos");
+        if (utxosElement != null && utxosElement.isJsonArray()) {
+            utxos = new ArrayList<>();
+            for (JsonElement element : utxosElement.getAsJsonArray()) {
+                utxos.add(parseUtxo(element.getAsJsonObject()));
+            }
+        }
+        return new Coin(
+                stringOrEmpty(coin, "id"),
+                stringOrEmpty(coin, "ticker"),
+                integerOrZero(coin, "height"),
+                stringOrNull(coin, "tiphash"),
+                integerOrZero(coin, "index_height"),
+                booleanOrFalse(coin, "in_sync"),
+                booleanOrFalse(coin, "initial_sync"),
+                integerOrZero(coin, "covered_through"),
+                booleanOrFalse(coin, "reorg"),
+                booleanOrFalse(coin, "truncated"),
+                rows,
+                utxos,
+                integerOrNull(coin, "highest_used_index"),
+                integerOrNull(coin, "derived_count"),
+                stringOrNull(coin, "error"));
+    }
+
+    private static Utxo parseUtxo(JsonObject utxo) {
         return new Utxo(
                 utxo.get("txid").getAsString(),
                 utxo.get("vout").getAsInt(),
@@ -201,7 +354,7 @@ public class XCloudClient {
             throw new XCloudException(errorCode(envelope, error), 200, errorMessage(error), null);
         }
         JsonElement result = envelope.get("result");
-        return result == null ? envelope : result;
+        return result == null || result instanceof JsonNull ? envelope : result;
     }
 
     private static int errorCode(JsonObject envelope, JsonElement error) {
@@ -252,9 +405,24 @@ public class XCloudClient {
         return value == null || value.isJsonNull() ? null : value.getAsInt();
     }
 
+    private static int integerOrZero(JsonObject object, String name) {
+        Integer value = integerOrNull(object, name);
+        return value == null ? 0 : value;
+    }
+
+    private static boolean booleanOrFalse(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        return value != null && !value.isJsonNull() && value.getAsBoolean();
+    }
+
     private static String stringOrEmpty(JsonObject object, String name) {
         JsonElement value = object.get(name);
         return value == null || value.isJsonNull() ? "" : value.getAsString();
+    }
+
+    private static String stringOrNull(JsonObject object, String name) {
+        JsonElement value = object.get(name);
+        return value == null || value.isJsonNull() ? null : value.getAsString();
     }
 
     private static String trimTrailingSlash(String value) {

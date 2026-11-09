@@ -71,20 +71,40 @@ public class HTTPClientUtxoEvictionTest {
                 new java.util.concurrent.atomic.AtomicInteger();
 
         @Override
-        public List<Utxo> utxos(Account account) throws XCloudException {
+        public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
             if (failing) {
                 throw new XCloudException(0, 0, "provider down", null);
             }
-            if (account.type() == Account.Type.XPUB) {
-                xpubCalls.incrementAndGet();
-                List<Utxo> all = new ArrayList<>();
-                for (List<Utxo> entries : rows.values()) {
-                    all.addAll(entries);
+            List<Coin> coins = new ArrayList<>();
+            for (WalletEntry entry : entries) {
+                List<Utxo> unspents;
+                if (entry.account().type() == Account.Type.XPUB) {
+                    xpubCalls.incrementAndGet();
+                    unspents = new ArrayList<>();
+                    for (List<Utxo> values : rows.values()) {
+                        unspents.addAll(values);
+                    }
+                } else {
+                    addressCalls.incrementAndGet();
+                    unspents = rows.getOrDefault(entry.account().value(), List.of());
                 }
-                return all;
+                coins.add(
+                        new Coin(
+                                entry.id(),
+                                entry.ticker(),
+                                0,
+                                "",
+                                0,
+                                true,
+                                false,
+                                0,
+                                false,
+                                false,
+                                List.of(),
+                                unspents,
+                                null));
             }
-            addressCalls.incrementAndGet();
-            return rows.getOrDefault(account.value(), List.of());
+            return new Wallet(coins);
         }
     }
 

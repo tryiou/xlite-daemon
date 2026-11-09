@@ -74,8 +74,13 @@ class ProviderProbe {
             status = ping.inSync() ? ProviderStatus.READY : ProviderStatus.SYNCING;
             detail = ping.inSync() ? null : "index not in sync";
         } catch (XCloudException error) {
-            status = classify(error);
-            detail = error.getMessage();
+            if (error.httpStatus() == 429 && previousStatus == ProviderStatus.READY) {
+                status = ProviderStatus.READY;
+                detail = "throttled";
+            } else {
+                status = classify(error);
+                detail = error.getMessage();
+            }
         } catch (RuntimeException error) {
             status = ProviderStatus.UNREACHABLE;
             detail = error.getMessage();
@@ -145,6 +150,19 @@ class ProviderProbe {
         closed = true;
         status = ProviderStatus.CLOSED;
         executor.shutdownNow();
+    }
+
+    /** Marks this endpoint unavailable without waiting for the next probe. */
+    void fail(String reason) {
+        if (closed) {
+            return;
+        }
+        ProviderStatus previous = status;
+        status = ProviderStatus.UNREACHABLE;
+        detail = reason;
+        if (status != previous) {
+            listener.onProbeChanged(this);
+        }
     }
 
     /**

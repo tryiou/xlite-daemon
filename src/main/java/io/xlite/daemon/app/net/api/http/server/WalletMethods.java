@@ -94,6 +94,13 @@ final class WalletMethods {
         status.addProperty("addresses", snapshot.addresses());
         status.addProperty("rows", snapshot.rows());
         status.addProperty("tip", snapshot.tip());
+        status.addProperty("covered_height", snapshot.coveredHeight());
+        status.addProperty("index_height", snapshot.indexHeight());
+        status.addProperty("in_sync", snapshot.inSync());
+        status.addProperty("initial_sync", snapshot.initialSync());
+        if (snapshot.lastFailure() != null) {
+            status.addProperty("last_failure", snapshot.lastFailure());
+        }
         JsonArray failed = new JsonArray();
         for (HistoryEngine.Failure failure : snapshot.failed()) {
             JsonObject entry = new JsonObject();

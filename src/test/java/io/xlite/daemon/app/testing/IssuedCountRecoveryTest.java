@@ -44,33 +44,54 @@ class IssuedCountRecoveryTest extends TestHelper {
         commonCleanup();
     }
 
-    private static XCloudClient.Utxo receive(int index, String address) {
-        return new XCloudClient.Utxo("tx-" + index, 0, 10, false, 1000L, address, 0, index);
+    private static List<Integer> used(Integer... values) {
+        return Arrays.asList(values);
     }
 
-    private static XCloudClient.Utxo change(int index, String address) {
-        return new XCloudClient.Utxo("tx-c" + index, 0, 10, false, 1000L, address, 1, index);
-    }
-
-    /** A client that answers with these rows and records the account it was asked about. */
+    /** A client that answers with these highest-used indexes, one per call, last one repeats. */
     private static final class FakeClient extends XCloudClient {
-        private final List<XCloudClient.Utxo> rows;
+        private final List<Integer> highest;
+        private final int derived;
         private final XCloudException failure;
-        private final List<Account> asked = new ArrayList<>();
+        private final List<XCloudClient.WalletEntry> asked = new ArrayList<>();
+        private int calls;
 
-        FakeClient(List<XCloudClient.Utxo> rows, XCloudException failure) {
+        FakeClient(List<Integer> highest, int derived, XCloudException failure) {
             super("http://127.0.0.1:1", "BLOCK");
-            this.rows = rows;
+            this.highest = highest;
+            this.derived = derived;
             this.failure = failure;
         }
 
         @Override
-        public List<Utxo> utxos(Account account) throws XCloudException {
-            asked.add(account);
+        public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
+            asked.addAll(entries);
             if (failure != null) {
                 throw failure;
             }
-            return rows;
+            int at = Math.min(calls++, highest.size() - 1);
+            Integer usedIndex = highest.get(at);
+            List<Coin> coins = new ArrayList<>();
+            for (WalletEntry entry : entries) {
+                coins.add(
+                        new Coin(
+                                entry.id(),
+                                entry.ticker(),
+                                0,
+                                "",
+                                0,
+                                true,
+                                false,
+                                0,
+                                false,
+                                false,
+                                List.of(),
+                                null,
+                                usedIndex,
+                                derived,
+                                null));
+            }
+            return new Wallet(coins);
         }
     }
 
@@ -80,10 +101,7 @@ class IssuedCountRecoveryTest extends TestHelper {
 
     @Test
     void theHighestUsedReceiveIndexPlusOneWins() {
-        IssuedCountRecovery recovery =
-                recovery(
-                        new FakeClient(
-                                List.of(receive(0, "a"), receive(4, "b"), receive(9, "c")), null));
+        IssuedCountRecovery recovery = recovery(new FakeClient(used(9), 10, null));
 
         assertEquals(10, recovery.recover(2));
         assertTrue(recovery.wasComplete());
@@ -91,58 +109,72 @@ class IssuedCountRecoveryTest extends TestHelper {
 
     @Test
     void theLocalCountIsNeverLowered() {
-        IssuedCountRecovery recovery = recovery(new FakeClient(List.of(receive(1, "a")), null));
+        IssuedCountRecovery recovery = recovery(new FakeClient(used(1), 2, null));
 
         assertEquals(876, recovery.recover(876));
     }
 
     @Test
-    void changeIndicesDoNotCount() {
-        IssuedCountRecovery recovery =
-                recovery(
-                        new FakeClient(
-                                List.of(receive(1, "a"), change(2, "b"), change(40, "c")), null));
-
-        assertEquals(2, recovery.recover(0));
-    }
-
-    @Test
-    void theScanIsWiderThanTheSteadyStateWindow() {
-        FakeClient client = new FakeClient(List.of(), null);
+    void aCleanRestoreWidensUntilItFindsAUsedAddress() {
+        FakeClient client = new FakeClient(used(null, 1500), 2000, null);
         IssuedCountRecovery recovery = recovery(client);
 
-        recovery.recover(0);
-        recovery.recover(300);
-
-        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP, client.asked.get(0).gap());
-        assertEquals(301, client.asked.get(1).gap());
+        assertEquals(1501, recovery.recover(0));
+        assertTrue(recovery.wasComplete());
+        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP, client.asked.get(0).account().gap());
+        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP * 2, client.asked.get(1).account().gap());
     }
 
     @Test
-    void anAccountWithoutUnspentOutputsKeepsTheLocalCount() {
-        IssuedCountRecovery recovery = recovery(new FakeClient(List.of(), null));
+    void aCleanRestoreThatFindsNothingIsNotComplete() {
+        FakeClient client = new FakeClient(used((Integer) null), 0, null);
+        IssuedCountRecovery recovery = recovery(client);
+
+        assertEquals(0, recovery.recover(0));
+        assertFalse(recovery.wasComplete());
+        assertEquals(5, client.asked.size());
+        assertEquals(
+                IssuedCountRecovery.MAX_SCAN_GAP,
+                client.asked.get(client.asked.size() - 1).account().gap());
+    }
+
+    @Test
+    void aLocalCountIsTrustedWhenNoUsedAddressIsFound() {
+        IssuedCountRecovery recovery = recovery(new FakeClient(used((Integer) null), 0, null));
 
         assertEquals(7, recovery.recover(7));
         assertTrue(recovery.wasComplete());
     }
 
     @Test
-    void rowsWithoutCoordinatesAreIgnored() {
-        IssuedCountRecovery recovery =
-                recovery(
-                        new FakeClient(
-                                List.of(
-                                        new XCloudClient.Utxo("t", 0, 10, false, 1000L, "a"),
-                                        receive(3, "b")),
-                                null));
+    void aLocalCountSetsTheInitialWindow() {
+        FakeClient client = new FakeClient(used((Integer) null), 0, null);
+        IssuedCountRecovery recovery = recovery(client);
 
-        assertEquals(4, recovery.recover(0));
+        recovery.recover(5_000);
+
+        assertEquals(1, client.asked.size());
+        assertEquals(5_001, client.asked.get(0).account().gap());
+    }
+
+    @Test
+    void aRecoveryRequestAsksForTheUsedIndexAndNothingElse() {
+        FakeClient client = new FakeClient(used(4), 5, null);
+        IssuedCountRecovery recovery = recovery(client);
+
+        recovery.recover(0);
+
+        XCloudClient.WalletEntry entry = client.asked.get(0);
+        assertTrue(entry.wantUsed());
+        assertFalse(entry.wantHistory());
+        assertEquals("never", entry.wantUtxos());
+        assertEquals(Account.Type.XPUB, entry.account().type());
     }
 
     @Test
     void aProviderFailureKeepsTheLocalCountAndIsNotComplete() {
         IssuedCountRecovery recovery =
-                recovery(new FakeClient(List.of(), new XCloudException(0, 0, "refused", null)));
+                recovery(new FakeClient(used(0), 0, new XCloudException(0, 0, "refused", null)));
 
         assertEquals(12, recovery.recover(12));
         assertFalse(recovery.wasComplete());

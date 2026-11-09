@@ -294,8 +294,11 @@ public final class CoinInstance {
             configHelper.setAddressCount(configHelper.getAddressCount() + 1);
             configHelper.writeConfig();
             generatedAddressCount = configHelper.getAddressCount();
+            // One address from a caller (getnewaddress) is one new thing to
+            // track. Bulk generation from discovery must not sync per address:
+            // that turns an 881-address restore into 881 backend requests.
+            syncHistoryAddresses();
         }
-        syncHistoryAddresses();
 
         return addressKeyPair;
     }
@@ -733,6 +736,7 @@ public final class CoinInstance {
                             pool,
                             new EngineSink(),
                             watchingKey,
+                            CoinConfigRegistry.get(tickerName).coinFactor(),
                             address -> {
                                 Address parsed =
                                         Utility.parseAddress(parameters, tickerName, address);

@@ -111,17 +111,36 @@ public class HTTPClient {
         if (client == null || coin.getNetworkParameters() == null) {
             return null;
         }
-        List<XCloudClient.Utxo> rows = new ArrayList<>();
+        String ticker = CoinTickerUtils.tickerToString(coin.getTicker());
+        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
+        entries.add(
+                new XCloudClient.WalletEntry(
+                        "xpub",
+                        ticker,
+                        Account.xpub(coin.getWatchingXpub(), coin.getXpubGap()),
+                        0,
+                        null,
+                        null,
+                        false,
+                        "always"));
+        for (String imported : coin.getImportedAddresses()) {
+            entries.add(
+                    new XCloudClient.WalletEntry(
+                            imported,
+                            ticker,
+                            Account.address(imported),
+                            0,
+                            null,
+                            null,
+                            false,
+                            "always"));
+        }
         try {
-            rows.addAll(client.utxos(Account.xpub(coin.getWatchingXpub(), coin.getXpubGap())));
-            for (String imported : coin.getImportedAddresses()) {
-                rows.addAll(client.utxos(Account.address(imported)));
-            }
+            return trackedBatch(coin, walletUtxos(client, entries));
         } catch (XCloudException | RuntimeException error) {
-            logFailure(coin.getTicker(), "getutxos", "xpub", error);
+            logFailure(coin.getTicker(), "wallet", "xpub", error);
             return null;
         }
-        return trackedBatch(coin, rows);
     }
 
     /**
@@ -161,27 +180,57 @@ public class HTTPClient {
         if (client == null || coin == null || coin.getNetworkParameters() == null) {
             return null;
         }
-        List<UTXO> utxos = new ArrayList<>();
-        Set<String> returned = new HashSet<>();
+        List<XCloudClient.WalletEntry> entries = addressEntries(coinTicker, addresses, coin);
+        if (entries == null) {
+            return null;
+        }
+        try {
+            return collectAddressUtxos(coinTicker, client.wallet(entries).coins());
+        } catch (XCloudException | RuntimeException error) {
+            logFailure(coinTicker, "wallet", "addresses", error);
+            return null;
+        }
+    }
+
+    private static List<XCloudClient.WalletEntry> addressEntries(
+            CoinTicker coinTicker, String[] addresses, CoinInstance coin) {
+        String ticker = CoinTickerUtils.tickerToString(coinTicker);
+        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
         for (String address : addresses) {
             if (!isValidAddress(coin, address, coinTicker)) {
                 return null;
             }
-            List<XCloudClient.Utxo> rows;
-            try {
-                rows = client.utxos(Account.address(address));
-            } catch (XCloudException | RuntimeException error) {
-                logFailure(coinTicker, "getutxos", address, error);
-                return null;
+            entries.add(
+                    new XCloudClient.WalletEntry(
+                            address,
+                            ticker,
+                            Account.address(address),
+                            0,
+                            null,
+                            null,
+                            false,
+                            "always"));
+        }
+        return entries;
+    }
+
+    private static UtxoBatch collectAddressUtxos(
+            CoinTicker coinTicker, List<XCloudClient.Coin> answers) throws XCloudException {
+        List<UTXO> utxos = new ArrayList<>();
+        Set<String> returned = new HashSet<>();
+        for (XCloudClient.Coin answer : answers) {
+            if (answer.failed()) {
+                throw new XCloudException(0, 0, answer.error(), null);
             }
+            List<XCloudClient.Utxo> rows = answer.utxos() == null ? List.of() : answer.utxos();
             if (!rows.isEmpty()) {
-                returned.add(address);
+                returned.add(answer.id());
             }
             for (XCloudClient.Utxo row : rows) {
                 utxos.add(
                         new UTXO(
                                 coinTicker,
-                                address,
+                                answer.id(),
                                 row.txid(),
                                 row.vout(),
                                 row.height(),
@@ -189,6 +238,20 @@ public class HTTPClient {
             }
         }
         return new UtxoBatch(utxos, returned);
+    }
+
+    private static List<XCloudClient.Utxo> walletUtxos(
+            XCloudClient client, List<XCloudClient.WalletEntry> entries) throws XCloudException {
+        List<XCloudClient.Utxo> rows = new ArrayList<>();
+        for (XCloudClient.Coin answer : client.wallet(entries).coins()) {
+            if (answer.failed()) {
+                throw new XCloudException(0, 0, answer.error(), null);
+            }
+            if (answer.utxos() != null) {
+                rows.addAll(answer.utxos());
+            }
+        }
+        return rows;
     }
 
     private static boolean isValidAddress(

@@ -45,6 +45,44 @@ class ProviderProbeSyncTest {
     }
 
     @Test
+    void aThrottledProbeKeepsARecoveredProviderReady() throws Exception {
+        XCloudClient client =
+                new XCloudClient("http://127.0.0.1:1", "BLOCK") {
+                    private int calls;
+
+                    @Override
+                    public Ping ping() throws XCloudException {
+                        if (calls++ == 0) {
+                            return new Ping("BLOCK", "genesis", 10, "tip", 10, true);
+                        }
+                        throw new XCloudException(0, 429, "HTTP 429: slow down", null);
+                    }
+                };
+        ProviderProbe probe =
+                new ProviderProbe(
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0), client, ignored -> {});
+        try {
+            probe.start();
+            awaitStatus(probe, ProviderStatus.READY);
+            probe.start();
+            Thread.sleep(100);
+            assertEquals(ProviderStatus.READY, probe.status());
+            assertEquals("throttled", probe.detail());
+        } finally {
+            probe.close();
+        }
+    }
+
+    private static void awaitStatus(ProviderProbe probe, ProviderStatus expected)
+            throws InterruptedException {
+        long deadline = System.currentTimeMillis() + 2_000;
+        while (probe.status() != expected && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10);
+        }
+        assertEquals(expected, probe.status());
+    }
+
+    @Test
     void aCatchingUpIndexIsNotReady() throws Exception {
         ProviderProbe probe = probe(false);
         try {

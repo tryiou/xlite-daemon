@@ -2,7 +2,6 @@ package io.xlite.daemon.app.net.xcloud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -43,16 +42,25 @@ class XCloudClientTest {
                         + "\"height\":500,\"tiphash\":\"tip-hash\",\"index_height\":498,"
                         + "\"in_sync\":true},\"error\":null}");
         provider.respond(
-                "/xrs/gethistory",
-                "{\"result\":{\"rows\":[{\"txid\":\"aa\",\"height\":490,\"mempool\":false},"
-                    + "{\"txid\":\"cc\",\"height\":0,\"mempool\":true}],\"height\":498},\"error\":null}");
-        provider.respond(
-                "/xrs/getutxos",
-                "{\"result\":{\"utxos\":["
-                        + "{\"txid\":\"aa\",\"vout\":1,\"height\":400,\"mempool\":false,"
-                        + "\"value\":12345,\"address\":\"D-address\"},"
+                "/xrs/wallet",
+                "{\"result\":{\"coins\":[{\"id\":\"a\",\"ticker\":\"BLOCK\","
+                        + "\"height\":500,\"tiphash\":\"tip-hash\",\"index_height\":498,"
+                        + "\"in_sync\":true,\"initial_sync\":false,\"covered_through\":498,"
+                        + "\"reorg\":false,\"truncated\":false,"
+                        + "\"rows\":[{\"txid\":\"aa\",\"height\":490,\"mempool\":false,"
+                        + "\"fees\":100,\"blocktime\":1,\"blockhash\":\"b\",\"confirmations\":2,"
+                        + "\"vin\":[{\"txid\":\"p\",\"vout\":0,\"value\":1000,"
+                        + "\"addresses\":[\"D-address\"],\"scriptPubKey\":"
+                        + "{\"addresses\":[\"D-address\"],\"hex\":\"\"}}],"
+                        + "\"vout\":[{\"n\":0,\"value\":900,\"scriptPubKey\":"
+                        + "{\"addresses\":[\"D-address\"],\"hex\":\"76a9\"}}]},"
+                        + "{\"txid\":\"cc\",\"height\":0,\"mempool\":true,"
+                        + "\"fees\":0,\"blocktime\":0,\"blockhash\":\"\",\"confirmations\":0,"
+                        + "\"vin\":[],\"vout\":[]}],"
+                        + "\"utxos\":[{\"txid\":\"aa\",\"vout\":1,\"height\":400,"
+                        + "\"mempool\":false,\"value\":12345,\"address\":\"D-address\"},"
                         + "{\"txid\":\"bb\",\"vout\":0,\"height\":0,\"mempool\":true,"
-                        + "\"value\":7,\"address\":\"D-address\"}]},\"error\":null}");
+                        + "\"value\":7,\"address\":\"D-address\"}]}]},\"error\":null}");
         provider.respond("/xr/BLOCK/xrgetblockcount", "42");
         provider.respond("/xr/BLOCK/xrgetblockhash", "\"hash\"");
         provider.respond("/xr/BLOCK/xrgetblock", "{\"hash\":\"block-hash\"}");
@@ -92,68 +100,74 @@ class XCloudClientTest {
     }
 
     @Test
-    void historyParsesRowsAndAccount() throws Exception {
-        XCloudClient.History history = client.history(Account.xpub("xpub-test"), 490);
+    void walletParsesCoinsRowsAndUtxos() throws Exception {
+        XCloudClient.Wallet wallet = client.wallet(List.of(entry("a", 0)));
 
-        assertEquals(498, history.height());
-        assertEquals(2, history.rows().size());
-        assertEquals("aa", history.rows().get(0).txid());
-        assertFalse(history.rows().get(0).mempool());
-        assertTrue(history.rows().get(1).mempool());
+        XCloudClient.Coin coin = wallet.coins().get(0);
+        assertEquals("a", coin.id());
+        assertEquals(500, coin.height());
+        assertEquals(498, coin.indexHeight());
+        assertEquals(498, coin.coveredThrough());
+        assertFalse(coin.reorg());
+        assertFalse(coin.truncated());
+        assertEquals(2, coin.rows().size());
+        assertEquals("aa", coin.rows().get(0).txid());
+        assertFalse(coin.rows().get(0).mempool());
+        assertEquals(
+                1000,
+                coin.rows()
+                        .get(0)
+                        .transaction()
+                        .getAsJsonArray("vin")
+                        .get(0)
+                        .getAsJsonObject()
+                        .get("value")
+                        .getAsInt());
+        assertEquals(
+                900,
+                coin.rows()
+                        .get(0)
+                        .transaction()
+                        .getAsJsonArray("vout")
+                        .get(0)
+                        .getAsJsonObject()
+                        .get("value")
+                        .getAsInt());
+        assertTrue(coin.rows().get(1).mempool());
+        assertEquals(12_345L, coin.utxos().get(0).value());
+        assertEquals(1, coin.utxos().get(0).vout());
+        assertTrue(coin.utxos().get(1).mempool());
+    }
+
+    @Test
+    void walletSendsTheAccountWindowAndCursor() throws Exception {
+        client.wallet(List.of(entry("a", 490, 877)));
 
         JsonArray sent = JsonParser.parseString(provider.bodies().get(0)).getAsJsonArray();
-        assertEquals("BLOCK", sent.get(0).getAsString());
-        assertEquals("xpub", sent.get(1).getAsJsonObject().get("type").getAsString());
-        assertEquals(490, sent.get(2).getAsInt());
+        JsonArray coins = sent.get(0).getAsJsonObject().getAsJsonArray("coins");
+        assertEquals(1, coins.size());
+        assertEquals("a", coins.get(0).getAsJsonObject().get("id").getAsString());
+        assertEquals("BLOCK", coins.get(0).getAsJsonObject().get("ticker").getAsString());
+        assertEquals(
+                877,
+                coins.get(0).getAsJsonObject().getAsJsonObject("account").get("gap").getAsInt());
+        assertEquals(490, coins.get(0).getAsJsonObject().get("since_height").getAsInt());
+        assertEquals(500, coins.get(0).getAsJsonObject().get("last_height").getAsInt());
+        assertEquals("tip-hash", coins.get(0).getAsJsonObject().get("last_tiphash").getAsString());
+        assertEquals("auto", coins.get(0).getAsJsonObject().get("want_utxos").getAsString());
     }
 
     @Test
-    void utxosParseIntegerSatoshi() throws Exception {
-        List<XCloudClient.Utxo> utxos = client.utxos(Account.address("D-address"));
-
-        assertEquals(2, utxos.size());
-        assertEquals(12_345L, utxos.get(0).value());
-        assertEquals(1, utxos.get(0).vout());
-        assertFalse(utxos.get(0).mempool());
-        assertTrue(utxos.get(1).mempool());
-    }
-
-    @Test
-    void utxosCarryDerivationCoordinates() throws Exception {
+    void aWalletEntryErrorIsParsed() throws Exception {
         provider.respond(
-                "/xrs/getutxos",
-                "{\"result\":{\"utxos\":[{\"txid\":\"aa\",\"vout\":0,\"height\":10,"
-                        + "\"mempool\":false,\"value\":1,\"address\":\"D\","
-                        + "\"chain\":0,\"index\":7}]},\"error\":null}");
+                "/xrs/wallet",
+                "{\"result\":{\"coins\":[{\"id\":\"a\",\"ticker\":\"BLOCK\","
+                        + "\"error\":\"upstream down\"}]},\"error\":null}");
 
-        XCloudClient.Utxo utxo = client.utxos(Account.xpub("xpub-test")).get(0);
+        XCloudClient.Coin coin = client.wallet(List.of(entry("a", 0))).coins().get(0);
 
-        assertEquals(0, utxo.chain());
-        assertEquals(7, utxo.index());
-    }
-
-    @Test
-    void addressUtxosHaveNoDerivationCoordinates() throws Exception {
-        XCloudClient.Utxo utxo = client.utxos(Account.address("D-address")).get(0);
-
-        assertNull(utxo.chain());
-        assertNull(utxo.index());
-    }
-
-    @Test
-    void anXpubGapIsSentWithTheAccount() throws Exception {
-        client.utxos(Account.xpub("xpub-test", 877));
-
-        JsonArray sent = JsonParser.parseString(provider.bodies().get(0)).getAsJsonArray();
-        assertEquals(877, sent.get(1).getAsJsonObject().get("gap").getAsInt());
-    }
-
-    @Test
-    void anAccountWithoutAGapSendsNone() throws Exception {
-        client.utxos(Account.address("D-address"));
-
-        JsonArray sent = JsonParser.parseString(provider.bodies().get(0)).getAsJsonArray();
-        assertFalse(sent.get(1).getAsJsonObject().has("gap"));
+        assertTrue(coin.failed());
+        assertEquals("upstream down", coin.error());
     }
 
     @Test
@@ -180,6 +194,17 @@ class XCloudClientTest {
 
         assertEquals(-32000, error.code());
         assertEquals("upstream down", error.getMessage());
+    }
+
+    private static XCloudClient.WalletEntry entry(String id, int since) {
+        return entry(id, since, null);
+    }
+
+    private static XCloudClient.WalletEntry entry(String id, int since, Integer gap) {
+        Account account =
+                gap == null ? Account.address("D-address") : Account.xpub("xpub-test", gap);
+        return new XCloudClient.WalletEntry(
+                id, "BLOCK", account, since, since == 0 ? null : 500, "tip-hash", true, "auto");
     }
 
     /** Minimal HTTP/1.1 provider: one request per connection, canned JSON per path. */

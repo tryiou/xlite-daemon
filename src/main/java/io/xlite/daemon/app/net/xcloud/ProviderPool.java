@@ -35,7 +35,7 @@ public class ProviderPool implements ProviderProbe.Listener {
     /** Safety cap: the current network has three clearnet XRouter nodes, not eighty. */
     public static final int DEFAULT_MAX_PROVIDERS = 8;
 
-    private static final long RECHECK_SECONDS = 10;
+    private static final long RECHECK_SECONDS = 60;
 
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
@@ -260,6 +260,22 @@ public class ProviderPool implements ProviderProbe.Listener {
     public XCloudClient client() {
         ProviderProbe current = primary;
         return current == null ? null : current.client();
+    }
+
+    /**
+     * Marks the current primary unavailable after a wallet request failed.
+     *
+     * <p>The next eligible standby is elected immediately; the probe timer is the recovery path,
+     * not the failure path.
+     */
+    public void markPrimaryFailed(String reason) {
+        ProviderProbe current;
+        synchronized (lock) {
+            current = primary;
+        }
+        if (current != null) {
+            current.fail(reason);
+        }
     }
 
     /**
