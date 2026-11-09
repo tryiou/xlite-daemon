@@ -44,9 +44,26 @@ public abstract class TestHelper {
 
     private static Path createSandbox() {
         try {
-            return Files.createTempDirectory("xlite-daemon-test-");
+            Path sandbox = Files.createTempDirectory("xlite-daemon-test-");
+            Runtime.getRuntime()
+                    .addShutdownHook(new Thread(() -> deleteTree(sandbox), "test-sandbox-cleanup"));
+            return sandbox;
         } catch (IOException e) {
             throw new RuntimeException("could not create the test config sandbox", e);
+        }
+    }
+
+    /** The sandbox is scratch; removing it keeps the host temp directory clean. */
+    private static void deleteTree(Path root) {
+        File file = root.toFile();
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) {
+                deleteTree(child.toPath());
+            }
+        }
+        if (!file.delete()) {
+            file.deleteOnExit();
         }
     }
 
