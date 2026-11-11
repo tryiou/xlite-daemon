@@ -14,7 +14,7 @@ class ProviderProbeSyncTest {
         return new XCloudClient("http://127.0.0.1:1", "BLOCK") {
             @Override
             public Ping ping() {
-                return new Ping("BLOCK", "genesis", 10, "tip", 10, inSync);
+                return new Ping("BLOCK", "genesis", 10, 10, inSync);
             }
         };
     }
@@ -53,7 +53,7 @@ class ProviderProbeSyncTest {
                     @Override
                     public Ping ping() throws XCloudException {
                         if (calls++ == 0) {
-                            return new Ping("BLOCK", "genesis", 10, "tip", 10, true);
+                            return new Ping("BLOCK", "genesis", 10, 10, true);
                         }
                         throw new XCloudException(0, 429, "HTTP 429: slow down", null);
                     }

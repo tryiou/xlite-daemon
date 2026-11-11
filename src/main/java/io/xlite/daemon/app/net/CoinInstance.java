@@ -728,15 +728,12 @@ public final class CoinInstance {
         }
         try {
             NetworkParameters parameters = networkParameters;
-            String watchingKey = getWatchingXpub();
             HistoryEngine engine =
                     new HistoryEngine(
                             tickerName,
                             parameters,
                             pool,
                             new EngineSink(),
-                            watchingKey,
-                            CoinConfigRegistry.get(tickerName).coinFactor(),
                             address -> {
                                 Address parsed =
                                         Utility.parseAddress(parameters, tickerName, address);
@@ -785,16 +782,6 @@ public final class CoinInstance {
         @Override
         public List<AddressBalance> addresses() {
             return getAddressKeyPairs();
-        }
-
-        @Override
-        public Set<String> importedAddresses() {
-            return Set.copyOf(importedAddresses);
-        }
-
-        @Override
-        public int xpubGap() {
-            return getXpubGap();
         }
 
         @Override

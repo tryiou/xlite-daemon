@@ -4,7 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import io.xlite.daemon.app.util.Sats;
 import io.xlite.daemon.app.util.history.Transaction;
 
 import org.bitcoinj.core.NetworkParameters;
@@ -53,24 +52,18 @@ final class HistoryMaterialiser {
     private final NetworkParameters parameters;
     private final Function<String, JsonObject> transactions;
     private final Function<String, String> displayAddress;
-    private final long coinFactor;
 
-    HistoryMaterialiser(
-            NetworkParameters parameters,
-            Function<String, JsonObject> transactions,
-            long coinFactor) {
-        this(parameters, transactions, Function.identity(), coinFactor);
+    HistoryMaterialiser(NetworkParameters parameters, Function<String, JsonObject> transactions) {
+        this(parameters, transactions, Function.identity());
     }
 
     HistoryMaterialiser(
             NetworkParameters parameters,
             Function<String, JsonObject> transactions,
-            Function<String, String> displayAddress,
-            long coinFactor) {
+            Function<String, String> displayAddress) {
         this.parameters = parameters;
         this.transactions = transactions;
         this.displayAddress = displayAddress;
-        this.coinFactor = coinFactor;
     }
 
     /** One address's rows, in chain order, from its own confirmed and mempool history. */
@@ -124,54 +117,38 @@ final class HistoryMaterialiser {
         return rows;
     }
 
-    /**
-     * Wallet-owned script hashes a transaction spends from or pays to.
-     *
-     * <p>An input touches the script of the output it spends, so the parent transaction has to be
-     * in the cache. A transaction that moves value only between addresses the wallet does not own
-     * yields an empty set: it needs no row in any of the wallet's address views.
-     */
-    Set<String> touchedHashX(JsonObject tx, Set<String> walletHashX) {
-        Set<String> touched = new HashSet<>();
-        for (JsonElement element : array(tx, "vin")) {
-            String hashX = inputHashX(element.getAsJsonObject());
-            if (hashX != null && walletHashX.contains(hashX)) {
-                touched.add(hashX);
-            }
-        }
-        for (JsonElement element : array(tx, "vout")) {
-            String hashX = hashXOf(element.getAsJsonObject());
-            if (hashX != null && walletHashX.contains(hashX)) {
-                touched.add(hashX);
-            }
-        }
-        return touched;
+    /** The script hash an input spends, or null when the parent output is unavailable. */
+    private String inputHashX(JsonObject input) {
+        JsonObject previousOutput = previousOutput(input);
+        return previousOutput == null ? null : hashXOf(previousOutput);
     }
 
-    /** The script hash an input spends, or null when the input's address is unavailable. */
-    private String inputHashX(JsonObject input) {
+    /**
+     * The output an input spends, read from its parent transaction.
+     *
+     * <p>An input names a previous transaction and an output index; it carries neither value nor
+     * script. The parent is in the cache because the engine fetches every transaction it is about
+     * to classify together with the parents they spend, so a miss here means that transaction is
+     * unavailable, not that this input is unreadable.
+     */
+    private JsonObject previousOutput(JsonObject input) {
         String inputTxid = string(input, "txid");
         if (inputTxid == null || inputTxid.replace("0", "").isEmpty()) {
+            return null; // coinbase-style input
+        }
+        JsonObject previous = transactions.apply(inputTxid);
+        if (previous == null) {
             return null;
         }
-        String address = normalize(firstAddress(input));
-        if (address != null) {
-            String fromAddress = ScriptHashes.hashXFromAddress(parameters, address);
-            if (fromAddress != null) {
-                return fromAddress;
-            }
-        }
-        JsonObject script =
-                input.get("scriptPubKey") instanceof JsonObject object ? object : new JsonObject();
-        return ScriptHashes.hashXFromScriptHex(string(script, "hex"));
-    }
-
-    private static JsonObject outputAt(JsonObject tx, JsonElement index) {
+        JsonElement index = input.get("vout");
         if (index == null || index.isJsonNull()) {
             return null;
         }
+        return outputAt(previous, index.getAsInt());
+    }
+
+    private static JsonObject outputAt(JsonObject tx, int position) {
         JsonArray outputs = array(tx, "vout");
-        int position = index.getAsInt();
         if (position < 0 || position >= outputs.size()) {
             return null;
         }
@@ -192,15 +169,15 @@ final class HistoryMaterialiser {
     private void scanInputs(Context context) {
         for (JsonElement element : array(context.tx, "vin")) {
             JsonObject input = element.getAsJsonObject();
-            String inputTxid = string(input, "txid");
-            if (inputTxid == null || inputTxid.replace("0", "").isEmpty()) {
-                continue; // coinbase-style input
+            JsonObject previousOutput = previousOutput(input);
+            if (previousOutput == null) {
+                continue;
             }
-            String previousHashX = inputHashX(input);
+            String previousHashX = hashXOf(previousOutput);
             if (previousHashX == null) {
                 continue;
             }
-            double amount = amountOf(input);
+            double amount = amountOf(previousOutput);
             if (previousHashX.equals(context.view.addressHashX)) {
                 context.totalOwnInput += amount;
             } else {
@@ -209,7 +186,7 @@ final class HistoryMaterialiser {
             if (context.view.owned.contains(previousHashX)) {
                 context.walletInput = true;
                 context.totalWalletInput += amount;
-                String funder = displayAddressOf(input);
+                String funder = displayAddressOf(previousOutput);
                 if (funder != null) {
                     context.recordWalletInput(funder);
                 }
@@ -383,10 +360,6 @@ final class HistoryMaterialiser {
         return null;
     }
 
-    private static JsonObject outputAt(JsonObject tx, int index) {
-        return array(tx, "vout").get(index).getAsJsonObject();
-    }
-
     private static JsonArray array(JsonObject object, String name) {
         JsonElement element = object.get(name);
         if (element == null || !element.isJsonArray()) {
@@ -442,21 +415,7 @@ final class HistoryMaterialiser {
         if (value == null || value.isJsonNull()) {
             return 0;
         }
-        return Sats.toWholeCoins(value.getAsLong(), coinFactor);
-    }
-
-    private static String firstAddress(JsonObject object) {
-        JsonElement addresses = object.get("addresses");
-        if (addresses == null || addresses.isJsonNull()) {
-            addresses = scriptPubKey(object).get("addresses");
-        }
-        if (addresses != null && addresses.isJsonArray() && !addresses.getAsJsonArray().isEmpty()) {
-            return addresses.getAsJsonArray().get(0).getAsString();
-        }
-        if (addresses != null && addresses.isJsonPrimitive()) {
-            return addresses.getAsString();
-        }
-        return null;
+        return value.getAsDouble();
     }
 
     private static String addressOf(JsonObject output) {

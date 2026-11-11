@@ -7,13 +7,14 @@ import com.google.gson.JsonObject;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
-import io.xlite.daemon.app.net.xcloud.Account;
+import io.xlite.daemon.app.net.xcloud.ScriptHashes;
 import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.UTXO;
 
+import org.bitcoinj.core.Address;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.LegacyAddress;
 import org.junit.jupiter.api.AfterEach;
@@ -27,11 +28,12 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * Eviction of provider-omitted addresses from the UTXO view.
+ * Eviction of index-omitted addresses from the UTXO view.
  *
- * <p>{@code processUtxos} only clears addresses present in a response, so an address the provider
+ * <p>{@code processUtxos} only clears addresses present in a response, so an address the index
  * reports as holding nothing must be evicted explicitly. Without that a spent output keeps showing
  * live-looking confirmations forever. A whole-call failure must instead keep the stored rows: an
  * outage must never wipe the wallet.
@@ -56,57 +58,41 @@ public class HTTPClientUtxoEvictionTest {
     private String addrB;
     private FakeXCloudClient api;
 
-    /** One provider client: per-address unspent rows, no network. */
+    /** One provider client: unspent rows per script hash, no network. */
     static final class FakeXCloudClient extends XCloudClient {
-        final Map<String, List<Utxo>> rows = new LinkedHashMap<>();
+        final Map<String, List<Row>> rows = new LinkedHashMap<>();
         boolean failing;
+        final AtomicInteger batches = new AtomicInteger();
 
         FakeXCloudClient() {
             super("http://127.0.0.1:1", "TEST");
         }
 
-        final java.util.concurrent.atomic.AtomicInteger xpubCalls =
-                new java.util.concurrent.atomic.AtomicInteger();
-        final java.util.concurrent.atomic.AtomicInteger addressCalls =
-                new java.util.concurrent.atomic.AtomicInteger();
-
         @Override
-        public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
+        public List<Reply> electrumBatch(List<Call> calls) throws XCloudException {
             if (failing) {
                 throw new XCloudException(0, 0, "provider down", null);
             }
-            List<Coin> coins = new ArrayList<>();
-            for (WalletEntry entry : entries) {
-                List<Utxo> unspents;
-                if (entry.account().type() == Account.Type.XPUB) {
-                    xpubCalls.incrementAndGet();
-                    unspents = new ArrayList<>();
-                    for (List<Utxo> values : rows.values()) {
-                        unspents.addAll(values);
-                    }
-                } else {
-                    addressCalls.incrementAndGet();
-                    unspents = rows.getOrDefault(entry.account().value(), List.of());
+            batches.incrementAndGet();
+            List<Reply> replies = new ArrayList<>();
+            for (Call call : calls) {
+                String scripthash = call.params().get(0).getAsString();
+                JsonArray answer = new JsonArray();
+                for (Row row : rows.getOrDefault(scripthash, List.of())) {
+                    JsonObject entry = new JsonObject();
+                    entry.addProperty("tx_hash", row.txid());
+                    entry.addProperty("tx_pos", row.vout());
+                    entry.addProperty("height", 100);
+                    entry.addProperty("value", row.value());
+                    answer.add(entry);
                 }
-                coins.add(
-                        new Coin(
-                                entry.id(),
-                                entry.ticker(),
-                                0,
-                                "",
-                                0,
-                                true,
-                                false,
-                                0,
-                                false,
-                                false,
-                                List.of(),
-                                unspents,
-                                null));
+                replies.add(new Reply(answer, null));
             }
-            return new Wallet(coins);
+            return replies;
         }
     }
+
+    record Row(String txid, int vout, long value) {}
 
     static final class FakeHttpClient extends HTTPClient {
         private final FakeXCloudClient client;
@@ -177,13 +163,18 @@ public class HTTPClientUtxoEvictionTest {
         CoinInstance.getCoinInstances().clear();
     }
 
-    /** Publish the unspent rows for one address. */
+    /** Publish the unspent rows for one address, keyed by that address's script hash. */
     private void setRows(String address, String txid, int vout) {
-        List<XCloudClient.Utxo> entries = new ArrayList<>();
+        List<Row> entries = new ArrayList<>();
         if (txid != null) {
-            entries.add(new XCloudClient.Utxo(txid, vout, 100, false, ROW_VALUE, address));
+            entries.add(new Row(txid, vout, ROW_VALUE));
         }
-        api.rows.put(address, entries);
+        api.rows.put(scripthash(address), entries);
+    }
+
+    private String scripthash(String address) {
+        Address parsed = Address.fromString(coin.getNetworkParameters(), address);
+        return ScriptHashes.scripthash(parsed);
     }
 
     private static double balanceOf(CoinInstance c, String addr) {
@@ -218,27 +209,26 @@ public class HTTPClientUtxoEvictionTest {
         assertEquals(List.of(TX_A), txidsOf(coin, addrA));
         assertTrue(
                 txidsOf(coin, addrB).isEmpty(),
-                "provider-omitted address kept stale rows: " + txidsOf(coin, addrB));
+                "index-omitted address kept stale rows: " + txidsOf(coin, addrB));
         assertEquals(0.01000599, balanceOf(coin, addrA), 1e-9);
         assertEquals(0.0, balanceOf(coin, addrB), 1e-9);
     }
 
     @Test
-    void theHdWalletIsOneAccountQuery() {
+    void theWholeWalletIsOneIndexBatch() {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
 
         assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
 
-        assertEquals(1, api.xpubCalls.get(), "one query for the whole account");
-        assertEquals(0, api.addressCalls.get(), "no per-address queries");
+        assertEquals(1, api.batches.get(), "one batch carries the whole address set");
         assertEquals(List.of(TX_A), txidsOf(coin, addrA));
         assertEquals(List.of(TX_B), txidsOf(coin, addrB));
     }
 
     @Test
-    void anImportedAddressIsQueriedAsItsOwnAccount() {
+    void anImportedAddressIsPartOfTheSameBatch() {
         FakeHttpClient client = new FakeHttpClient(api);
         ECKey key = new ECKey();
         String imported = LegacyAddress.fromKey(coin.getNetworkParameters(), key).toBase58();
@@ -248,8 +238,7 @@ public class HTTPClientUtxoEvictionTest {
 
         assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
 
-        assertEquals(1, api.xpubCalls.get());
-        assertEquals(1, api.addressCalls.get());
+        assertEquals(1, api.batches.get());
         assertEquals(List.of(TX_B), txidsOf(coin, imported));
     }
 

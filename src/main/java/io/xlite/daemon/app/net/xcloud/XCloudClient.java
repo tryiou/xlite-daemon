@@ -13,24 +13,42 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * HTTP client for one provider endpoint: the {@code /xrs} wallet surface and the {@code /xr} chain
- * surface on the same service node.
+ * HTTP client for one provider endpoint: the chain surface ({@code /xr}) and the index bridge
+ * ({@code /xrs/adapter}).
  *
- * <p>The wallet surface takes one batched request and answers status, self-contained history rows
- * and optional unspents per account. The chain surface answers the bare result. Every failure is
- * surfaced as {@link XCloudException} so the poller and the RPC callers can classify it.
+ * <p>The chain surface answers the bare result: blocks, decoded transactions, mempool and broadcast
+ * come straight from the coin daemon. The index surface is ElectrumX itself, muxed per coin: a
+ * request or a batch is forwarded verbatim and the response is returned as the indexer wrote it,
+ * one outcome per item.
+ *
+ * <p>Every failure is surfaced as {@link XCloudException}. A batch keeps each item's own outcome,
+ * because one refused script must not speak for its neighbours.
  */
 public class XCloudClient {
 
     private static final int CONNECT_TIMEOUT_MS = 5_000;
     private static final int READ_TIMEOUT_MS = 60_000;
 
+    /**
+     * How far the index may trail the chain and still be served.
+     *
+     * <p>ElectrumX has no sync flag of its own: it reports the height it has indexed, and the chain
+     * reports its tip, so the daemon is the only party that can compare them. A block landing while
+     * an indexer processes the previous one must not flap a provider out of service, hence the
+     * slack.
+     */
+    public static final int SYNC_LAG_BLOCKS = 6;
+
     private final String baseUrl;
     private final String ticker;
+    private final AtomicLong nextId = new AtomicLong();
 
     public XCloudClient(String baseUrl, String ticker) {
         this.baseUrl = trimTrailingSlash(baseUrl);
@@ -41,193 +59,97 @@ public class XCloudClient {
         return baseUrl;
     }
 
+    public String ticker() {
+        return ticker;
+    }
+
+    /** One ElectrumX request as it crosses the bridge. */
+    public record Call(String method, JsonArray params) {}
+
+    /** One item's outcome from a batch: its answer, or the failure that stood in for it. */
+    public record Reply(JsonElement value, XCloudException error) {
+        public boolean ok() {
+            return error == null;
+        }
+    }
+
+    /** A provider's identity and how far its index has come. */
     public record Ping(
-            String ticker,
-            String genesis,
-            int height,
-            String tipHash,
-            int indexHeight,
-            boolean inSync) {}
+            String ticker, String genesis, int height, int indexHeight, boolean inSync) {}
 
-    /**
-     * One account in a wallet request.
-     *
-     * <p>{@code id} is chosen by the caller and echoed by the provider: one request can carry the
-     * HD account and every imported address without the provider guessing which is which.
-     */
-    public record WalletEntry(
-            String id,
-            String ticker,
-            Account account,
-            int sinceHeight,
-            Integer lastHeight,
-            String lastTipHash,
-            boolean wantHistory,
-            String wantUtxos,
-            boolean wantUsed) {
-
-        /** A normal poll: the recovery index is not requested. */
-        public WalletEntry(
-                String id,
-                String ticker,
-                Account account,
-                int sinceHeight,
-                Integer lastHeight,
-                String lastTipHash,
-                boolean wantHistory,
-                String wantUtxos) {
-            this(
-                    id,
-                    ticker,
-                    account,
-                    sinceHeight,
-                    lastHeight,
-                    lastTipHash,
-                    wantHistory,
-                    wantUtxos,
-                    false);
-        }
-
-        public JsonObject toJson() {
-            JsonObject json = new JsonObject();
-            json.addProperty("id", id);
-            json.addProperty("ticker", ticker.toUpperCase(Locale.ROOT));
-            json.add("account", account.toJson());
-            json.addProperty("since_height", sinceHeight);
-            if (lastHeight != null) {
-                json.addProperty("last_height", lastHeight);
-            }
-            if (lastTipHash != null) {
-                json.addProperty("last_tiphash", lastTipHash);
-            }
-            json.addProperty("want_history", wantHistory);
-            json.addProperty("want_utxos", wantUtxos);
-            json.addProperty("want_used", wantUsed);
-            return json;
-        }
-    }
-
-    /**
-     * One history row, with the transaction body that produced it.
-     *
-     * <p>The body is the provider's canonical projection: input value and address, output value and
-     * script, fee, block time. The wallet never fetches a transaction or a parent separately.
-     */
-    public record HistoryRow(String txid, int height, boolean mempool, JsonObject transaction) {}
-
-    /** One unspent output. {@code chain}/{@code index} exist only for an xpub account. */
-    public record Utxo(
-            String txid,
-            int vout,
-            int height,
-            boolean mempool,
-            long value,
-            String address,
-            Integer chain,
-            Integer index) {
-
-        public Utxo(
-                String txid, int vout, int height, boolean mempool, long value, String address) {
-            this(txid, vout, height, mempool, value, address, null, null);
-        }
-    }
-
-    /** One account's answer inside a wallet response. */
-    public record Coin(
-            String id,
-            String ticker,
-            int height,
-            String tipHash,
-            int indexHeight,
-            boolean inSync,
-            boolean initialSync,
-            int coveredThrough,
-            boolean reorg,
-            boolean truncated,
-            List<HistoryRow> rows,
-            List<Utxo> utxos,
-            Integer highestUsedIndex,
-            Integer derivedCount,
-            String error) {
-
-        /** An answer that did not ask for the recovery index. */
-        public Coin(
-                String id,
-                String ticker,
-                int height,
-                String tipHash,
-                int indexHeight,
-                boolean inSync,
-                boolean initialSync,
-                int coveredThrough,
-                boolean reorg,
-                boolean truncated,
-                List<HistoryRow> rows,
-                List<Utxo> utxos,
-                String error) {
-            this(
-                    id,
-                    ticker,
-                    height,
-                    tipHash,
-                    indexHeight,
-                    inSync,
-                    initialSync,
-                    coveredThrough,
-                    reorg,
-                    truncated,
-                    rows,
-                    utxos,
-                    null,
-                    null,
-                    error);
-        }
-
-        public Coin {
-            rows = List.copyOf(rows);
-            utxos = utxos == null ? null : List.copyOf(utxos);
-        }
-
-        public boolean failed() {
-            return error != null;
-        }
-    }
-
-    public record Wallet(List<Coin> coins) {
-        public Wallet {
-            coins = List.copyOf(coins);
-        }
-    }
+    /** What a restore scan found: the highest used receive index and the window it derived. */
+    public record Used(Integer highestUsedIndex, int derivedCount) {}
 
     public Ping ping() throws XCloudException {
-        JsonObject result = post("/xrs/ping", params(ticker)).getAsJsonObject();
-        // in_sync is part of the /xrs/ping contract. A provider that does not report
-        // it cannot be proven to be synced, so it is not used.
-        JsonElement sync = result.get("in_sync");
-        boolean inSync = sync != null && !sync.isJsonNull() && sync.getAsBoolean();
+        List<Reply> replies =
+                electrumBatch(
+                        List.of(
+                                new Call("server.features", new JsonArray()),
+                                new Call("blockchain.headers.subscribe", new JsonArray())));
+        JsonObject features = objectOf(replies.get(0), "server.features");
+        JsonObject header = objectOf(replies.get(1), "blockchain.headers.subscribe");
+        int indexHeight = integerOrZero(header, "height");
+        int height = blockCount();
+        boolean inSync = indexHeight > 0 && height > 0 && indexHeight >= height - SYNC_LAG_BLOCKS;
         return new Ping(
-                result.get("ticker").getAsString(),
-                result.get("genesis").getAsString(),
-                result.get("height").getAsInt(),
-                stringOrEmpty(result, "tiphash"),
-                result.get("index_height").getAsInt(),
-                inSync);
+                ticker, stringOrEmpty(features, "genesis_hash"), height, indexHeight, inSync);
     }
 
-    public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
-        JsonObject request = new JsonObject();
-        JsonArray coins = new JsonArray();
-        for (WalletEntry entry : entries) {
-            coins.add(entry.toJson());
+    /** Forwards one request to the coin's index and returns its result. */
+    public JsonElement electrum(String method, JsonArray params) throws XCloudException {
+        Reply reply = electrumBatch(List.of(new Call(method, params))).get(0);
+        if (!reply.ok()) {
+            throw reply.error();
         }
-        request.add("coins", coins);
-        JsonObject result = post("/xrs/wallet", params(request)).getAsJsonObject();
-        List<Coin> answers = new ArrayList<>();
-        for (JsonElement element : result.getAsJsonArray("coins")) {
-            answers.add(parseCoin(element.getAsJsonObject()));
-        }
-        return new Wallet(answers);
+        return reply.value();
     }
+
+    /**
+     * Forwards a batch to the coin's index in one request.
+     *
+     * <p>The transport failing throws; an item the indexer refused is returned as that item's
+     * {@link Reply#error()}, so a caller can answer "this one address" without discarding the rest.
+     */
+    public List<Reply> electrumBatch(List<Call> calls) throws XCloudException {
+        if (calls.isEmpty()) {
+            return List.of();
+        }
+        JsonArray requests = new JsonArray();
+        List<Long> ids = new ArrayList<>(calls.size());
+        for (Call call : calls) {
+            long id = nextId.incrementAndGet();
+            ids.add(id);
+            requests.add(request(id, call));
+        }
+        Map<Long, Reply> byId = repliesById(bridge(requests));
+        List<Reply> replies = new ArrayList<>(calls.size());
+        for (int index = 0; index < calls.size(); index++) {
+            replies.add(
+                    byId.getOrDefault(
+                            ids.get(index),
+                            new Reply(
+                                    null,
+                                    new XCloudException(
+                                            0, 0, "the provider omitted a batch item", null))));
+        }
+        return replies;
+    }
+
+    /** Runs the restore scan: the highest used receive index and how many were derived. */
+    public Used xpubUsed(String xpub, int gap) throws XCloudException {
+        JsonArray params = new JsonArray();
+        params.add(xpub);
+        params.add(gap);
+        JsonObject result =
+                objectOf(
+                        electrumBatch(List.of(new Call("adapter.xpub_used", params))).get(0),
+                        "adapter.xpub_used");
+        return new Used(
+                integerOrNull(result, "highest_used_index"),
+                integerOrZero(result, "derived_count"));
+    }
+
+    // -- chain surface -----------------------------------------------------
 
     public int blockCount() throws XCloudException {
         return post("/xr/" + ticker + "/xrgetblockcount", new JsonArray()).getAsInt();
@@ -245,6 +167,13 @@ public class XCloudClient {
         return post("/xr/" + ticker + "/xrgetrawmempool", params(verbose));
     }
 
+    /**
+     * Decoded transaction bodies, in the order they were asked for.
+     *
+     * <p>One request carries the whole set. A txid the coin daemon cannot answer for comes back as
+     * a JSON-RPC error object rather than a body, so it is skipped here and the caller treats a
+     * missing body as one it can retry, exactly as it does for a parent it has not fetched yet.
+     */
     public List<JsonObject> transactions(List<String> txids) throws XCloudException {
         JsonArray arguments = new JsonArray();
         for (String txid : txids) {
@@ -253,7 +182,9 @@ public class XCloudClient {
         List<JsonObject> transactions = new ArrayList<>();
         for (JsonElement element :
                 post("/xr/" + ticker + "/xrgettransactions", arguments).getAsJsonArray()) {
-            transactions.add(element.getAsJsonObject());
+            if (element.isJsonObject() && element.getAsJsonObject().has("txid")) {
+                transactions.add(element.getAsJsonObject());
+            }
         }
         return transactions;
     }
@@ -262,59 +193,29 @@ public class XCloudClient {
         return post("/xr/" + ticker + "/xrsendtransaction", params(hex)).getAsString();
     }
 
-    private static Coin parseCoin(JsonObject coin) {
-        List<HistoryRow> rows = new ArrayList<>();
-        JsonElement rowsElement = coin.get("rows");
-        if (rowsElement != null && rowsElement.isJsonArray()) {
-            for (JsonElement element : rowsElement.getAsJsonArray()) {
-                JsonObject row = element.getAsJsonObject();
-                rows.add(
-                        new HistoryRow(
-                                row.get("txid").getAsString(),
-                                row.get("height").getAsInt(),
-                                row.get("mempool").getAsBoolean(),
-                                row));
-            }
-        }
-        List<Utxo> utxos = null;
-        JsonElement utxosElement = coin.get("utxos");
-        if (utxosElement != null && utxosElement.isJsonArray()) {
-            utxos = new ArrayList<>();
-            for (JsonElement element : utxosElement.getAsJsonArray()) {
-                utxos.add(parseUtxo(element.getAsJsonObject()));
-            }
-        }
-        return new Coin(
-                stringOrEmpty(coin, "id"),
-                stringOrEmpty(coin, "ticker"),
-                integerOrZero(coin, "height"),
-                stringOrNull(coin, "tiphash"),
-                integerOrZero(coin, "index_height"),
-                booleanOrFalse(coin, "in_sync"),
-                booleanOrFalse(coin, "initial_sync"),
-                integerOrZero(coin, "covered_through"),
-                booleanOrFalse(coin, "reorg"),
-                booleanOrFalse(coin, "truncated"),
-                rows,
-                utxos,
-                integerOrNull(coin, "highest_used_index"),
-                integerOrNull(coin, "derived_count"),
-                stringOrNull(coin, "error"));
-    }
+    // -- transport ---------------------------------------------------------
 
-    private static Utxo parseUtxo(JsonObject utxo) {
-        return new Utxo(
-                utxo.get("txid").getAsString(),
-                utxo.get("vout").getAsInt(),
-                utxo.get("height").getAsInt(),
-                utxo.get("mempool").getAsBoolean(),
-                utxo.get("value").getAsLong(),
-                stringOrEmpty(utxo, "address"),
-                integerOrNull(utxo, "chain"),
-                integerOrNull(utxo, "index"));
+    /** Posts to the coin's index bridge and returns the JSON-RPC response(s) it wrote. */
+    private JsonElement bridge(JsonElement payload) throws XCloudException {
+        JsonArray body = new JsonArray();
+        body.add(ticker);
+        body.add(payload);
+        JsonElement response = postRaw("/xrs/adapter", body);
+        if (response.isJsonObject() && response.getAsJsonObject().has("code")) {
+            // The service-node proxy answers its own failure as {code, error}; the indexer never
+            // does, so it is a transport failure, not an index answer.
+            String message = stringOrEmpty(response.getAsJsonObject(), "error");
+            throw new XCloudException(
+                    -32000, 0, message.isEmpty() ? "provider unavailable" : message, null);
+        }
+        return response;
     }
 
     private JsonElement post(String path, JsonArray arguments) throws XCloudException {
+        return unwrap(postRaw(path, arguments));
+    }
+
+    private JsonElement postRaw(String path, JsonElement body) throws XCloudException {
         HttpURLConnection connection = null;
         try {
             connection = (HttpURLConnection) URI.create(baseUrl + path).toURL().openConnection();
@@ -324,16 +225,16 @@ public class XCloudClient {
             connection.setRequestProperty("Content-Type", "application/json");
             connection.setDoOutput(true);
             try (OutputStream out = connection.getOutputStream()) {
-                out.write(arguments.toString().getBytes(StandardCharsets.UTF_8));
+                out.write(body.toString().getBytes(StandardCharsets.UTF_8));
             }
             int status = connection.getResponseCode();
             InputStream stream =
                     status >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            String body = read(stream);
+            String text = read(stream);
             if (status != HttpURLConnection.HTTP_OK) {
-                throw XCloudException.http(status, body);
+                throw XCloudException.http(status, text);
             }
-            return unwrap(body);
+            return JsonParser.parseString(text);
         } catch (IOException error) {
             throw new XCloudException(0, 0, error.getMessage(), error);
         } finally {
@@ -343,18 +244,70 @@ public class XCloudClient {
         }
     }
 
-    private static JsonElement unwrap(String body) throws XCloudException {
-        JsonElement parsed = JsonParser.parseString(body);
-        if (!parsed.isJsonObject()) {
-            return parsed;
+    private static JsonElement unwrap(JsonElement body) throws XCloudException {
+        if (!body.isJsonObject()) {
+            return body;
         }
-        JsonObject envelope = parsed.getAsJsonObject();
+        JsonObject envelope = body.getAsJsonObject();
         JsonElement error = envelope.get("error");
         if (error != null && !error.isJsonNull()) {
             throw new XCloudException(errorCode(envelope, error), 200, errorMessage(error), null);
         }
         JsonElement result = envelope.get("result");
         return result == null || result instanceof JsonNull ? envelope : result;
+    }
+
+    private static JsonObject request(long id, Call call) {
+        JsonObject request = new JsonObject();
+        request.addProperty("jsonrpc", "2.0");
+        request.addProperty("id", id);
+        request.addProperty("method", call.method());
+        request.add("params", call.params() == null ? new JsonArray() : call.params());
+        return request;
+    }
+
+    private static Map<Long, Reply> repliesById(JsonElement response) {
+        Map<Long, Reply> byId = new HashMap<>();
+        if (response.isJsonArray()) {
+            for (JsonElement element : response.getAsJsonArray()) {
+                addReply(byId, element);
+            }
+        } else {
+            addReply(byId, response);
+        }
+        return byId;
+    }
+
+    private static void addReply(Map<Long, Reply> byId, JsonElement element) {
+        if (!element.isJsonObject()) {
+            return;
+        }
+        JsonObject object = element.getAsJsonObject();
+        JsonElement id = object.get("id");
+        if (id == null || id.isJsonNull() || !id.isJsonPrimitive()) {
+            return;
+        }
+        JsonElement error = object.get("error");
+        if (error != null && !error.isJsonNull()) {
+            byId.put(
+                    id.getAsLong(),
+                    new Reply(
+                            null,
+                            new XCloudException(
+                                    errorCode(object, error), 200, errorMessage(error), null)));
+            return;
+        }
+        byId.put(id.getAsLong(), new Reply(object.get("result"), null));
+    }
+
+    private static JsonObject objectOf(Reply reply, String method) throws XCloudException {
+        if (!reply.ok()) {
+            throw reply.error();
+        }
+        if (reply.value() == null || !reply.value().isJsonObject()) {
+            throw new XCloudException(0, 0, method + " returned no object", null);
+        }
+        return reply.value().getAsJsonObject();
     }
 
     private static int errorCode(JsonObject envelope, JsonElement error) {
@@ -410,19 +363,9 @@ public class XCloudClient {
         return value == null ? 0 : value;
     }
 
-    private static boolean booleanOrFalse(JsonObject object, String name) {
-        JsonElement value = object.get(name);
-        return value != null && !value.isJsonNull() && value.getAsBoolean();
-    }
-
     private static String stringOrEmpty(JsonObject object, String name) {
         JsonElement value = object.get(name);
         return value == null || value.isJsonNull() ? "" : value.getAsString();
-    }
-
-    private static String stringOrNull(JsonObject object, String name) {
-        JsonElement value = object.get(name);
-        return value == null || value.isJsonNull() ? null : value.getAsString();
     }
 
     private static String trimTrailingSlash(String value) {

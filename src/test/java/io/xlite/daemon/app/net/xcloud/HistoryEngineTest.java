@@ -3,14 +3,13 @@ package io.xlite.daemon.app.net.xcloud;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import io.xlite.daemon.app.util.AddressBalance;
-import io.xlite.daemon.app.util.Sats;
 import io.xlite.daemon.app.util.history.Transaction;
 
 import org.bitcoinj.core.LegacyAddress;
@@ -29,10 +28,16 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+/**
+ * The address-native pass: one history batch, one unspent batch, bodies fetched only when new.
+ *
+ * <p>The fake provider answers the index verbs the way ElectrumX does — script hashes in, txids and
+ * unspent rows out — and the chain verbs the way the coin daemon does: decoded bodies with their
+ * inputs and outputs. Nothing here is resolved on the provider's side, which is the whole point of
+ * the bridge.
+ */
 class HistoryEngineTest {
 
-    private static final String XPUB = "xpub-test-account";
-    private static final long COIN_FACTOR = 100_000_000L;
     private static final byte[] HASH160 = new byte[20];
 
     static {
@@ -46,20 +51,14 @@ class HistoryEngineTest {
     private final FakeSink sink = new FakeSink();
 
     private HistoryEngine engine() {
-        return new HistoryEngine(
-                "TEST",
-                MainNetParams.get(),
-                new FakePool(client),
-                sink,
-                XPUB,
-                COIN_FACTOR,
-                value -> value);
+        return new HistoryEngine("TEST", MainNetParams.get(), new FakePool(client), sink, v -> v);
     }
 
     @Test
     void initialSyncPublishesRowsTheTipAndTheUnspentSet() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+        client.putUnspents(ADDRESS, unspent("t1", 0, 10));
 
         HistoryEngine engine = engine();
         engine.start();
@@ -72,88 +71,84 @@ class HistoryEngineTest {
         assertEquals(10, published.get(0).getBlockheight());
         assertEquals(100, sink.tip);
         assertEquals(1, sink.unspentsFor(ADDRESS.toBase58()));
-        assertEquals(List.of(0), client.sinceHeights());
         engine.close();
     }
 
     @Test
-    void theAccountQueryCarriesTheSinkGap() throws Exception {
-        sink.gap = 877;
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void aSendResolvesItsInputFromTheParentBody() throws Exception {
+        // The wallet's own output is spent; the input carries no value or address, so the row can
+        // only be right if the parent body was fetched and read.
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("p1", 4.0));
+        client.putTransaction(spend(new Spend("t1", "p1", 0, 1.5, "X")));
+
+        HistoryEngine engine = engine();
+        engine.start();
+        List<Transaction> published = sink.next();
+        assertReady(engine);
+
+        assertEquals(1, published.size(), published.toString());
+        assertEquals("send", published.get(0).getCategory());
+        assertEquals("X", published.get(0).getAddress());
+        assertEquals(-1.5, published.get(0).getValue(), 1e-10);
+        assertEquals(-2.5, published.get(0).getFee(), 1e-10);
+        engine.close();
+    }
+
+    @Test
+    void aBodyIsFetchedOnceAndReusedByALaterPass() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
+        int fetches = client.fetchCalls.get();
 
-        assertEquals(877, client.requests.get(0).account().gap());
-        engine.close();
-    }
-
-    @Test
-    void aWiderGapForcesAFullAccountPass() throws Exception {
-        sink.gap = 1;
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
-
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-        assertEquals(List.of(0), client.sinceHeights());
-
-        client.clearRequests();
-        sink.gap = 881;
         engine.pollNow();
         sink.next();
 
-        assertEquals(List.of(0), client.sinceHeights());
-        assertEquals(881, client.requests.get(0).account().gap());
+        assertEquals(fetches, client.fetchCalls.get(), "an unchanged pass refetched a body");
         engine.close();
     }
 
     @Test
-    void aLaterPollAsksFromTheCoveredHeightAndMergesNewRows() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void aNewTransactionIsFetchedAndTheOldOneIsNot() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
 
-        client.putAccountHistory(
-                row("t1", 10, receive("t1", 4.0)), row("t2", 105, receive("t2", 5.0)));
-        client.tip = 105;
-        client.tipHash = "hash-105";
-        client.indexHeight = 105;
-        client.clearRequests();
-
+        client.putHistory(ADDRESS, ref("t1", 10), ref("t2", 11));
+        client.putTransaction(receive("t2", 5.0));
         engine.pollNow();
         List<Transaction> updated = sink.next();
 
         assertTrue(updated.stream().anyMatch(row -> "t2".equals(row.getTxid())));
-        assertEquals(List.of(101), client.sinceHeights());
+        assertEquals(List.of("t2"), client.lastFetched);
         engine.close();
     }
 
     @Test
-    void aMempoolRowIsPublishedAndDroppedWithoutLeavingTheView() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void aMempoolRowIsPublishedAndDroppedWhenItLeavesTheIndex() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
 
-        client.putAccountHistory(
-                row("t1", 10, receive("t1", 4.0)), row("m1", 0, receive("m1", 1.0)));
+        client.putHistory(ADDRESS, ref("t1", 10), ref("m1", 0));
+        client.putTransaction(receive("m1", 1.0));
         engine.pollNow();
         assertTrue(sink.next().stream().anyMatch(row -> "m1".equals(row.getTxid())));
 
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
+        client.putHistory(ADDRESS, ref("t1", 10));
         engine.pollNow();
         List<Transaction> afterDrop = sink.next();
 
@@ -162,42 +157,29 @@ class HistoryEngineTest {
     }
 
     @Test
-    void aReorgRescansFromZeroAndReplacesTheRows() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void aReorgReplacesTheRowsFromTheIndexesOwnAnswer() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
 
-        client.reorg = true;
-        client.clearRequests();
-        engine.pollNow();
-        awaitRequests(client, 1);
-        assertNull(sink.published.poll(200, TimeUnit.MILLISECONDS));
-
-        client.reorg = false;
-        client.putAccountHistory(row("t9", 9, receive("t9", 1.5)));
-        client.putAccountUtxos(unspent("t9", 0, 9, ADDRESS));
-        client.tip = 99;
-        client.tipHash = "hash-99";
-        client.indexHeight = 99;
-        client.clearRequests();
-
+        client.putHistory(ADDRESS, ref("t9", 9));
+        client.putTransaction(receive("t9", 1.5));
         engine.pollNow();
         List<Transaction> updated = sink.next();
 
         assertEquals(1, updated.size());
         assertEquals("t9", updated.get(0).getTxid());
-        assertEquals(List.of(0), client.sinceHeights());
         engine.close();
     }
 
     @Test
-    void aNewHdAddressJoinsTheAccountView() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void aNewAddressJoinsThePassAndIsReadOnItsOwn() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
@@ -206,12 +188,9 @@ class HistoryEngineTest {
 
         LegacyAddress added = address(2);
         sink.addresses.add(new AddressBalance(added, null));
-        client.putAccountHistory(
-                row("t1", 10, receive("t1", 4.0)), row("t2", 105, receive("t2", 5.0, added)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS), unspent("t2", 0, 105, added));
-        client.tip = 105;
-        client.tipHash = "hash-105";
-        client.indexHeight = 105;
+        client.putHistory(added, ref("t2", 11));
+        client.putTransaction(receive("t2", 5.0, added));
+        client.putUnspents(added, unspent("t2", 0, 11));
 
         engine.syncAddresses();
         List<Transaction> updated = sink.next();
@@ -223,57 +202,10 @@ class HistoryEngineTest {
     }
 
     @Test
-    void aNewUnusedHdAddressIsInitializedByTheAccountPass() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
-
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-
-        LegacyAddress added = address(4);
-        sink.addresses.add(new AddressBalance(added, null));
-        engine.syncAddresses();
-
-        long deadline = System.currentTimeMillis() + 2000;
-        while (engine.status().addresses() < 2 && System.currentTimeMillis() < deadline) {
-            Thread.sleep(2);
-        }
-        assertEquals(2, engine.status().addresses());
-        assertTrue(engine.status().complete(), engine.status().toString());
-        engine.close();
-    }
-
-    @Test
-    void anImportedAddressIsReadAsItsOwnAccount() throws Exception {
-        LegacyAddress imported = address(3);
-        sink.addresses.add(new AddressBalance(imported, null));
-        sink.imported.add(imported.toBase58());
-
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
-        client.putHistory(imported.toBase58(), row("t2", 20, receive("t2", 5.0, imported)));
-        client.putUtxos(imported.toBase58(), unspent("t2", 0, 20, imported));
-
-        HistoryEngine engine = engine();
-        engine.start();
-        List<Transaction> published = sink.next();
-        assertReady(engine);
-
-        assertEquals(2, published.size());
-        assertTrue(published.stream().anyMatch(row -> "t1".equals(row.getTxid())));
-        assertTrue(published.stream().anyMatch(row -> "t2".equals(row.getTxid())));
-        assertEquals(1, sink.unspentsFor(imported.toBase58()));
-        assertEquals(2, engine.status().addresses());
-        engine.close();
-    }
-
-    @Test
     void aTransactionTouchingNoWalletAddressProducesNoRow() throws Exception {
-        client.putAccountHistory(
-                row("t1", 10, receive("t1", 4.0)), row("t9", 11, receive("t9", 1.0, address(9))));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+        client.putHistory(ADDRESS, ref("t1", 10), ref("t9", 11));
+        client.putTransaction(receive("t1", 4.0));
+        client.putTransaction(receive("t9", 1.0, address(9)));
 
         HistoryEngine engine = engine();
         engine.start();
@@ -286,18 +218,61 @@ class HistoryEngineTest {
     }
 
     @Test
-    void anUnspentOnAnUnwatchedAddressIsNotApplied() throws Exception {
-        LegacyAddress other = address(7);
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, other));
+    void anUnspentIsAttributedToTheAddressItsScripthashWasAskedFor() throws Exception {
+        // An index answers per script hash and never names an address in a row, so the only
+        // attribution possible is the one the caller asked about.
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+        client.putUnspents(ADDRESS, unspent("t1", 0, 10));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
 
-        assertEquals(0, sink.unspentsFor(ADDRESS.toBase58()));
-        assertEquals(-1, sink.unspentsFor(other.toBase58()));
+        assertEquals(1, sink.unspentsFor(ADDRESS.toBase58()));
+        assertEquals(-1, sink.unspentsFor(address(7).toBase58()));
+        engine.close();
+    }
+
+    @Test
+    void aRefusedAddressIsReportedAndTheRestIsServed() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+        LegacyAddress refused = address(5);
+        sink.addresses.add(new AddressBalance(refused, null));
+        client.refuse(refused);
+
+        HistoryEngine engine = engine();
+        engine.start();
+        List<Transaction> published = sink.next();
+        assertReady(engine);
+
+        assertEquals(1, published.size());
+        assertEquals(2, engine.status().addresses());
+        assertFalse(engine.status().complete());
+        assertEquals(1, engine.status().failed().size());
+        assertEquals(refused.toBase58(), engine.status().failed().get(0).address());
+        engine.close();
+    }
+
+    @Test
+    void aTransportFailureLeavesTheLastSnapshotAndIsRetried() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+
+        HistoryEngine engine = engine();
+        engine.start();
+        sink.next();
+        assertReady(engine);
+
+        client.failure = new XCloudException(0, 0, "Connection refused", null);
+        engine.pollNow();
+
+        assertTrue(engine.isReady());
+        assertEquals(1, engine.status().rows());
+        assertTrue(sink.published.isEmpty());
+        assertNotNull(engine.status().lastFailure());
         engine.close();
     }
 
@@ -306,14 +281,13 @@ class HistoryEngineTest {
         client.failure = new XCloudException(0, 0, "Connection refused", null);
         HistoryEngine engine = engine();
         engine.start();
-        awaitRequests(client, 1);
 
         assertFalse(engine.isReady());
         assertTrue(sink.published.isEmpty());
 
         client.failure = null;
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         engine.pollNow();
         sink.next();
@@ -322,49 +296,19 @@ class HistoryEngineTest {
     }
 
     @Test
-    void aFailureAfterReadinessKeepsTheLastSnapshot() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
+    void theIndexIsInSyncOnlyWhenItIsWithinTheLagOfTheChain() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
 
         HistoryEngine engine = engine();
         engine.start();
         sink.next();
         assertReady(engine);
+        assertTrue(engine.status().inSync());
 
-        client.failure = new XCloudException(0, 0, "Connection refused", null);
+        client.indexHeight = 50;
         engine.pollNow();
-        awaitRequests(client, 2);
-
-        assertTrue(engine.isReady());
-        assertEquals(1, engine.status().rows());
-        assertFalse(engine.status().complete());
-        assertTrue(sink.published.isEmpty());
-        engine.close();
-    }
-
-    @Test
-    void aTruncatedResponseDoesNotCommitOrAdvanceCoverage() throws Exception {
-        client.putAccountHistory(row("t1", 10, receive("t1", 4.0)));
-        client.putAccountUtxos(unspent("t1", 0, 10, ADDRESS));
-
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-
-        client.truncated = true;
-        client.putAccountHistory(
-                row("t1", 10, receive("t1", 4.0)), row("t2", 105, receive("t2", 5.0)));
-        client.clearRequests();
-        engine.pollNow();
-        awaitRequests(client, 1);
-        assertNull(sink.published.poll(200, TimeUnit.MILLISECONDS));
-        assertFalse(engine.status().complete());
-
-        client.truncated = false;
-        engine.pollNow();
-        List<Transaction> updated = sink.next();
-        assertTrue(updated.stream().anyMatch(row -> "t2".equals(row.getTxid())));
+        assertFalse(engine.status().inSync(), "an index 50 blocks behind is not serving");
         engine.close();
     }
 
@@ -376,18 +320,8 @@ class HistoryEngineTest {
         assertTrue(engine.isReady());
     }
 
-    private static void awaitRequests(FakeClient client, int expected) throws InterruptedException {
-        long deadline = System.currentTimeMillis() + 2000;
-        while (client.requests.size() < expected && System.currentTimeMillis() < deadline) {
-            Thread.sleep(2);
-        }
-        assertTrue(
-                client.requests.size() >= expected,
-                "expected " + expected + " requests, saw " + client.requests.size());
-    }
-
-    private static XCloudClient.HistoryRow row(String txid, int height, JsonObject transaction) {
-        return new XCloudClient.HistoryRow(txid, height, height <= 0, transaction);
+    private static TxRef ref(String txid, int height) {
+        return new TxRef(txid, height);
     }
 
     private static JsonObject receive(String txid, double amount) {
@@ -395,19 +329,11 @@ class HistoryEngineTest {
     }
 
     private static JsonObject receive(String txid, double amount, LegacyAddress address) {
-        JsonObject script = new JsonObject();
-        script.addProperty("type", "pubkeyhash");
-        script.addProperty("hex", scriptHex(address));
-        script.addProperty("address", address.toBase58());
-        JsonObject output = new JsonObject();
-        output.addProperty("value", Sats.fromWholeCoins(amount, COIN_FACTOR));
-        output.addProperty("n", 0);
-        output.add("scriptPubKey", script);
-        JsonArray vout = new JsonArray();
-        vout.add(output);
         JsonObject tx = new JsonObject();
         tx.addProperty("txid", txid);
         tx.add("vin", new JsonArray());
+        JsonArray vout = new JsonArray();
+        vout.add(output(0, amount, address));
         tx.add("vout", vout);
         tx.addProperty("blockhash", "b".repeat(64));
         tx.addProperty("blocktime", 1000);
@@ -415,9 +341,56 @@ class HistoryEngineTest {
         return tx;
     }
 
-    private static XCloudClient.Utxo unspent(
-            String txid, int vout, int height, LegacyAddress address) {
-        return new XCloudClient.Utxo(txid, vout, height, false, 400_000_000L, address.toBase58());
+    /** A transaction spending one parent output and paying a foreign address. */
+    private record Spend(String txid, String parent, int parentVout, double amount, String to) {}
+
+    private static JsonObject spend(Spend spend) {
+        JsonObject tx = new JsonObject();
+        tx.addProperty("txid", spend.txid());
+        JsonArray vin = new JsonArray();
+        JsonObject input = new JsonObject();
+        input.addProperty("txid", spend.parent());
+        input.addProperty("vout", spend.parentVout());
+        vin.add(input);
+        tx.add("vin", vin);
+        JsonArray vout = new JsonArray();
+        vout.add(foreignOutput(0, spend.amount(), spend.to()));
+        tx.add("vout", vout);
+        tx.addProperty("blockhash", "b".repeat(64));
+        tx.addProperty("blocktime", 1000);
+        tx.addProperty("confirmations", 5);
+        return tx;
+    }
+
+    private static JsonObject output(int n, double amount, LegacyAddress address) {
+        JsonObject script = new JsonObject();
+        script.addProperty("type", "pubkeyhash");
+        script.addProperty("hex", scriptHex(address));
+        script.addProperty("address", address.toBase58());
+        JsonObject output = new JsonObject();
+        output.addProperty("value", amount);
+        output.addProperty("n", n);
+        output.add("scriptPubKey", script);
+        return output;
+    }
+
+    private static JsonObject foreignOutput(int n, double amount, String address) {
+        JsonObject script = new JsonObject();
+        script.addProperty("type", "pubkeyhash");
+        script.addProperty("hex", "76a914" + "00".repeat(20) + "88ac");
+        script.addProperty("address", address);
+        JsonObject output = new JsonObject();
+        output.addProperty("value", amount);
+        output.addProperty("n", n);
+        output.add("scriptPubKey", script);
+        return output;
+    }
+
+    /** One unspent row as the index reports it: a satoshi value and no address. */
+    private record Utxo(String txid, int vout, int height, long value) {}
+
+    private static Utxo unspent(String txid, int vout, int height) {
+        return new Utxo(txid, vout, height, 400_000_000L);
     }
 
     private static LegacyAddress address(int tag) {
@@ -454,96 +427,135 @@ class HistoryEngineTest {
         public void setListener(Listener listener) {}
     }
 
+    /**
+     * A provider that answers the index verbs and the chain verbs separately, like the real one.
+     *
+     * <p>History is keyed by address and answered as {@code (tx_hash, height)}; bodies are keyed by
+     * txid and answered as decoded transactions. Nothing is resolved for the engine.
+     */
     private static final class FakeClient extends XCloudClient {
-        private final Map<String, List<XCloudClient.HistoryRow>> history = new HashMap<>();
-        private final Map<String, List<XCloudClient.Utxo>> utxos = new HashMap<>();
-        private final List<XCloudClient.WalletEntry> requests = new ArrayList<>();
+        private final Map<String, List<TxRef>> history = new HashMap<>();
+        private final Map<String, JsonObject> bodies = new HashMap<>();
+        private final Map<String, List<Utxo>> unspents = new HashMap<>();
+        private final Set<String> refused = new HashSet<>();
 
         private volatile XCloudException failure;
         private volatile int tip = 100;
-        private volatile String tipHash = "hash-100";
         private volatile int indexHeight = 100;
-        private volatile boolean truncated;
-        private volatile boolean reorg;
+        private final AtomicInteger fetchCalls = new AtomicInteger();
+        private volatile List<String> lastFetched = List.of();
 
         private FakeClient() {
             super("http://127.0.0.1:1", "TEST");
         }
 
-        private void putAccountHistory(XCloudClient.HistoryRow... rows) {
-            history.put(XPUB, List.of(rows));
+        private void putHistory(LegacyAddress address, TxRef... refs) {
+            history.put(ScriptHashes.scripthash(address), List.of(refs));
         }
 
-        private void putAccountUtxos(XCloudClient.Utxo... rows) {
-            utxos.put(XPUB, List.of(rows));
+        private void putTransaction(JsonObject tx) {
+            bodies.put(tx.get("txid").getAsString(), tx);
         }
 
-        private void putHistory(String account, XCloudClient.HistoryRow... rows) {
-            history.put(account, List.of(rows));
+        private void putUnspents(LegacyAddress address, Utxo... rows) {
+            unspents.put(ScriptHashes.scripthash(address), List.of(rows));
         }
 
-        private void putUtxos(String account, XCloudClient.Utxo... rows) {
-            utxos.put(account, List.of(rows));
-        }
-
-        private void clearRequests() {
-            requests.clear();
-        }
-
-        private List<Integer> sinceHeights() {
-            return requests.stream().map(XCloudClient.WalletEntry::sinceHeight).toList();
+        private void refuse(LegacyAddress address) {
+            refused.add(ScriptHashes.scripthash(address));
         }
 
         @Override
-        public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
-            requests.addAll(entries);
+        public JsonElement electrum(String method, JsonArray params) throws XCloudException {
             XCloudException current = failure;
             if (current != null) {
                 throw current;
             }
-            List<Coin> coins = new ArrayList<>();
-            for (WalletEntry entry : entries) {
-                List<HistoryRow> all = history.getOrDefault(entry.account().value(), List.of());
-                List<HistoryRow> rows = new ArrayList<>();
-                for (HistoryRow row : all) {
-                    if (row.mempool() || row.height() >= entry.sinceHeight()) {
-                        rows.add(row);
-                    }
-                }
-                List<Utxo> unspents = null;
-                if ("always".equals(entry.wantUtxos())
-                        || ("auto".equals(entry.wantUtxos())
-                                && (entry.sinceHeight() == 0 || !rows.isEmpty()))) {
-                    unspents = utxos.getOrDefault(entry.account().value(), List.of());
-                }
-                coins.add(
-                        new Coin(
-                                entry.id(),
-                                entry.ticker(),
-                                tip,
-                                tipHash,
-                                indexHeight,
-                                true,
-                                false,
-                                indexHeight,
-                                reorg,
-                                truncated,
-                                rows,
-                                unspents,
-                                null));
+            if ("blockchain.headers.subscribe".equals(method)) {
+                JsonObject header = new JsonObject();
+                header.addProperty("height", indexHeight);
+                return header;
             }
-            return new Wallet(coins);
+            throw new XCloudException(0, 0, "unexpected call " + method, null);
+        }
+
+        @Override
+        public List<Reply> electrumBatch(List<Call> calls) throws XCloudException {
+            XCloudException current = failure;
+            if (current != null) {
+                throw current;
+            }
+            List<Reply> replies = new ArrayList<>();
+            for (Call call : calls) {
+                replies.add(oneReply(call));
+            }
+            return replies;
+        }
+
+        private Reply oneReply(Call call) {
+            String scripthash = call.params().get(0).getAsString();
+            if (refused.contains(scripthash)) {
+                return new Reply(null, new XCloudException(-32600, 200, "history too large", null));
+            }
+            if ("blockchain.scripthash.get_history".equals(call.method())) {
+                return new Reply(historyRows(scripthash), null);
+            }
+            if ("blockchain.scripthash.listunspent".equals(call.method())) {
+                return new Reply(unspentRows(scripthash), null);
+            }
+            return new Reply(null, new XCloudException(0, 0, "unexpected", null));
+        }
+
+        private JsonArray historyRows(String scripthash) {
+            JsonArray rows = new JsonArray();
+            for (TxRef reference : history.getOrDefault(scripthash, List.of())) {
+                JsonObject row = new JsonObject();
+                row.addProperty("tx_hash", reference.txid());
+                row.addProperty("height", reference.height());
+                rows.add(row);
+            }
+            return rows;
+        }
+
+        private JsonArray unspentRows(String scripthash) {
+            JsonArray rows = new JsonArray();
+            for (Utxo utxo : unspents.getOrDefault(scripthash, List.of())) {
+                JsonObject row = new JsonObject();
+                row.addProperty("tx_hash", utxo.txid());
+                row.addProperty("tx_pos", utxo.vout());
+                row.addProperty("height", utxo.height());
+                row.addProperty("value", utxo.value());
+                rows.add(row);
+            }
+            return rows;
+        }
+
+        @Override
+        public int blockCount() {
+            return tip;
+        }
+
+        @Override
+        public List<JsonObject> transactions(List<String> txids) {
+            fetchCalls.incrementAndGet();
+            lastFetched = List.copyOf(txids);
+            List<JsonObject> found = new ArrayList<>();
+            for (String txid : txids) {
+                JsonObject tx = bodies.get(txid);
+                if (tx != null) {
+                    found.add(tx);
+                }
+            }
+            return found;
         }
     }
 
     private static final class FakeSink implements HistoryEngine.Sink {
         private final BlockingQueue<List<Transaction>> published = new LinkedBlockingQueue<>();
         private final List<AddressBalance> addresses = new ArrayList<>();
-        private final Set<String> imported = new HashSet<>();
         private final Map<String, Integer> unspentRows = new HashMap<>();
         private final AtomicInteger readyCalls = new AtomicInteger();
         private volatile int tip;
-        private int gap = 1;
 
         private FakeSink() {
             addresses.add(new AddressBalance(ADDRESS, null));
@@ -552,16 +564,6 @@ class HistoryEngineTest {
         @Override
         public List<AddressBalance> addresses() {
             return addresses;
-        }
-
-        @Override
-        public Set<String> importedAddresses() {
-            return imported;
-        }
-
-        @Override
-        public int xpubGap() {
-            return gap;
         }
 
         @Override
@@ -577,11 +579,6 @@ class HistoryEngineTest {
         @Override
         public void applyUnspents(String address, JsonArray rows) {
             unspentRows.put(address, rows.size());
-            for (AddressBalance balance : addresses) {
-                if (balance.getAddress().toBase58().equals(address)) {
-                    balance.replaceUnspents(List.of());
-                }
-            }
         }
 
         @Override

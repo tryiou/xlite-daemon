@@ -57,16 +57,17 @@
         <Bug pattern="EI_EXPOSE_REP2"/>
     </Match>
 
-    <!-- A wallet history row owns the parsed transaction object it was built
-         from. The engine reads it and never mutates it; copying it per access
-         would duplicate every row's body. -->
+    <!-- One bridge request and one item's answer. The params array and the
+         failure are built per call and handed straight to the transport; the
+         record exists to keep a call's two halves together, and copying the
+         array per access would allocate on every batch item. -->
     <Match>
-        <Class name="io.xlite.daemon.app.net.xcloud.XCloudClient$HistoryRow"/>
-        <Bug pattern="EI_EXPOSE_REP"/>
+        <Class name="io.xlite.daemon.app.net.xcloud.XCloudClient$Call"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
     <Match>
-        <Class name="io.xlite.daemon.app.net.xcloud.XCloudClient$HistoryRow"/>
-        <Bug pattern="EI_EXPOSE_REP2"/>
+        <Class name="io.xlite.daemon.app.net.xcloud.XCloudClient$Reply"/>
+        <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
     <!-- Channel initializer holds the coin whose handler it builds. -->

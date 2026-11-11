@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
-import io.xlite.daemon.app.net.xcloud.Account;
 import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.IssuedCountRecovery;
@@ -53,7 +52,7 @@ class IssuedCountRecoveryTest extends TestHelper {
         private final List<Integer> highest;
         private final int derived;
         private final XCloudException failure;
-        private final List<XCloudClient.WalletEntry> asked = new ArrayList<>();
+        private final List<Integer> askedGaps = new ArrayList<>();
         private int calls;
 
         FakeClient(List<Integer> highest, int derived, XCloudException failure) {
@@ -64,34 +63,13 @@ class IssuedCountRecoveryTest extends TestHelper {
         }
 
         @Override
-        public Wallet wallet(List<WalletEntry> entries) throws XCloudException {
-            asked.addAll(entries);
+        public Used xpubUsed(String xpub, int gap) throws XCloudException {
+            askedGaps.add(gap);
             if (failure != null) {
                 throw failure;
             }
             int at = Math.min(calls++, highest.size() - 1);
-            Integer usedIndex = highest.get(at);
-            List<Coin> coins = new ArrayList<>();
-            for (WalletEntry entry : entries) {
-                coins.add(
-                        new Coin(
-                                entry.id(),
-                                entry.ticker(),
-                                0,
-                                "",
-                                0,
-                                true,
-                                false,
-                                0,
-                                false,
-                                false,
-                                List.of(),
-                                null,
-                                usedIndex,
-                                derived,
-                                null));
-            }
-            return new Wallet(coins);
+            return new Used(highest.get(at), derived);
         }
     }
 
@@ -121,8 +99,8 @@ class IssuedCountRecoveryTest extends TestHelper {
 
         assertEquals(1501, recovery.recover(0));
         assertTrue(recovery.wasComplete());
-        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP, client.asked.get(0).account().gap());
-        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP * 2, client.asked.get(1).account().gap());
+        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP, client.askedGaps.get(0));
+        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP * 2, client.askedGaps.get(1));
     }
 
     @Test
@@ -132,10 +110,10 @@ class IssuedCountRecoveryTest extends TestHelper {
 
         assertEquals(0, recovery.recover(0));
         assertFalse(recovery.wasComplete());
-        assertEquals(5, client.asked.size());
+        assertEquals(5, client.askedGaps.size());
         assertEquals(
                 IssuedCountRecovery.MAX_SCAN_GAP,
-                client.asked.get(client.asked.size() - 1).account().gap());
+                client.askedGaps.get(client.askedGaps.size() - 1));
     }
 
     @Test
@@ -153,22 +131,8 @@ class IssuedCountRecoveryTest extends TestHelper {
 
         recovery.recover(5_000);
 
-        assertEquals(1, client.asked.size());
-        assertEquals(5_001, client.asked.get(0).account().gap());
-    }
-
-    @Test
-    void aRecoveryRequestAsksForTheUsedIndexAndNothingElse() {
-        FakeClient client = new FakeClient(used(4), 5, null);
-        IssuedCountRecovery recovery = recovery(client);
-
-        recovery.recover(0);
-
-        XCloudClient.WalletEntry entry = client.asked.get(0);
-        assertTrue(entry.wantUsed());
-        assertFalse(entry.wantHistory());
-        assertEquals("never", entry.wantUtxos());
-        assertEquals(Account.Type.XPUB, entry.account().type());
+        assertEquals(1, client.askedGaps.size());
+        assertEquals(5_001, client.askedGaps.get(0));
     }
 
     @Test

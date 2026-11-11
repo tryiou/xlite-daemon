@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
-import io.xlite.daemon.app.util.Sats;
 import io.xlite.daemon.app.util.history.Transaction;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -23,7 +22,6 @@ class HistoryMaterialiserTest {
     private static final String WALLET = "Bs8CAHhLFpStESjXqnRF4cTPKbD1ehGu2Y";
     private static final byte[] WALLET_SCRIPT = script("11");
     private static final String WALLET_HASH_X = ScriptHashes.hashX(WALLET_SCRIPT);
-    private static final long COIN_FACTOR = 100_000_000L;
     private static final Map<String, JsonObject> PARENTS = new HashMap<>();
 
     private final Map<String, JsonObject> transactions = new HashMap<>();
@@ -34,47 +32,11 @@ class HistoryMaterialiserTest {
     }
 
     private HistoryMaterialiser materialiser() {
-        return new HistoryMaterialiser(null, transactions::get, COIN_FACTOR);
+        return new HistoryMaterialiser(null, transactions::get);
     }
 
     private List<Transaction> rows(String historyTxid, int height) {
         return materialiser().rows(WALLET, WALLET_HASH_X, List.of(new TxRef(historyTxid, height)));
-    }
-
-    @Test
-    void aPaymentToTheWalletTouchesItsScript() {
-        JsonObject payment = tx("t1", List.of(), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET)));
-
-        assertEquals(
-                Set.of(WALLET_HASH_X), materialiser().touchedHashX(payment, Set.of(WALLET_HASH_X)));
-    }
-
-    @Test
-    void spendingAWalletOutputTouchesItsScript() {
-        transactions.put("p1", tx("p1", List.of(), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET))));
-        JsonObject spend =
-                tx("t1", List.of(input("p1", 0)), List.of(output(1.0, 0, script("41"), "X")));
-
-        assertEquals(
-                Set.of(WALLET_HASH_X), materialiser().touchedHashX(spend, Set.of(WALLET_HASH_X)));
-    }
-
-    @Test
-    void aForeignTransactionTouchesNothing() {
-        transactions.put("p1", tx("p1", List.of(), List.of(output(1.0, 0, script("51"), "Y"))));
-        JsonObject foreign =
-                tx("t1", List.of(input("p1", 0)), List.of(output(1.0, 0, script("61"), "Z")));
-
-        assertTrue(materialiser().touchedHashX(foreign, Set.of(WALLET_HASH_X)).isEmpty());
-    }
-
-    @Test
-    void anInputWhoseParentIsMissingIsSkipped() {
-        JsonObject spend =
-                tx("t1", List.of(input("gone", 0)), List.of(output(1.0, 0, WALLET_SCRIPT, WALLET)));
-
-        assertEquals(
-                Set.of(WALLET_HASH_X), materialiser().touchedHashX(spend, Set.of(WALLET_HASH_X)));
     }
 
     @Test
@@ -446,8 +408,8 @@ class HistoryMaterialiserTest {
                 new HistoryMaterialiser(
                         null,
                         transactions::get,
-                        address -> address.startsWith("bitcoincash:") ? "1LegacySpelling" : address,
-                        COIN_FACTOR);
+                        address ->
+                                address.startsWith("bitcoincash:") ? "1LegacySpelling" : address);
         List<Transaction> rows =
                 materialiser.rows(WALLET, WALLET_HASH_X, List.of(new TxRef("t1", 1)));
 
@@ -482,7 +444,7 @@ class HistoryMaterialiserTest {
         scriptPubKey.addProperty("hex", org.bitcoinj.core.Utils.HEX.encode(script));
         scriptPubKey.addProperty("address", address);
         JsonObject output = new JsonObject();
-        output.addProperty("value", Sats.fromWholeCoins(value, COIN_FACTOR));
+        output.addProperty("value", value);
         output.addProperty("n", n);
         output.add("scriptPubKey", scriptPubKey);
         return output;

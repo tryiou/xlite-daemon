@@ -9,8 +9,8 @@ import com.subgraph.orchid.encoders.Hex;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
-import io.xlite.daemon.app.net.xcloud.Account;
 import io.xlite.daemon.app.net.xcloud.ProviderPool;
+import io.xlite.daemon.app.net.xcloud.ScriptHashes;
 import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.UTXO;
@@ -99,44 +99,24 @@ public class HTTPClient {
     }
 
     /**
-     * The wallet's unspent set in two kinds of query: one account answer for the HD wallet, one per
-     * imported key.
+     * The wallet's unspent set, one index call per tracked address.
      *
-     * <p>The index expands an xpub itself. Asking per address instead costs one request per address
-     * and a large wallet exhausts the provider's rate limit before it finishes, which surfaces as
-     * "listunspent not ready" and blocks sending.
+     * <p>The index answers script hashes, so an xpub is expanded here, from the wallet's own
+     * addresses: the daemon already holds every address it issued and their script hashes, and it
+     * is the only party that knows the wallet's end. The batch carries the whole set in one
+     * request.
      */
     private UtxoBatch fetchWalletUtxos(CoinInstance coin) {
         XCloudClient client = client(coin.getTicker());
         if (client == null || coin.getNetworkParameters() == null) {
             return null;
         }
-        String ticker = CoinTickerUtils.tickerToString(coin.getTicker());
-        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
-        entries.add(
-                new XCloudClient.WalletEntry(
-                        "xpub",
-                        ticker,
-                        Account.xpub(coin.getWatchingXpub(), coin.getXpubGap()),
-                        0,
-                        null,
-                        null,
-                        false,
-                        "always"));
-        for (String imported : coin.getImportedAddresses()) {
-            entries.add(
-                    new XCloudClient.WalletEntry(
-                            imported,
-                            ticker,
-                            Account.address(imported),
-                            0,
-                            null,
-                            null,
-                            false,
-                            "always"));
+        List<Address> addresses = new ArrayList<>();
+        for (var balance : coin.getAddressKeyPairs()) {
+            addresses.add(balance.getAddress());
         }
         try {
-            return trackedBatch(coin, walletUtxos(client, entries));
+            return trackedBatch(coin, walletUtxos(client, addresses));
         } catch (XCloudException | RuntimeException error) {
             logFailure(coin.getTicker(), "wallet", "xpub", error);
             return null;
@@ -149,14 +129,14 @@ public class HTTPClient {
      * <p>A row whose address is not one this wallet shows is dropped: that is a change-chain output
      * the wallet never displays, not a discrepancy to report.
      */
-    private static UtxoBatch trackedBatch(CoinInstance coin, List<XCloudClient.Utxo> rows) {
+    private static UtxoBatch trackedBatch(CoinInstance coin, List<AddressUtxo> rows) {
         Set<String> tracked = new HashSet<>();
         for (var balance : coin.getAddressKeyPairs()) {
             tracked.add(balance.getAddress().toBase58());
         }
         List<UTXO> utxos = new ArrayList<>(rows.size());
         Set<String> returned = new HashSet<>();
-        for (XCloudClient.Utxo row : rows) {
+        for (AddressUtxo row : rows) {
             String address = row.address();
             if (address == null || address.isEmpty() || !tracked.contains(address)) {
                 continue;
@@ -180,79 +160,85 @@ public class HTTPClient {
         if (client == null || coin == null || coin.getNetworkParameters() == null) {
             return null;
         }
-        List<XCloudClient.WalletEntry> entries = addressEntries(coinTicker, addresses, coin);
-        if (entries == null) {
-            return null;
+        List<Address> parsed = new ArrayList<>();
+        for (String address : addresses) {
+            if (!isValidAddress(coin, address, coinTicker)) {
+                return null;
+            }
+            parsed.add(Address.fromString(coin.getNetworkParameters(), address));
         }
         try {
-            return collectAddressUtxos(coinTicker, client.wallet(entries).coins());
+            return collectAddressUtxos(coinTicker, addresses, walletUtxos(client, parsed));
         } catch (XCloudException | RuntimeException error) {
             logFailure(coinTicker, "wallet", "addresses", error);
             return null;
         }
     }
 
-    private static List<XCloudClient.WalletEntry> addressEntries(
-            CoinTicker coinTicker, String[] addresses, CoinInstance coin) {
-        String ticker = CoinTickerUtils.tickerToString(coinTicker);
-        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
-        for (String address : addresses) {
-            if (!isValidAddress(coin, address, coinTicker)) {
-                return null;
-            }
-            entries.add(
-                    new XCloudClient.WalletEntry(
-                            address,
-                            ticker,
-                            Account.address(address),
-                            0,
-                            null,
-                            null,
-                            false,
-                            "always"));
-        }
-        return entries;
-    }
-
     private static UtxoBatch collectAddressUtxos(
-            CoinTicker coinTicker, List<XCloudClient.Coin> answers) throws XCloudException {
+            CoinTicker coinTicker, String[] addresses, List<AddressUtxo> rows) {
+        Set<String> requested = new HashSet<>(List.of(addresses));
         List<UTXO> utxos = new ArrayList<>();
         Set<String> returned = new HashSet<>();
-        for (XCloudClient.Coin answer : answers) {
-            if (answer.failed()) {
-                throw new XCloudException(0, 0, answer.error(), null);
+        for (AddressUtxo row : rows) {
+            if (row.address() == null || !requested.contains(row.address())) {
+                continue;
             }
-            List<XCloudClient.Utxo> rows = answer.utxos() == null ? List.of() : answer.utxos();
-            if (!rows.isEmpty()) {
-                returned.add(answer.id());
-            }
-            for (XCloudClient.Utxo row : rows) {
-                utxos.add(
-                        new UTXO(
-                                coinTicker,
-                                answer.id(),
-                                row.txid(),
-                                row.vout(),
-                                row.height(),
-                                row.value()));
-            }
+            returned.add(row.address());
+            utxos.add(
+                    new UTXO(
+                            coinTicker,
+                            row.address(),
+                            row.txid(),
+                            row.vout(),
+                            row.height(),
+                            row.value()));
         }
         return new UtxoBatch(utxos, returned);
     }
 
-    private static List<XCloudClient.Utxo> walletUtxos(
-            XCloudClient client, List<XCloudClient.WalletEntry> entries) throws XCloudException {
-        List<XCloudClient.Utxo> rows = new ArrayList<>();
-        for (XCloudClient.Coin answer : client.wallet(entries).coins()) {
-            if (answer.failed()) {
-                throw new XCloudException(0, 0, answer.error(), null);
+    /**
+     * The unspent rows for a set of addresses, in one index batch.
+     *
+     * <p>The index answers script hashes, so each address is converted here. One request carries
+     * every address: a per-address call would exhaust the provider's rate limit on a large wallet
+     * and surface as "listunspent not ready".
+     */
+    private static List<AddressUtxo> walletUtxos(XCloudClient client, List<Address> addresses)
+            throws XCloudException {
+        List<XCloudClient.Call> calls = new ArrayList<>(addresses.size());
+        for (Address address : addresses) {
+            JsonArray params = new JsonArray();
+            params.add(ScriptHashes.scripthash(address));
+            calls.add(new XCloudClient.Call("blockchain.scripthash.listunspent", params));
+        }
+        List<AddressUtxo> rows = new ArrayList<>();
+        List<XCloudClient.Reply> replies = client.electrumBatch(calls);
+        for (int index = 0; index < replies.size(); index++) {
+            XCloudClient.Reply reply = replies.get(index);
+            if (!reply.ok()) {
+                throw reply.error();
             }
-            if (answer.utxos() != null) {
-                rows.addAll(answer.utxos());
+            String address = addresses.get(index).toString();
+            if (reply.value() == null || !reply.value().isJsonArray()) {
+                continue;
+            }
+            for (var element : reply.value().getAsJsonArray()) {
+                JsonObject row = element.getAsJsonObject();
+                rows.add(
+                        new AddressUtxo(
+                                address,
+                                row.get("tx_hash").getAsString(),
+                                row.get("tx_pos").getAsInt(),
+                                row.get("height").getAsInt(),
+                                row.get("value").getAsLong()));
             }
         }
         return rows;
     }
+
+    /** One unspent row with the address it belongs to, before it is attributed to the wallet. */
+    private record AddressUtxo(String address, String txid, int vout, int height, long value) {}
 
     private static boolean isValidAddress(
             CoinInstance coin, String address, CoinTicker coinTicker) {

@@ -1,38 +1,48 @@
 package io.xlite.daemon.app.net.xcloud;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
+import io.xlite.daemon.app.net.xcloud.XCloudClient.Call;
+import io.xlite.daemon.app.net.xcloud.XCloudClient.Reply;
 import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.history.Transaction;
 
 import org.bitcoinj.core.NetworkParameters;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
+import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 /**
- * The wallet's history, kept in memory and refreshed by one batched wallet request.
+ * The wallet's history, kept in memory and refreshed from the coin's index.
  *
- * <p>The index is the source of chain truth: which transactions touched an account and at which
- * height, with enough transaction detail to classify them. This engine owns everything that is a
- * wallet question: the address set, script ownership, row classification, fees, confirmations and
- * the snapshot served to {@code listtransactions}.
+ * <p>The index is the source of chain truth: which scripts changed and at which height. Only the
+ * wallet knows which scripts it owns and what an input or output means, so classification lives
+ * here, in {@link HistoryMaterialiser}.
  *
- * <p>There is no per-coin timer, no per-address request and no transaction-body fetch. A shared
- * {@link WalletPoller} sends one request for every coin and account and hands each engine its own
- * answers. A failed or truncated answer changes nothing; coverage advances only after the rows it
- * covers have been materialised.
+ * <p>The index answers with script hashes, never with transactions: {@code get_history} names the
+ * transactions that touched a script and {@code listunspent} names the unspent outputs. The bodies
+ * are the chain's, fetched from the coin daemon through {@code /xr}, cached for the life of the
+ * engine and deduplicated across every address and every pass. A parent transaction is fetched the
+ * same way, because an input carries no value or address of its own.
+ *
+ * <p>One pass per tick: read the tip, ask the index about every address in one batch, fetch only
+ * the bodies that are new, classify, publish. A refused address is the index's answer, recorded and
+ * reported; a transport failure leaves the last snapshot in place and is retried.
  */
 public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener {
 
@@ -40,17 +50,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     public interface Sink {
         List<AddressBalance> addresses();
 
-        /**
-         * Tracked addresses that are not derived from the HD account, so their history has to be
-         * read as its own account.
-         */
+        /** Tracked addresses that are not derived from the HD account. */
         default Set<String> importedAddresses() {
             return Set.of();
-        }
-
-        /** The derivation window to ask the index for, covering every issued address. */
-        default int xpubGap() {
-            return 1;
         }
 
         void publish(List<Transaction> rows);
@@ -58,20 +60,18 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         void onTip(int height);
 
         /**
-         * Replaces one address's unspent set with the provider's answer.
+         * Replaces one address's unspent set with the index's answer.
          *
          * @param address the wallet address the rows belong to
-         * @param rows ElectrumX-shaped entries: {@code tx_hash}, {@code tx_pos}, {@code height} and
-         *     integer-satoshi {@code value}
+         * @param rows {@code blockchain.scripthash.listunspent} entries, possibly empty
          */
         void applyUnspents(String address, JsonArray rows);
 
         /**
-         * The session is up and the first reconcile completed.
+         * The chain is reachable and the first pass completed.
          *
          * <p>Provider-dependent startup work that must not run before the chain is reachable (a
-         * wallet's address-count discovery) hangs off this callback, so it happens exactly when a
-         * coin becomes usable.
+         * wallet's address-count discovery) hangs off this callback.
          */
         default void onReady() {}
     }
@@ -79,9 +79,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     /**
      * Readiness, size and completeness, for the daemon's history status endpoint.
      *
-     * <p>{@code ready} means the first reconcile finished. {@code complete} means every account's
-     * rows through {@code coveredHeight} are materialised. They differ while a provider is
-     * throttled or refuses an account, and {@code failed} names each one.
+     * <p>{@code ready} means the first pass finished; {@code complete} means every address's
+     * history was read. They differ when the index refuses an address — a permanent condition for
+     * that address, not a slow sync — and {@code failed} names each one.
      */
     public record Status(
             boolean ready,
@@ -89,10 +89,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             int addresses,
             int rows,
             int tip,
-            int coveredHeight,
             int indexHeight,
             boolean inSync,
-            boolean initialSync,
             List<Failure> failed,
             String lastFailure) {
         public Status {
@@ -100,62 +98,66 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         }
     }
 
-    /** One account whose history the provider could not read, and what it said. */
+    /** One address whose history the index refused, and what it said. */
     public record Failure(String address, String reason) {}
+
+    private static final int BATCH_SIZE = 100;
+    private static final int FETCH_BATCH = 64;
+    private static final int RETRY_SECONDS = 5;
 
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
     private final String name;
+    private final NetworkParameters parameters;
     private final ProviderPool pool;
     private final Sink sink;
-    private final String xpub;
     private final HistoryMaterialiser materialiser;
+    private final ExecutorService worker;
+    private final ScheduledExecutorService retry;
+    private final Object passLock = new Object();
+
     private final Map<String, AddressState> states = new LinkedHashMap<>();
     private final Map<String, JsonObject> transactions = new HashMap<>();
-    private final Map<String, Integer> accountHistory = new LinkedHashMap<>();
 
     private volatile boolean running;
     private volatile boolean ready;
-    private volatile boolean everPublished;
     private volatile int tip = -1;
-    private volatile int publishedRows;
-    private volatile int lastTip = -1;
-    private volatile String lastTipHash;
     private volatile int indexHeight = -1;
     private volatile boolean inSync;
-    private volatile boolean initialSync;
-    private volatile String accountFailure;
+    private volatile int publishedRows;
     private volatile String lastFailure;
-    private String lastLoggedFailure;
-
-    private volatile int accountCoveredHeight;
-    private volatile boolean accountInitialized;
-    private volatile boolean rebuildPending;
-
-    /** The derivation window the last account pass used; a change invalidates coverage. */
-    private volatile int accountGap = -1;
 
     public HistoryEngine(
             String name,
             NetworkParameters parameters,
             ProviderPool pool,
             Sink sink,
-            String xpub,
-            long coinFactor,
             Function<String, String> displayAddress) {
         this.name = name;
+        this.parameters = parameters;
         this.pool = pool;
         this.sink = sink;
-        this.xpub = xpub;
-        this.materialiser =
-                new HistoryMaterialiser(parameters, transactions::get, displayAddress, coinFactor);
+        this.materialiser = new HistoryMaterialiser(parameters, transactions::get, displayAddress);
+        this.worker =
+                Executors.newSingleThreadExecutor(
+                        runnable -> daemonThread(runnable, "history-" + name));
+        this.retry =
+                Executors.newSingleThreadScheduledExecutor(
+                        runnable -> daemonThread(runnable, "history-retry-" + name));
     }
 
+    /**
+     * Starts polling.
+     *
+     * <p>The first pass runs on the engine's own thread, never on the caller's: the caller is the
+     * coin's initialization path, and a pass reaches the network. A coin whose provider is slow to
+     * answer must not hold up the wallet, the RPC listener or another coin.
+     */
     public void start() {
         running = true;
         pool.setListener(this);
-        WalletPoller.register(this);
+        worker.execute(this::pollNow);
     }
 
     public boolean isReady() {
@@ -164,7 +166,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     /** Pick up addresses generated, imported or reloaded by the coin. */
     public void syncAddresses() {
-        WalletPoller.requestTick();
+        pollNow();
     }
 
     public Status status() {
@@ -175,19 +177,14 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 failed.add(new Failure(state.address, state.failure));
             }
         }
-        if (accountFailure != null) {
-            failed.add(new Failure("xpub", accountFailure));
-        }
         return new Status(
                 ready,
-                failed.isEmpty() && initialized(snapshot) && accountInitialized(),
+                failed.isEmpty() && initialized(snapshot),
                 snapshot.size(),
                 publishedRows,
                 tip,
-                accountCoveredHeight,
                 indexHeight,
                 inSync,
-                initialSync,
                 failed,
                 lastFailure);
     }
@@ -196,15 +193,15 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     public void close() {
         running = false;
         pool.setListener(null);
-        WalletPoller.unregister(this);
-        pool.close();
+        worker.shutdownNow();
+        retry.shutdownNow();
     }
 
     // --- listener callbacks ------------------------------------------------
 
     @Override
     public void onReady() {
-        WalletPoller.requestTick();
+        pollNow();
     }
 
     @Override
@@ -212,522 +209,226 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         LOGGER.info("[history-" + name + "] provider primary lost; keeping the last snapshot");
     }
 
-    // --- wallet poller -----------------------------------------------------
+    // --- pass --------------------------------------------------------------
 
-    /** Test and explicit-resync seam: run one batched pass now. */
+    /**
+     * Runs one pass, serialized against every other pass for this coin.
+     *
+     * <p>A pass mutates the shared address and transaction state, so two of them must never
+     * interleave: a retry firing while the first pass is still fetching would classify against a
+     * half-updated cache. The lock is held only for this coin's own passes, so coins never block
+     * one another.
+     */
     void pollNow() {
-        WalletPoller.tickNow();
+        synchronized (passLock) {
+            if (!running) {
+                return;
+            }
+            XCloudClient client = pool.client();
+            if (client == null) {
+                return;
+            }
+            try {
+                reconcile(client);
+            } catch (TransientFailure failure) {
+                lastFailure = failure.getMessage();
+                LOGGER.fine("[history-" + name + "] " + failure.getMessage());
+                scheduleRetry();
+            } catch (RuntimeException failure) {
+                lastFailure = failure.getMessage();
+                LOGGER.log(Level.WARNING, "[history-" + name + "] pass failed", failure);
+                scheduleRetry();
+            }
+        }
     }
 
-    String name() {
-        return name;
-    }
-
-    boolean isRunning() {
-        return running;
-    }
-
-    XCloudClient provider() {
-        return pool.client();
-    }
-
-    String accountId() {
-        return name + ":xpub";
-    }
-
-    String addressId(String address) {
-        return name + ":addr:" + address;
-    }
-
-    List<XCloudClient.WalletEntry> walletEntries() {
+    private void reconcile(XCloudClient client) {
         syncAddressesOnWorker();
-        Integer lastHeight = lastTip < 0 ? null : lastTip;
-        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
-        if (xpub != null) {
-            entries.add(accountEntry(lastHeight));
-        }
-        entries.addAll(addressEntries(lastHeight));
-        return entries;
-    }
-
-    private XCloudClient.WalletEntry accountEntry(Integer lastHeight) {
-        int gap = sink.xpubGap();
-        if (gap != accountGap) {
-            // A different window reaches addresses the previous pass could not
-            // see, so coverage from that pass says nothing about them. This is
-            // the restore case: the first pass runs before discovery knows how
-            // many addresses were issued, and only the wider pass is complete.
-            rebuildPending = true;
-            accountGap = gap;
-        }
-        int since = since(rebuildPending || !accountInitialized, accountCoveredHeight, lastHeight);
-        return new XCloudClient.WalletEntry(
-                accountId(),
-                name,
-                Account.xpub(xpub, gap),
-                since,
-                since == 0 ? null : lastHeight,
-                since == 0 ? null : lastTipHash,
-                true,
-                "auto");
-    }
-
-    private List<XCloudClient.WalletEntry> addressEntries(Integer lastHeight) {
-        List<XCloudClient.WalletEntry> entries = new ArrayList<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (state.hd) {
-                    continue;
-                }
-                int since =
-                        since(
-                                rebuildPending || !state.initialized,
-                                state.coveredHeight,
-                                lastHeight);
-                entries.add(
-                        new XCloudClient.WalletEntry(
-                                addressId(state.address),
-                                name,
-                                Account.address(state.address),
-                                since,
-                                since == 0 ? null : lastHeight,
-                                since == 0 ? null : lastTipHash,
-                                true,
-                                "auto"));
-            }
-        }
-        return entries;
-    }
-
-    private static int since(boolean fresh, int covered, Integer lastHeight) {
-        if (fresh || lastHeight == null) {
-            return 0;
-        }
-        return covered + 1;
-    }
-
-    void applyWallet(List<XCloudClient.Coin> coins) {
-        Map<String, XCloudClient.Coin> byId = new HashMap<>();
-        for (XCloudClient.Coin coin : coins) {
-            byId.put(coin.id(), coin);
-        }
-        XCloudClient.Coin accountCoin = xpub == null ? null : byId.get(accountId());
-        if (xpub != null && accountCoin == null) {
-            walletFailed(new XCloudException(0, 0, "wallet response omitted " + accountId(), null));
-            return;
-        }
-        if (accountCoin != null && accountCoin.reorg()) {
-            requestRebuild();
-            return;
-        }
-        boolean dirty = applyAccount(accountCoin) | applyAddresses(byId);
-        finishPass(dirty);
-    }
-
-    private boolean applyAccount(XCloudClient.Coin coin) {
-        if (coin == null || !usable(coin, "xpub")) {
-            return false;
-        }
-        boolean dirty = applyAccountCoin(coin);
-        remember(coin);
-        return dirty;
-    }
-
-    private boolean applyAddresses(Map<String, XCloudClient.Coin> byId) {
-        List<AddressState> imported = new ArrayList<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (!state.hd) {
-                    imported.add(state);
-                }
-            }
-        }
-        boolean dirty = false;
-        for (AddressState state : imported) {
-            dirty |= applyAddress(state, byId.get(addressId(state.address)));
-        }
-        return dirty;
-    }
-
-    private boolean applyAddress(AddressState state, XCloudClient.Coin coin) {
-        if (coin == null) {
-            recordFailure(state, "wallet response omitted this address");
-            return false;
-        }
-        if (!usable(coin, state.address)) {
-            return false;
-        }
-        boolean dirty = applyAddressCoin(state, coin);
-        remember(coin);
-        return dirty;
-    }
-
-    private void finishPass(boolean dirty) {
-        if (dirty || !everPublished) {
-            publish();
-            everPublished = true;
-        }
-        pruneTransactions();
-        if (initialized(snapshotStates()) && accountFailure == null && accountInitialized()) {
-            lastFailure = null;
-            lastLoggedFailure = null;
+        readTip(client);
+        List<AddressState> snapshot = snapshotStates();
+        if (snapshot.isEmpty()) {
             markReady();
+            return;
         }
+
+        Pass pass = collectHistory(client, snapshot);
+        // The bodies, and their parents, before anything is classified: an input carries no value
+        // or address, so a transaction cannot be read without the output it spends.
+        warm(pass.changed());
+        boolean deferred = pass.deferred();
+        deferred |= !applyUnspents(client, pass.changed());
+        classify(pass.changed());
+        publish();
+        if (deferred) {
+            scheduleRetry();
+            return;
+        }
+        markReady();
     }
 
-    private boolean usable(XCloudClient.Coin coin, String label) {
-        if (coin.failed()) {
-            recordFailure(label, coin.error());
-            return false;
-        }
-        if (coin.truncated()) {
-            recordFailure(label, "history truncated by the index");
-            return false;
-        }
-        return true;
-    }
+    /** One pass's changed addresses, and whether any answer was a transport failure. */
+    private record Pass(List<AddressState> changed, boolean deferred) {}
 
-    private void remember(XCloudClient.Coin coin) {
-        indexHeight = coin.indexHeight();
-        inSync = coin.inSync();
-        initialSync = coin.initialSync();
-        if (coin.height() > 0) {
-            tip = coin.height();
-            lastTip = coin.height();
-            lastTipHash = coin.tipHash();
-            sink.onTip(coin.height());
+    /**
+     * Reads every address's history in one batch.
+     *
+     * <p>A refusal is the index's own verdict about one script: it is recorded on that address and
+     * the rest of the wallet still loads. A transport failure defers the pass instead.
+     */
+    private Pass collectHistory(XCloudClient client, List<AddressState> snapshot) {
+        List<Reply> histories = ask(client, snapshot, "blockchain.scripthash.get_history");
+        if (histories == null) {
+            throw new TransientFailure("the index did not answer the history batch");
         }
-    }
-
-    // --- account -----------------------------------------------------------
-
-    private boolean applyAccountCoin(XCloudClient.Coin coin) {
-        boolean rebuild = rebuildPending || !accountInitialized;
-        AccountDelta delta = mergeAccountRows(coin, rebuild);
-        Map<String, List<TxRef>> staged =
-                stageAccountHistories(rebuild, delta.changed(), delta.removed());
-        Map<String, List<Transaction>> rows = materialise(staged);
-        commitAccount(delta.next(), staged, rows);
-        markHdInitialised();
-        accountCoveredHeight =
-                rebuild
-                        ? coin.coveredThrough()
-                        : Math.max(accountCoveredHeight, coin.coveredThrough());
-        accountInitialized = true;
-        rebuildPending = false;
-        accountFailure = null;
-        lastFailure = null;
-        if (coin.utxos() != null) {
-            applyAccountUnspents(coin.utxos());
-        }
-        return rebuild
-                || !delta.changed().isEmpty()
-                || !delta.removed().isEmpty()
-                || coin.utxos() != null;
-    }
-
-    private record AccountDelta(
-            Map<String, Integer> next, Map<String, Integer> changed, Set<String> removed) {}
-
-    private AccountDelta mergeAccountRows(XCloudClient.Coin coin, boolean rebuild) {
-        Map<String, Integer> next = new LinkedHashMap<>();
-        if (!rebuild) {
-            next.putAll(accountHistory);
-        }
-        Set<String> returnedMempool = new HashSet<>();
-        Map<String, Integer> changed = new LinkedHashMap<>();
-        for (XCloudClient.HistoryRow row : coin.rows()) {
-            int height = row.mempool() || row.height() <= 0 ? 0 : row.height();
-            if (height == 0) {
-                returnedMempool.add(row.txid());
-            }
-            Integer previous = next.put(row.txid(), height);
-            transactions.put(row.txid(), row.transaction());
-            if (rebuild || previous == null || previous != height) {
-                changed.put(row.txid(), height);
+        List<AddressState> changed = new ArrayList<>();
+        boolean deferred = false;
+        for (int index = 0; index < snapshot.size(); index++) {
+            AddressState state = snapshot.get(index);
+            Reply reply = histories.get(index);
+            if (reply.ok()) {
+                state.history = parseHistory(reply.value(), state.scripthash);
+                changed.add(state);
+            } else if (isRefusal(reply.error())) {
+                markRefused(state, reply.error().getMessage());
+            } else {
+                deferred = true;
             }
         }
-        return new AccountDelta(next, changed, removals(rebuild, next, returnedMempool));
+        return new Pass(changed, deferred);
     }
 
-    private Set<String> removals(
-            boolean rebuild, Map<String, Integer> next, Set<String> returnedMempool) {
-        Set<String> removed = new HashSet<>();
-        if (rebuild) {
-            for (String txid : accountHistory.keySet()) {
-                if (!next.containsKey(txid)) {
-                    removed.add(txid);
+    /** Applies each address's unspent set; false when a transport failure deferred the pass. */
+    private boolean applyUnspents(XCloudClient client, List<AddressState> changed) {
+        List<Reply> unspents = ask(client, changed, "blockchain.scripthash.listunspent");
+        if (unspents == null) {
+            return false;
+        }
+        boolean answered = true;
+        for (int index = 0; index < changed.size(); index++) {
+            Reply reply = unspents.get(index);
+            if (reply.ok() && reply.value() != null && reply.value().isJsonArray()) {
+                sink.applyUnspents(changed.get(index).address, reply.value().getAsJsonArray());
+            } else if (!reply.ok() && !isRefusal(reply.error())) {
+                answered = false;
+            }
+        }
+        return answered;
+    }
+
+    private void classify(List<AddressState> changed) {
+        Set<String> wallet = walletHashX();
+        for (AddressState state : changed) {
+            state.rows =
+                    materialiser.rows(state.address, state.addressHashX, wallet, state.history);
+            state.failure = null;
+            // The index answered for this address, so its history is now read. Completeness is
+            // "every address read", not "every address non-empty": an empty wallet is complete.
+            state.initialized = true;
+        }
+    }
+
+    /** One batched index call per address, or null when the transport itself failed. */
+    private List<Reply> ask(XCloudClient client, List<AddressState> states, String method) {
+        List<Call> calls = new ArrayList<>(states.size());
+        for (AddressState state : states) {
+            JsonArray params = new JsonArray();
+            params.add(state.scripthash);
+            calls.add(new Call(method, params));
+        }
+        List<Reply> replies = new ArrayList<>(calls.size());
+        try {
+            for (int start = 0; start < calls.size(); start += BATCH_SIZE) {
+                List<Call> chunk = calls.subList(start, Math.min(start + BATCH_SIZE, calls.size()));
+                replies.addAll(client.electrumBatch(chunk));
+            }
+        } catch (XCloudException error) {
+            LOGGER.fine("[history-" + name + "] " + method + " failed: " + error.getMessage());
+            return null;
+        }
+        return replies;
+    }
+
+    private void readTip(XCloudClient client) {
+        try {
+            JsonElement header = client.electrum("blockchain.headers.subscribe", new JsonArray());
+            if (header != null && header.isJsonObject() && header.getAsJsonObject().has("height")) {
+                tip = header.getAsJsonObject().get("height").getAsInt();
+                sink.onTip(tip);
+            }
+            indexHeight = tip;
+            int chainTip = client.blockCount();
+            inSync = tip > 0 && chainTip > 0 && tip >= chainTip - XCloudClient.SYNC_LAG_BLOCKS;
+        } catch (XCloudException error) {
+            throw new TransientFailure("cannot read the tip: " + error.getMessage());
+        }
+    }
+
+    // --- transaction bodies ------------------------------------------------
+
+    /**
+     * Fetches the bodies of the given history's transactions and of every output they spend.
+     *
+     * <p>Two passes, because a parent is only known once its child's body is in hand. Both are
+     * deduplicated against the cache, so a steady-state tick fetches nothing.
+     */
+    private void warm(List<AddressState> states) {
+        Set<String> missing = new HashSet<>();
+        for (AddressState state : states) {
+            for (TxRef reference : state.history) {
+                if (!transactions.containsKey(reference.txid())) {
+                    missing.add(reference.txid());
                 }
             }
-            return removed;
         }
-        return pruneMempool(next, returnedMempool);
-    }
+        fetch(missing);
 
-    private static Set<String> pruneMempool(
-            Map<String, Integer> rows, Set<String> returnedMempool) {
-        Set<String> removed = new HashSet<>();
-        Iterator<Map.Entry<String, Integer>> iterator = rows.entrySet().iterator();
-        while (iterator.hasNext()) {
-            Map.Entry<String, Integer> entry = iterator.next();
-            if (entry.getValue() == 0 && !returnedMempool.contains(entry.getKey())) {
-                iterator.remove();
-                removed.add(entry.getKey());
-            }
-        }
-        return removed;
-    }
-
-    private Map<String, List<TxRef>> stageAccountHistories(
-            boolean rebuild, Map<String, Integer> changed, Set<String> removed) {
-        Map<String, String> addressByHashX = hdAddressByHashX();
-        Map<String, Map<String, Integer>> added = collectAdded(changed, addressByHashX);
-        Map<String, List<TxRef>> staged = new LinkedHashMap<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (!state.hd || (!rebuild && !affected(state, added, removed))) {
+        Set<String> parents = new HashSet<>();
+        for (AddressState state : states) {
+            for (TxRef reference : state.history) {
+                JsonObject tx = transactions.get(reference.txid());
+                if (tx == null) {
                     continue;
                 }
-                Map<String, Integer> merged = new LinkedHashMap<>();
-                if (!rebuild) {
-                    for (TxRef reference : state.history) {
-                        merged.put(reference.txid(), reference.height());
+                for (JsonElement element : array(tx, "vin")) {
+                    JsonObject input = element.getAsJsonObject();
+                    String parent = string(input, "txid");
+                    if (parent != null && !transactions.containsKey(parent)) {
+                        parents.add(parent);
                     }
                 }
-                for (String txid : removed) {
-                    merged.remove(txid);
+            }
+        }
+        fetch(parents);
+    }
+
+    private void fetch(Set<String> txids) {
+        if (txids.isEmpty()) {
+            return;
+        }
+        XCloudClient client = pool.client();
+        if (client == null) {
+            throw new TransientFailure("no provider to fetch transactions from");
+        }
+        List<String> ordered = new ArrayList<>(txids);
+        for (int start = 0; start < ordered.size(); start += FETCH_BATCH) {
+            List<String> chunk =
+                    ordered.subList(start, Math.min(start + FETCH_BATCH, ordered.size()));
+            try {
+                for (JsonObject tx : client.transactions(chunk)) {
+                    String txid = string(tx, "txid");
+                    if (txid != null) {
+                        transactions.put(txid, tx);
+                    }
                 }
-                Map<String, Integer> add = added.get(state.address);
-                if (add != null) {
-                    merged.putAll(add);
-                }
-                staged.put(state.address, sorted(merged));
+            } catch (XCloudException error) {
+                throw new TransientFailure("cannot fetch transactions: " + error.getMessage());
             }
         }
-        return staged;
-    }
-
-    private static boolean affected(
-            AddressState state, Map<String, Map<String, Integer>> added, Set<String> removed) {
-        if (added.containsKey(state.address)) {
-            return true;
-        }
-        for (TxRef reference : state.history) {
-            if (removed.contains(reference.txid())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private Map<String, Map<String, Integer>> collectAdded(
-            Map<String, Integer> changed, Map<String, String> addressByHashX) {
-        Map<String, Map<String, Integer>> added = new LinkedHashMap<>();
-        for (Map.Entry<String, Integer> entry : changed.entrySet()) {
-            JsonObject transaction = transactions.get(entry.getKey());
-            if (transaction == null) {
-                continue;
-            }
-            for (String hashX : materialiser.touchedHashX(transaction, addressByHashX.keySet())) {
-                String address = addressByHashX.get(hashX);
-                if (address == null) {
-                    continue;
-                }
-                added.computeIfAbsent(address, key -> new LinkedHashMap<>())
-                        .put(entry.getKey(), entry.getValue());
-            }
-        }
-        return added;
-    }
-
-    private Map<String, List<Transaction>> materialise(Map<String, List<TxRef>> staged) {
-        Map<String, List<Transaction>> rows = new LinkedHashMap<>();
-        Set<String> walletHashX = walletHashX();
-        for (Map.Entry<String, List<TxRef>> entry : staged.entrySet()) {
-            AddressState state = stateFor(entry.getKey());
-            if (state == null) {
-                continue;
-            }
-            for (TxRef reference : entry.getValue()) {
-                if (!transactions.containsKey(reference.txid())) {
-                    throw new IllegalStateException(
-                            "transaction " + reference.txid() + " is unavailable");
-                }
-            }
-            rows.put(
-                    entry.getKey(),
-                    materialiser.rows(
-                            state.address, state.addressHashX, walletHashX, entry.getValue()));
-        }
-        return rows;
-    }
-
-    private void markHdInitialised() {
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (state.hd) {
-                    state.initialized = true;
-                }
-            }
-        }
-    }
-
-    private void commitAccount(
-            Map<String, Integer> next,
-            Map<String, List<TxRef>> staged,
-            Map<String, List<Transaction>> rows) {
-        accountHistory.clear();
-        accountHistory.putAll(next);
-        synchronized (states) {
-            for (Map.Entry<String, List<TxRef>> entry : staged.entrySet()) {
-                AddressState state = states.get(entry.getKey());
-                if (state == null) {
-                    continue;
-                }
-                state.history = entry.getValue();
-                state.rows = rows.getOrDefault(entry.getKey(), List.of());
-                state.initialized = true;
-                state.failure = null;
-            }
-        }
-    }
-
-    private void applyAccountUnspents(List<XCloudClient.Utxo> utxos) {
-        Map<String, JsonArray> byAddress = new LinkedHashMap<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (state.hd) {
-                    byAddress.put(state.address, new JsonArray());
-                }
-            }
-        }
-        for (XCloudClient.Utxo utxo : utxos) {
-            JsonArray rows = byAddress.get(utxo.address());
-            if (rows != null) {
-                rows.add(unspentRow(utxo));
-            }
-        }
-        for (Map.Entry<String, JsonArray> entry : byAddress.entrySet()) {
-            sink.applyUnspents(entry.getKey(), entry.getValue());
-        }
-    }
-
-    // --- imported address --------------------------------------------------
-
-    private boolean applyAddressCoin(AddressState state, XCloudClient.Coin coin) {
-        boolean rebuild = rebuildPending || !state.initialized;
-        AddressDelta delta = mergeAddressRows(state, coin, rebuild);
-        List<TxRef> staged = sorted(delta.next());
-        List<Transaction> rows =
-                materialiser.rows(state.address, state.addressHashX, walletHashX(), staged);
-        state.history = staged;
-        state.rows = rows;
-        state.coveredHeight =
-                rebuild
-                        ? coin.coveredThrough()
-                        : Math.max(state.coveredHeight, coin.coveredThrough());
-        state.initialized = true;
-        state.failure = null;
-        if (coin.utxos() != null) {
-            applyAddressUnspents(state, coin.utxos());
-        }
-        return rebuild || delta.changed() || !delta.removed().isEmpty() || coin.utxos() != null;
-    }
-
-    private record AddressDelta(Map<String, Integer> next, boolean changed, Set<String> removed) {}
-
-    private AddressDelta mergeAddressRows(
-            AddressState state, XCloudClient.Coin coin, boolean rebuild) {
-        Map<String, Integer> next = new LinkedHashMap<>();
-        if (!rebuild) {
-            for (TxRef reference : state.history) {
-                next.put(reference.txid(), reference.height());
-            }
-        }
-        Set<String> returnedMempool = new HashSet<>();
-        boolean changed = false;
-        for (XCloudClient.HistoryRow row : coin.rows()) {
-            int height = row.mempool() || row.height() <= 0 ? 0 : row.height();
-            if (height == 0) {
-                returnedMempool.add(row.txid());
-            }
-            Integer previous = next.put(row.txid(), height);
-            transactions.put(row.txid(), row.transaction());
-            changed |= previous == null || previous != height;
-        }
-        Set<String> removed = pruneMempool(next, returnedMempool);
-        return new AddressDelta(next, changed, removed);
-    }
-
-    private void applyAddressUnspents(AddressState state, List<XCloudClient.Utxo> utxos) {
-        JsonArray unspents = new JsonArray();
-        for (XCloudClient.Utxo utxo : utxos) {
-            if (state.address.equals(utxo.address())) {
-                unspents.add(unspentRow(utxo));
-            }
-        }
-        sink.applyUnspents(state.address, unspents);
-    }
-
-    // --- failures and rebuild ---------------------------------------------
-
-    void walletFailed(XCloudException error) {
-        String reason = reasonOf(error);
-        accountFailure = reason;
-        lastFailure = reason;
-        logFailure(reason);
-        if (pool != null && error.httpStatus() != 429) {
-            pool.markPrimaryFailed(reason);
-        }
-    }
-
-    void walletDeferred(XCloudException error) {
-        String reason = "throttled: " + reasonOf(error);
-        accountFailure = reason;
-        lastFailure = reason;
-        logFailure(reason);
-    }
-
-    private void recordFailure(String label, String reason) {
-        accountFailure = reason;
-        lastFailure = reason;
-        logFailure(reason);
-    }
-
-    private void recordFailure(AddressState state, String reason) {
-        if (state != null) {
-            state.failure = reason;
-            lastFailure = state.address + ": " + reason;
-            logFailure(state.address + ": " + reason);
-        }
-    }
-
-    private void logFailure(String reason) {
-        if (!reason.equals(lastLoggedFailure)) {
-            LOGGER.warning("[history-" + name + "] " + reason);
-            lastLoggedFailure = reason;
-        }
-    }
-
-    private void requestRebuild() {
-        rebuildPending = true;
-        accountCoveredHeight = 0;
-        accountInitialized = false;
-        lastTip = -1;
-        lastTipHash = null;
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                state.initialized = false;
-                state.coveredHeight = 0;
-            }
-        }
-        LOGGER.info("[history-" + name + "] chain reorg; rescanning every account from 0");
     }
 
     // --- state -------------------------------------------------------------
 
     private void syncAddressesOnWorker() {
-        Set<String> imported = sink.importedAddresses();
         synchronized (states) {
             for (AddressBalance balance : sink.addresses()) {
                 String text = balance.getAddress().toBase58();
@@ -738,8 +439,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                         text,
                         new AddressState(
                                 text,
-                                ScriptHashes.hashX(balance.getAddress()),
-                                !imported.contains(text)));
+                                ScriptHashes.scripthash(balance.getAddress()),
+                                ScriptHashes.hashX(balance.getAddress())));
             }
         }
     }
@@ -757,16 +458,16 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         sink.publish(new ArrayList<>(merged.values()));
     }
 
-    private void pruneTransactions() {
-        Set<String> referenced = new HashSet<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                for (TxRef reference : state.history) {
-                    referenced.add(reference.txid());
-                }
-            }
+    private void markRefused(AddressState state, String reason) {
+        String detail = reason == null ? "refused" : reason;
+        if (!detail.equals(state.failure)) {
+            LOGGER.warning(
+                    "[history-" + name + "] " + state.address + " cannot be read: " + detail);
         }
-        transactions.keySet().retainAll(referenced);
+        state.failure = detail;
+        state.rows = List.of();
+        state.history = List.of();
+        lastFailure = state.address + ": " + detail;
     }
 
     private void markReady() {
@@ -786,17 +487,17 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         ready = true;
     }
 
-    private static boolean initialized(List<AddressState> snapshot) {
-        for (AddressState state : snapshot) {
-            if (!state.initialized) {
-                return false;
-            }
+    private void scheduleRetry() {
+        if (!running) {
+            return;
         }
-        return true;
+        retry.schedule(this::pollNow, RETRY_SECONDS, TimeUnit.SECONDS);
     }
 
-    private boolean accountInitialized() {
-        return xpub == null || accountInitialized;
+    private List<AddressState> snapshotStates() {
+        synchronized (states) {
+            return new ArrayList<>(states.values());
+        }
     }
 
     private Set<String> walletHashX() {
@@ -811,36 +512,35 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         return owned;
     }
 
-    private Map<String, String> hdAddressByHashX() {
-        Map<String, String> addressByHashX = new HashMap<>();
-        synchronized (states) {
-            for (AddressState state : states.values()) {
-                if (state.hd && state.addressHashX != null) {
-                    addressByHashX.put(state.addressHashX, state.address);
-                }
+    private static boolean initialized(List<AddressState> snapshot) {
+        for (AddressState state : snapshot) {
+            if (!state.initialized) {
+                return false;
             }
         }
-        return addressByHashX;
+        return true;
     }
 
-    private AddressState stateFor(String address) {
-        synchronized (states) {
-            return states.get(address);
+    /** A refusal is the indexer's own verdict about one script, not a lost connection. */
+    private static boolean isRefusal(XCloudException error) {
+        return error != null && error.httpStatus() == 200 && error.code() != 0;
+    }
+
+    private static List<TxRef> parseHistory(JsonElement result, String scripthash) {
+        if (result == null || !result.isJsonArray()) {
+            throw new TransientFailure("malformed history for " + scripthash);
         }
-    }
-
-    private List<AddressState> snapshotStates() {
-        synchronized (states) {
-            return new ArrayList<>(states.values());
-        }
-    }
-
-    private static List<TxRef> sorted(Map<String, Integer> merged) {
         List<TxRef> history = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : merged.entrySet()) {
-            history.add(new TxRef(entry.getKey(), entry.getValue()));
+        for (JsonElement element : result.getAsJsonArray()) {
+            JsonObject entry = element.getAsJsonObject();
+            history.add(
+                    new TxRef(
+                            entry.get("tx_hash").getAsString(),
+                            entry.has("height") ? entry.get("height").getAsInt() : 0));
         }
-        history.sort(Comparator.comparingInt(HistoryEngine::sortHeight).thenComparing(TxRef::txid));
+        history.sort(
+                java.util.Comparator.comparingInt(HistoryEngine::sortHeight)
+                        .thenComparing(TxRef::txid));
         return history;
     }
 
@@ -848,35 +548,47 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         return reference.height() == 0 ? Integer.MAX_VALUE : reference.height();
     }
 
-    private static JsonObject unspentRow(XCloudClient.Utxo utxo) {
-        JsonObject row = new JsonObject();
-        row.addProperty("tx_hash", utxo.txid());
-        row.addProperty("tx_pos", utxo.vout());
-        row.addProperty("height", utxo.height());
-        row.addProperty("value", utxo.value());
-        return row;
+    private static JsonArray array(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        if (element == null || !element.isJsonArray()) {
+            return new JsonArray();
+        }
+        return element.getAsJsonArray();
     }
 
-    private static String reasonOf(XCloudException error) {
-        return error.getMessage() == null ? "unavailable" : error.getMessage();
+    private static String string(JsonObject object, String name) {
+        JsonElement element = object.get(name);
+        return element == null || element.isJsonNull() ? null : element.getAsString();
+    }
+
+    private static Thread daemonThread(Runnable runnable, String name) {
+        Thread thread = new Thread(runnable, name);
+        thread.setDaemon(true);
+        return thread;
     }
 
     private static final class AddressState {
         private final String address;
+        private final String scripthash;
         private final String addressHashX;
-        private final boolean hd;
         private List<TxRef> history = new ArrayList<>();
         private List<Transaction> rows = List.of();
-        private int coveredHeight;
         private boolean initialized;
 
-        /** Why the provider could not answer for this address, or null when it did. */
+        /** Why the indexer would not answer for this address, or null when it did. */
         private volatile String failure;
 
-        private AddressState(String address, String addressHashX, boolean hd) {
+        private AddressState(String address, String scripthash, String addressHashX) {
             this.address = address;
+            this.scripthash = scripthash;
             this.addressHashX = addressHashX;
-            this.hd = hd;
+        }
+    }
+
+    /** A failure that leaves the snapshot usable and is worth retrying. */
+    private static final class TransientFailure extends RuntimeException {
+        private TransientFailure(String message) {
+            super(message);
         }
     }
 }
