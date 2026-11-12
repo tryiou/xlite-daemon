@@ -106,10 +106,11 @@ class HistoryEngineTest {
         assertReady(engine);
         int fetches = client.fetchCalls.get();
 
+        // The tip has not moved, so the pass reads nothing at all: no history batch, no body.
         engine.pollNow();
-        sink.next();
 
         assertEquals(fetches, client.fetchCalls.get(), "an unchanged pass refetched a body");
+        assertTrue(sink.published.isEmpty(), "an unchanged pass published a snapshot");
         engine.close();
     }
 
@@ -125,6 +126,7 @@ class HistoryEngineTest {
 
         client.putHistory(ADDRESS, ref("t1", 10), ref("t2", 11));
         client.putTransaction(receive("t2", 5.0));
+        client.advanceTip();
         engine.pollNow();
         List<Transaction> updated = sink.next();
 
@@ -145,10 +147,12 @@ class HistoryEngineTest {
 
         client.putHistory(ADDRESS, ref("t1", 10), ref("m1", 0));
         client.putTransaction(receive("m1", 1.0));
+        client.advanceTip();
         engine.pollNow();
         assertTrue(sink.next().stream().anyMatch(row -> "m1".equals(row.getTxid())));
 
         client.putHistory(ADDRESS, ref("t1", 10));
+        client.advanceTip();
         engine.pollNow();
         List<Transaction> afterDrop = sink.next();
 
@@ -168,6 +172,7 @@ class HistoryEngineTest {
 
         client.putHistory(ADDRESS, ref("t9", 9));
         client.putTransaction(receive("t9", 1.5));
+        client.advanceTip();
         engine.pollNow();
         List<Transaction> updated = sink.next();
 
@@ -192,6 +197,7 @@ class HistoryEngineTest {
         client.putTransaction(receive("t2", 5.0, added));
         client.putUnspents(added, unspent("t2", 0, 11));
 
+        client.advanceTip();
         engine.syncAddresses();
         List<Transaction> updated = sink.next();
 
@@ -312,6 +318,60 @@ class HistoryEngineTest {
         engine.close();
     }
 
+    @Test
+    void anUnchangedTipReadsNoAddresses() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+
+        HistoryEngine engine = engine();
+        engine.start();
+        sink.next();
+        assertReady(engine);
+        int batches = client.batchCalls.get();
+
+        engine.pollNow();
+
+        assertEquals(batches, client.batchCalls.get(), "an unchanged tip read the addresses");
+        engine.close();
+    }
+
+    @Test
+    void aRefusedPassMarksTheProviderThrottled() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+
+        FakePool pool = new FakePool(client);
+        HistoryEngine engine = new HistoryEngine("TEST", MainNetParams.get(), pool, sink, v -> v);
+        engine.start();
+        sink.next();
+        assertReady(engine);
+
+        client.failure = new XCloudException(0, 429, "HTTP 429: slow down", null, 30);
+        client.advanceTip();
+        engine.pollNow();
+
+        assertEquals("HTTP 429: slow down", pool.throttled);
+        engine.close();
+    }
+
+    @Test
+    void noReadyProviderSchedulesARetry() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+
+        FakePool pool = new FakePool(client);
+        HistoryEngine engine = new HistoryEngine("TEST", MainNetParams.get(), pool, sink, v -> v);
+        engine.start();
+        sink.next();
+        assertReady(engine);
+
+        pool.available = false;
+        engine.pollNow();
+
+        assertTrue(pool.probed, "the pool was not asked to probe");
+        engine.close();
+    }
+
     private static void assertReady(HistoryEngine engine) throws InterruptedException {
         long deadline = System.currentTimeMillis() + 2000;
         while (!engine.isReady() && System.currentTimeMillis() < deadline) {
@@ -412,6 +472,10 @@ class HistoryEngineTest {
 
     private static final class FakePool extends ProviderPool {
         private final XCloudClient client;
+        private volatile String throttled;
+        private volatile String failed;
+        private volatile boolean available = true;
+        private volatile boolean probed;
 
         private FakePool(XCloudClient client) {
             super("TEST");
@@ -420,7 +484,22 @@ class HistoryEngineTest {
 
         @Override
         public XCloudClient client() {
-            return client;
+            return available ? client : null;
+        }
+
+        @Override
+        public void probeIfNeeded() {
+            probed = true;
+        }
+
+        @Override
+        public void markPrimaryThrottled(String reason) {
+            throttled = reason;
+        }
+
+        @Override
+        public void markPrimaryFailed(String reason) {
+            failed = reason;
         }
 
         @Override
@@ -443,10 +522,16 @@ class HistoryEngineTest {
         private volatile int tip = 100;
         private volatile int indexHeight = 100;
         private final AtomicInteger fetchCalls = new AtomicInteger();
+        private final AtomicInteger batchCalls = new AtomicInteger();
         private volatile List<String> lastFetched = List.of();
 
         private FakeClient() {
             super("http://127.0.0.1:1", "TEST");
+        }
+
+        /** Moves the index tip, which is what makes a pass read the addresses again. */
+        private void advanceTip() {
+            indexHeight++;
         }
 
         private void putHistory(LegacyAddress address, TxRef... refs) {
@@ -485,6 +570,7 @@ class HistoryEngineTest {
             if (current != null) {
                 throw current;
             }
+            batchCalls.incrementAndGet();
             List<Reply> replies = new ArrayList<>();
             for (Call call : calls) {
                 replies.add(oneReply(call));

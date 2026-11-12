@@ -21,7 +21,9 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
@@ -91,6 +93,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             int tip,
             int indexHeight,
             boolean inSync,
+            boolean refreshing,
             List<Failure> failed,
             String lastFailure) {
         public Status {
@@ -101,9 +104,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     /** One address whose history the index refused, and what it said. */
     public record Failure(String address, String reason) {}
 
-    private static final int BATCH_SIZE = 100;
+    /** One request carries every address: the proxy accepts a multi-hundred-KB batch. */
+    private static final int BATCH_SIZE = 5000;
+
     private static final int FETCH_BATCH = 64;
-    private static final int RETRY_SECONDS = 5;
+    private static final long RETRY_BASE_SECONDS = 1;
+    private static final long RETRY_MAX_SECONDS = 60;
 
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
@@ -116,6 +122,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private final ExecutorService worker;
     private final ScheduledExecutorService retry;
     private final Object passLock = new Object();
+    private final AtomicBoolean passQueued = new AtomicBoolean();
 
     private final Map<String, AddressState> states = new LinkedHashMap<>();
     private final Map<String, JsonObject> transactions = new HashMap<>();
@@ -127,6 +134,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private volatile boolean inSync;
     private volatile int publishedRows;
     private volatile String lastFailure;
+
+    /** The tip the last completed pass read; a pass that finds it unchanged reads nothing. */
+    private volatile int classifiedTip = -1;
+
+    /** Consecutive failures, for the backoff ceiling; only touched while the pass lock is held. */
+    private int retryAttempt;
 
     public HistoryEngine(
             String name,
@@ -166,7 +179,28 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     /** Pick up addresses generated, imported or reloaded by the coin. */
     public void syncAddresses() {
-        pollNow();
+        requestRefresh();
+    }
+
+    /**
+     * Asks for one revalidation without blocking the caller.
+     *
+     * <p>A read serves the current snapshot and calls this; the pass itself runs on the engine's
+     * own thread. At most one pass is queued at a time, so every reader in a poll collapses into a
+     * single pass. The pass reads the tip first and stops when it has not moved, so a read on a
+     * quiet chain costs one tip read and nothing else.
+     */
+    public void requestRefresh() {
+        if (!running || !passQueued.compareAndSet(false, true)) {
+            return;
+        }
+        worker.execute(() -> {
+            try {
+                pollNow();
+            } finally {
+                passQueued.set(false);
+            }
+        });
     }
 
     public Status status() {
@@ -185,6 +219,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 tip,
                 indexHeight,
                 inSync,
+                passQueued.get(),
                 failed,
                 lastFailure);
     }
@@ -226,18 +261,32 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             }
             XCloudClient client = pool.client();
             if (client == null) {
+                // No provider is ready. Probe, and keep a retry pending: a probe
+                // that fails elects nothing, so without this the engine would
+                // wait for a reader that is itself gated on the provider.
+                LOGGER.fine("[history-" + name + "] no provider ready; probing");
+                pool.probeIfNeeded();
+                scheduleRetry(0);
                 return;
             }
+            long startedAt = System.currentTimeMillis();
             try {
                 reconcile(client);
+                retryAttempt = 0;
             } catch (TransientFailure failure) {
                 lastFailure = failure.getMessage();
-                LOGGER.fine("[history-" + name + "] " + failure.getMessage());
-                scheduleRetry();
+                LOGGER.warning(
+                        "[history-"
+                                + name
+                                + "] pass deferred after "
+                                + (System.currentTimeMillis() - startedAt)
+                                + "ms: "
+                                + failure.getMessage());
+                scheduleRetry(failure.retryAfterSeconds());
             } catch (RuntimeException failure) {
                 lastFailure = failure.getMessage();
                 LOGGER.log(Level.WARNING, "[history-" + name + "] pass failed", failure);
-                scheduleRetry();
+                scheduleRetry(0);
             }
         }
     }
@@ -250,6 +299,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             markReady();
             return;
         }
+        // The tip is the freshness signal: a pass that finds it unchanged has nothing new to read,
+        // so it costs one tip read and stops. The first pass always runs.
+        if (ready && tip == classifiedTip) {
+            LOGGER.fine("[history-" + name + "] tip unchanged at " + tip + "; nothing to read");
+            return;
+        }
 
         Pass pass = collectHistory(client, snapshot);
         // The bodies, and their parents, before anything is classified: an input carries no value
@@ -260,10 +315,16 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         classify(pass.changed());
         publish();
         if (deferred) {
-            scheduleRetry();
+            LOGGER.warning(
+                    "[history-" + name + "] pass at tip " + tip + " only partly served; retrying");
+            scheduleRetry(0);
             return;
         }
+        classifiedTip = tip;
+        lastFailure = null;
         markReady();
+        LOGGER.fine(
+                "[history-" + name + "] refreshed at tip " + tip + ": " + publishedRows + " rows");
     }
 
     /** One pass's changed addresses, and whether any answer was a transport failure. */
@@ -277,9 +338,6 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
      */
     private Pass collectHistory(XCloudClient client, List<AddressState> snapshot) {
         List<Reply> histories = ask(client, snapshot, "blockchain.scripthash.get_history");
-        if (histories == null) {
-            throw new TransientFailure("the index did not answer the history batch");
-        }
         List<AddressState> changed = new ArrayList<>();
         boolean deferred = false;
         for (int index = 0; index < snapshot.size(); index++) {
@@ -300,9 +358,6 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     /** Applies each address's unspent set; false when a transport failure deferred the pass. */
     private boolean applyUnspents(XCloudClient client, List<AddressState> changed) {
         List<Reply> unspents = ask(client, changed, "blockchain.scripthash.listunspent");
-        if (unspents == null) {
-            return false;
-        }
         boolean answered = true;
         for (int index = 0; index < changed.size(); index++) {
             Reply reply = unspents.get(index);
@@ -343,9 +398,25 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             }
         } catch (XCloudException error) {
             LOGGER.fine("[history-" + name + "] " + method + " failed: " + error.getMessage());
-            return null;
+            throw retriable(error);
         }
         return replies;
+    }
+
+    /**
+     * Turns a transport failure into a retriable one and tells the pool what happened.
+     *
+     * <p>A refused call means the endpoint is alive but must not be sent to until its window
+     * resets; any other failure means it cannot serve and the next standby should take over. Both
+     * are the pool's decision, not this engine's.
+     */
+    private TransientFailure retriable(XCloudException error) {
+        if (error.isThrottled()) {
+            pool.markPrimaryThrottled(error.getMessage());
+            return new TransientFailure(error.getMessage(), error.retryAfterSeconds());
+        }
+        pool.markPrimaryFailed(error.getMessage());
+        return new TransientFailure(error.getMessage());
     }
 
     private void readTip(XCloudClient client) {
@@ -359,7 +430,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             int chainTip = client.blockCount();
             inSync = tip > 0 && chainTip > 0 && tip >= chainTip - XCloudClient.SYNC_LAG_BLOCKS;
         } catch (XCloudException error) {
-            throw new TransientFailure("cannot read the tip: " + error.getMessage());
+            throw retriable(error);
         }
     }
 
@@ -421,7 +492,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                     }
                 }
             } catch (XCloudException error) {
-                throw new TransientFailure("cannot fetch transactions: " + error.getMessage());
+                throw retriable(error);
             }
         }
     }
@@ -482,16 +553,39 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                         + snapshot.addresses()
                         + " addresses, "
                         + snapshot.rows()
-                        + " rows");
+                        + " rows, tip "
+                        + snapshot.tip()
+                        + (snapshot.inSync() ? "" : " (index behind the chain)"));
         sink.onReady();
         ready = true;
     }
 
-    private void scheduleRetry() {
+    /**
+     * Schedules the next pass after a failure.
+     *
+     * <p>Exponential backoff with full jitter, never shorter than the server's own {@code
+     * Retry-After}. A flat retry would walk straight back into the refusal that caused it.
+     */
+    private void scheduleRetry(long retryAfterSeconds) {
         if (!running) {
             return;
         }
-        retry.schedule(this::pollNow, RETRY_SECONDS, TimeUnit.SECONDS);
+        retryAttempt++;
+        long ceiling = Math.min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS << Math.min(retryAttempt, 6));
+        long jittered = 1 + ThreadLocalRandom.current().nextLong(Math.max(1, ceiling));
+        long delay = Math.max(retryAfterSeconds, jittered);
+        LOGGER.fine(
+                "[history-"
+                        + name
+                        + "] retry "
+                        + retryAttempt
+                        + " in "
+                        + delay
+                        + "s"
+                        + (retryAfterSeconds > 0
+                                ? " (server asked " + retryAfterSeconds + "s)"
+                                : ""));
+        retry.schedule(this::pollNow, delay, TimeUnit.SECONDS);
     }
 
     private List<AddressState> snapshotStates() {
@@ -587,8 +681,19 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     /** A failure that leaves the snapshot usable and is worth retrying. */
     private static final class TransientFailure extends RuntimeException {
+        private final long retryAfterSeconds;
+
         private TransientFailure(String message) {
+            this(message, 0);
+        }
+
+        private TransientFailure(String message, long retryAfterSeconds) {
             super(message);
+            this.retryAfterSeconds = retryAfterSeconds;
+        }
+
+        long retryAfterSeconds() {
+            return retryAfterSeconds;
         }
     }
 }
