@@ -11,18 +11,23 @@ commands, gates, style, and conventions.
 - **Discovery is the only provider path.** Service nodes are learned from
   signed P2P `snlp`/`snp`/`snr` pings; the advertised host and port form the
   HTTP provider base URL. Chain data comes from `/xr/<TICKER>/…` and the index
-  from `/xrs/…` on that same service node. There is no base URL setting.
+  from `/xrs/adapter` on that same service node. There is no base URL setting.
   `--addnode` adds P2P peers and `--noseed` suppresses the built-in seed list.
-- **Provider pool per coin.** Every discovered endpoint is probed with
-  `/xrs/ping`; one primary serves history, unspents, transactions, blocks and
-  the tip, and the rest stay warm as standbys. A dead primary is replaced by the
-  next provider on the agreed chain. Broadcasts go to every healthy provider.
-  Genesis is agreed by quorum; a weak or unverified set is served and reported,
-  never hidden.
+- **Provider pool per coin.** Every discovered endpoint is probed through
+  `/xrs/adapter` (`server.features` for the coin's identity, then the tip); one
+  primary serves history, unspents, transactions, blocks and the tip, and the
+  rest stay warm as standbys. A probe runs only when a reader needs a primary
+  and none is ready, and a failed read demotes the primary, so a healthy primary
+  is never re-probed and an idle wallet sends nothing. Broadcasts go to every
+  healthy provider. Genesis is agreed by quorum; a weak or unverified set is
+  served and reported, never hidden.
 - **XRouter is the chain-data path.** The wallet reads and writes chain data
-  through the service node's HTTP `/xr` routes and polls the index through
-  `/xrs`; there is no WebSocket and no ElectrumX transport. History is polled
-  with `since_height`, not pushed by a subscription. The Blocknet P2P layer is
+  through the service node's HTTP `/xr` routes and reads the index through
+  `/xrs/adapter`; there is no WebSocket and no ElectrumX transport. The adapter
+  is a protocol bridge: the daemon speaks stock ElectrumX verbs and the adapter
+  adds the coin's session. History is read through, not polled on a timer — a
+  read serves the current snapshot and asks for one coalesced pass, which reads
+  the index tip first and stops when it has not moved. The Blocknet P2P layer is
   used only to discover service nodes; keep the XRouter service-call code, do
   not delete or prune it.
 - **No local chain.** SPV/p2p chain startup is not part of the wallet path. Do
@@ -31,9 +36,13 @@ commands, gates, style, and conventions.
   provider. The master endpoint starts after the coin-init pass or its timeout.
 - **Readiness is per method.** `isInstanceRunning()` reflects the provider
   pool's primary. Wallet-local methods always answer; chain-data methods are
-  gated while the pool has no ready provider. History is reported separately.
-- **Retry is permanent.** The pool re-probes discovered endpoints; there is no
-  terminal "not served" state.
+  gated while the pool has no ready provider. History is reported separately, and
+  `historystatus` is local, so it answers while the provider is down — which is
+  why it is also what asks for a pass, and how a caller drives recovery.
+- **Recovery is autonomous.** A pass that finds no ready provider probes and
+  keeps a retry pending, so the engine recovers when the provider returns without
+  a reader or a restart. The retry backs off with jitter and never waits less
+  than the server's `Retry-After`. There is no terminal "not served" state.
 
 ## Contributor commands
 
