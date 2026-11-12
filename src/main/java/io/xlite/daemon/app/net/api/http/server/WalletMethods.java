@@ -49,6 +49,9 @@ final class WalletMethods {
         if (engine == null || !engine.isReady()) {
             return RpcResponse.error(3002, "listtransactions not ready");
         }
+        // Serve the current snapshot and ask for a revalidation in the background. The pass reads
+        // the tip first and stops when it has not moved, so a read on a quiet chain is cheap.
+        engine.requestRefresh();
         HistoryEngine.Status snapshot = engine.status();
         if (!snapshot.complete()) {
             // An address the indexer refuses is permanent for that address, so serving the rows
@@ -96,6 +99,7 @@ final class WalletMethods {
         status.addProperty("tip", snapshot.tip());
         status.addProperty("index_height", snapshot.indexHeight());
         status.addProperty("in_sync", snapshot.inSync());
+        status.addProperty("refreshing", snapshot.refreshing());
         if (snapshot.lastFailure() != null) {
             status.addProperty("last_failure", snapshot.lastFailure());
         }
@@ -107,6 +111,11 @@ final class WalletMethods {
             failed.add(entry);
         }
         status.add("failed", failed);
+        // A local method answers while the provider is down, so asking for the
+        // status is also how a caller drives recovery. The snapshot above is read
+        // first, so `refreshing` reports the state at entry, not the pass this
+        // call just queued.
+        engine.requestRefresh();
         return RpcResponse.ok(status);
     }
 
