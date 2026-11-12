@@ -74,13 +74,8 @@ class ProviderProbe {
             status = ping.inSync() ? ProviderStatus.READY : ProviderStatus.SYNCING;
             detail = ping.inSync() ? null : "index not in sync";
         } catch (XCloudException error) {
-            if (error.httpStatus() == 429 && previousStatus == ProviderStatus.READY) {
-                status = ProviderStatus.READY;
-                detail = "throttled";
-            } else {
-                status = classify(error);
-                detail = error.getMessage();
-            }
+            status = classify(error);
+            detail = error.getMessage();
         } catch (RuntimeException error) {
             status = ProviderStatus.UNREACHABLE;
             detail = error.getMessage();
@@ -165,6 +160,19 @@ class ProviderProbe {
         }
     }
 
+    /** A refused call: the endpoint is alive but must not be sent to until the window resets. */
+    void throttle(String reason) {
+        if (closed) {
+            return;
+        }
+        ProviderStatus previous = status;
+        status = ProviderStatus.THROTTLED;
+        detail = reason;
+        if (status != previous) {
+            listener.onProbeChanged(this);
+        }
+    }
+
     /**
      * Maps a failed ping to the reason the endpoint cannot serve the coin.
      *
@@ -175,6 +183,9 @@ class ProviderProbe {
     static ProviderStatus classify(XCloudException error) {
         if (error == null) {
             return ProviderStatus.UNREACHABLE;
+        }
+        if (error.isThrottled()) {
+            return ProviderStatus.THROTTLED;
         }
         if (isServiceAbsent(error)) {
             return ProviderStatus.SERVICE_ABSENT;

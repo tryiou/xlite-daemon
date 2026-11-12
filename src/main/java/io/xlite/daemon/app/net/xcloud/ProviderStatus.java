@@ -20,6 +20,8 @@ public enum ProviderStatus {
     UNREACHABLE,
     /** The endpoint serves a different chain than the agreed genesis. */
     WRONG_CHAIN,
+    /** The proxy refused the call for exceeding its rate limit; wait before retrying. */
+    THROTTLED,
     /** The endpoint was retired. */
     CLOSED
 }

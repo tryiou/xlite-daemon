@@ -6,9 +6,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -20,8 +17,11 @@ import java.util.logging.Logger;
  * broadcast is sent to every healthy provider so a single dead endpoint cannot swallow a send.
  *
  * <p>Genesis is agreed by provider quorum ({@link GenesisQuorum}). A provider on another chain is
- * never promoted. Weak or unverified sets are served and reported, not hidden. Probes are repeated
- * on a timer: the probe itself never retries.
+ * never promoted. Weak or unverified sets are served and reported, not hidden.
+ *
+ * <p>There is no probe timer. A probe runs when a reader needs a primary and none is ready, and a
+ * failed read demotes the primary. A healthy primary is therefore never re-probed, and an idle
+ * wallet costs nothing.
  */
 public class ProviderPool implements ProviderProbe.Listener {
 
@@ -35,8 +35,6 @@ public class ProviderPool implements ProviderProbe.Listener {
     /** Safety cap: the current network has three clearnet XRouter nodes, not eighty. */
     public static final int DEFAULT_MAX_PROVIDERS = 8;
 
-    private static final long RECHECK_SECONDS = 60;
-
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
@@ -44,7 +42,6 @@ public class ProviderPool implements ProviderProbe.Listener {
     private final int maxProviders;
     private final Object lock = new Object();
     private final Map<String, ProviderProbe> probes = new LinkedHashMap<>();
-    private final ScheduledExecutorService recheck;
 
     private volatile ProviderProbe primary;
     private volatile Listener listener;
@@ -60,11 +57,6 @@ public class ProviderPool implements ProviderProbe.Listener {
     ProviderPool(String ticker, int maxProviders) {
         this.ticker = ticker;
         this.maxProviders = maxProviders;
-        this.recheck =
-                Executors.newSingleThreadScheduledExecutor(
-                        runnable -> daemonThread(runnable, "provider-recheck-" + ticker));
-        this.recheck.scheduleWithFixedDelay(
-                this::recheckProbes, RECHECK_SECONDS, RECHECK_SECONDS, TimeUnit.SECONDS);
     }
 
     /**
@@ -215,6 +207,20 @@ public class ProviderPool implements ProviderProbe.Listener {
         }
     }
 
+    /**
+     * Probes the candidates when no primary is ready.
+     *
+     * <p>This is the only probe path: a healthy primary is never re-probed, so an idle wallet sends
+     * nothing. A probe runs on the probe's own thread, so the caller is not blocked; the primary is
+     * elected when an answer arrives.
+     */
+    public void probeIfNeeded() {
+        if (closed || primary != null) {
+            return;
+        }
+        recheckProbes();
+    }
+
     public void setListener(Listener newListener) {
         synchronized (lock) {
             listener = newListener;
@@ -265,8 +271,8 @@ public class ProviderPool implements ProviderProbe.Listener {
     /**
      * Marks the current primary unavailable after a wallet request failed.
      *
-     * <p>The next eligible standby is elected immediately; the probe timer is the recovery path,
-     * not the failure path.
+     * <p>The next eligible standby is elected immediately; the probe path is the recovery path, not
+     * the failure path.
      */
     public void markPrimaryFailed(String reason) {
         ProviderProbe current;
@@ -275,6 +281,19 @@ public class ProviderPool implements ProviderProbe.Listener {
         }
         if (current != null) {
             current.fail(reason);
+        }
+    }
+
+    /**
+     * Marks the current primary throttled: alive, but not to be sent to until the window resets.
+     */
+    public void markPrimaryThrottled(String reason) {
+        ProviderProbe current;
+        synchronized (lock) {
+            current = primary;
+        }
+        if (current != null) {
+            current.throttle(reason);
         }
     }
 
@@ -333,7 +352,6 @@ public class ProviderPool implements ProviderProbe.Listener {
             primary = null;
             listener = null;
         }
-        recheck.shutdownNow();
         for (ProviderProbe probe : current) {
             probe.close();
         }
