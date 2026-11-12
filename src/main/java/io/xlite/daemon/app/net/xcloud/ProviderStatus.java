@@ -5,12 +5,13 @@ public enum ProviderStatus {
     /** No answer yet. */
     PROBING,
     /**
-     * The {@code /xrs/ping} route answered, reported this coin's genesis, and the index is synced.
+     * The {@code /xrs/adapter} probe answered, reported this coin's genesis, and the index is
+     * synced.
      */
     READY,
-    /** The endpoint is alive but its Blockbook index is still catching up. */
+    /** The endpoint is alive but its index is still catching up. */
     SYNCING,
-    /** The endpoint exists but has no wallet route (HTTP 404 or method not found). */
+    /** The endpoint exists but has no adapter route (HTTP 404 or method not found). */
     SERVICE_ABSENT,
     /** The proxy is up but its upstream indexer is not (HTTP 5xx). */
     UPSTREAM_DOWN,

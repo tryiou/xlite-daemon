@@ -13,7 +13,7 @@ import java.util.logging.Logger;
  * All discovered providers for one coin, with one primary and warm standbys.
  *
  * <p>The pool owns the probes and chooses the primary from the endpoints that answered {@code
- * /xrs/ping} and agree on genesis. Reads go to the primary's {@link XCloudClient}; a transaction
+ * /xrs/adapter} and agree on genesis. Reads go to the primary's {@link XCloudClient}; a transaction
  * broadcast is sent to every healthy provider so a single dead endpoint cannot swallow a send.
  *
  * <p>Genesis is agreed by provider quorum ({@link GenesisQuorum}). A provider on another chain is

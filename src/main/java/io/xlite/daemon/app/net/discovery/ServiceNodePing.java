@@ -6,7 +6,7 @@ import java.util.List;
  * One verified service-node ping, reduced to the fields discovery needs.
  *
  * <p>The signature proves which node emitted the ping; the {@code wallets} list is only that node's
- * advertisement. A coin is known to be served only after the {@code /xrs/ping} probe succeeds,
+ * advertisement. A coin is known to be served only after the {@code /xrs/adapter} probe succeeds,
  * which is the provider pool's job.
  */
 public record ServiceNodePing(

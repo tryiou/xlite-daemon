@@ -12,9 +12,9 @@ import java.util.logging.Logger;
 /**
  * One provider endpoint, probed over the {@code /xrs} HTTP surface.
  *
- * <p>The probe asks {@code /xrs/ping} for the coin's identity and keeps the answer as the
- * provider's status. It never retries on its own: the pool schedules the next probe, so a provider
- * that comes back is picked up by the same path that discovered it.
+ * <p>The probe asks {@code /xrs/adapter} for the coin's identity and the index tip and keeps the
+ * answer as the provider's status. It never retries on its own: the pool schedules the next probe,
+ * so a provider that comes back is picked up by the same path that discovered it.
  */
 class ProviderProbe {
 

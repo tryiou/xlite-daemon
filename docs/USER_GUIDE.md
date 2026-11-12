@@ -160,11 +160,14 @@ for its service-node list, and verifies the signature on every ping. A ping
 supplies the node's XRouter host, port, TLS flag and advertised wallets.
 
 Each coin then talks HTTP to a discovered endpoint: chain data through
-`/xr/<TICKER>/…` and the address index through `/xrs/…`. All discovered
-endpoints are probed with `/xrs/ping`; one primary serves the coin and the
-others stay warm as standbys. A failed primary is replaced automatically, and a
+`/xr/<TICKER>/…` and the address index through `/xrs/adapter`. Every discovered
+endpoint is probed through `/xrs/adapter` — `server.features` for the coin's
+genesis and `blockchain.headers.subscribe` for the index tip; one primary serves
+the coin and the others stay warm as standbys. A probe runs only when a reader
+needs a primary and none is ready, and a failed read demotes the primary, so a
+healthy primary is never re-probed and an idle wallet sends nothing. A
 transaction broadcast goes to every healthy provider. The advertised wallet
-list is a hint; a successful ping is what proves a coin is served. TLS-only
+list is a hint; a successful probe is what proves a coin is served. TLS-only
 nodes are skipped until certificate verification exists.
 
 Genesis hashes are compared across providers. Three or more need a two-thirds
@@ -222,9 +225,9 @@ use the HTTP status codes in the error table.
 
 `getServiceNodes` rows contain `ticker`, `genesis`, `genesisStatus` and
 `providers`; each provider has `pubkey`, `host`, `port`, `status`, `primary`,
-`connected`, `genesis` and `detail`. `status` is one of `PROBING`, `WS_OK`,
-`WS_ABSENT`, `UPSTREAM_DOWN`, `COIN_DOWN`, `UNREACHABLE`, `WRONG_CHAIN` or
-`CLOSED`. The reply contains no credentials.
+`connected`, `genesis` and `detail`. `status` is one of `PROBING`, `READY`,
+`SYNCING`, `SERVICE_ABSENT`, `UPSTREAM_DOWN`, `COIN_DOWN`, `UNREACHABLE`,
+`WRONG_CHAIN`, `THROTTLED` or `CLOSED`. The reply contains no credentials.
 
 ### Coin endpoints
 
@@ -268,8 +271,8 @@ Notes:
 
 ### Readiness and history
 
-`getinfo.rpcready` is true while the coin's indexing-service session is
-connected. `getinfo.blocks` and `getblockcount` report `0` until a tip is known.
+`getinfo.rpcready` is true while the coin's provider session is connected.
+`getinfo.blocks` and `getblockcount` report `0` until a tip is known.
 
 `historystatus` reports:
 
@@ -281,7 +284,14 @@ connected. `getinfo.blocks` and `getblockcount` report `0` until a tip is known.
 | `addresses` | Addresses in the snapshot |
 | `rows` | Rows published |
 | `tip` | Chain tip used |
+| `index_height` | Height the indexer has reached |
+| `in_sync` | Index is within the lag window of the chain tip |
+| `refreshing` | A history pass is in flight |
+| `last_failure` | The most recent pass failure, when one occurred |
 | `failed` | Addresses refused by the service, with reasons |
+
+`historystatus` is local, so it answers while the provider is down; asking for
+it also requests a history pass, which is how a caller drives recovery.
 
 ### Error codes
 
@@ -289,7 +299,7 @@ connected. `getinfo.blocks` and `getblockcount` report `0` until a tip is known.
 |---|---|---|
 | `3002` | 200 | Wallet snapshot not available for this call |
 | `3003` | 200 | History is incomplete because at least one address was refused |
-| `-1112` | 503 | The coin's indexing-service session is not connected |
+| `-1112` | 503 | The coin's provider session is not connected |
 | `-32601` | 200 | Method not found |
 | `-1` | 200 | Invalid arguments; the message carries the usage line |
 | `-5` | 200 | Raw transaction not found |
@@ -323,7 +333,7 @@ both credentials must be set. Restart after editing.
 `--enablerpcandconfigure` re-enables every coin and replaces all credentials,
 so use it only when you intend to re-pair all of them.
 
-**`getinfo.rpcready` is false.** The indexing-service session for that coin is
+**`getinfo.rpcready` is false.** The provider session for that coin is
 not connected. Check the endpoint setting and the log.
 
 **`listtransactions` returns `3002` or `3003`.** The history snapshot is not
