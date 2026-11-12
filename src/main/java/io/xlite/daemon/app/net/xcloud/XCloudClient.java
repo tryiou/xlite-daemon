@@ -232,7 +232,7 @@ public class XCloudClient {
                     status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             String text = read(stream);
             if (status != HttpURLConnection.HTTP_OK) {
-                throw XCloudException.http(status, text);
+                throw XCloudException.http(status, text, retryAfterSeconds(connection));
             }
             return JsonParser.parseString(text);
         } catch (IOException error) {
@@ -241,6 +241,20 @@ public class XCloudClient {
             if (connection != null) {
                 connection.disconnect();
             }
+        }
+    }
+
+    /** The server's {@code Retry-After}, in seconds, or 0 when it did not send one. */
+    private static long retryAfterSeconds(HttpURLConnection connection) {
+        String header = connection.getHeaderField("Retry-After");
+        if (header == null) {
+            return 0;
+        }
+        try {
+            return Math.max(0, Long.parseLong(header.trim()));
+        } catch (NumberFormatException error) {
+            // An HTTP-date form is not a number; the caller falls back to its own backoff.
+            return 0;
         }
     }
 
