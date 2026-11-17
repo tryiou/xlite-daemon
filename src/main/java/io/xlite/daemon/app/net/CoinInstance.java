@@ -149,6 +149,9 @@ public final class CoinInstance {
     /** Discovery notifies this coin when a new service-node ping arrives. */
     private final Runnable discoveryListener = this::onDiscoveryChanged;
 
+    /** Whether the no-candidate line has been logged for the current run. */
+    private volatile boolean noProviderLogged;
+
     private final Set<String> importedAddresses = ConcurrentHashMap.newKeySet();
 
     private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
@@ -492,6 +495,7 @@ public final class CoinInstance {
     public CoinError init(char[] pw, String userMnemonic, boolean isMnemonic) {
         providerStopped = false;
         walletReady = false;
+        noProviderLogged = false;
         CoinError parameterError = loadCoinParameters();
         if (parameterError != null) {
             return parameterError;
@@ -675,9 +679,13 @@ public final class CoinInstance {
         DiscoveryService.getInstance().addListener(discoveryListener);
         List<ProviderEndpoint> providers = DiscoveryService.getInstance().providersFor(tickerName);
         if (providers.isEmpty()) {
-            LOGGER.info("[provider] waiting for discovery for " + tickerName);
+            if (!noProviderLogged) {
+                noProviderLogged = true;
+                LOGGER.info("[provider] waiting for discovery for " + tickerName);
+            }
             return;
         }
+        noProviderLogged = false;
         startProviderPool(providers, tickerName);
     }
 
@@ -697,6 +705,11 @@ public final class CoinInstance {
 
     private void onDiscoveryChanged() {
         startProviderSession();
+    }
+
+    /** Test seam: drives one discovery notification without a P2P session. */
+    void onDiscoveryChangedForTest() {
+        onDiscoveryChanged();
     }
 
     /**
