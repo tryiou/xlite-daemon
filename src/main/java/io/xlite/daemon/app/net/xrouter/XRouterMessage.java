@@ -54,7 +54,7 @@ public final class XRouterMessage extends Message {
         this.data = bitcoinSerialize();
     }
 
-    private void writeCurrency(HashMap<String, Object> body, OutputStream out) throws IOException {
+    private void writeCurrency(Map<String, Object> body, OutputStream out) throws IOException {
         out.write(((String) body.get("currency")).getBytes(StandardCharsets.UTF_8));
         out.write(0x00);
     }
@@ -74,7 +74,7 @@ public final class XRouterMessage extends Message {
      * @param out the stream the serialized transaction info is written to
      * @throws IOException If writing fails or another error occurs
      */
-    private void writePaymentTx(HashMap<String, Object> body, OutputStream out) throws IOException {
+    private void writePaymentTx(Map<String, Object> body, OutputStream out) throws IOException {
         if (!body.containsKey("paymentTx")) {
             return;
         }

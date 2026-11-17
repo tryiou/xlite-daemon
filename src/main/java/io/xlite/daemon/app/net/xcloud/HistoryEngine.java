@@ -115,7 +115,6 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
     private final String name;
-    private final NetworkParameters parameters;
     private final ProviderPool pool;
     private final Sink sink;
     private final HistoryMaterialiser materialiser;
@@ -148,7 +147,6 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             Sink sink,
             Function<String, String> displayAddress) {
         this.name = name;
-        this.parameters = parameters;
         this.pool = pool;
         this.sink = sink;
         this.materialiser = new HistoryMaterialiser(parameters, transactions::get, displayAddress);

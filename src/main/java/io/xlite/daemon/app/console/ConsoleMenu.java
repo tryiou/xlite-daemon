@@ -838,10 +838,6 @@ public class ConsoleMenu {
         return activeArguments.get(argPos).toCharArray();
     }
 
-    private static void displayHelp() {
-        System.out.print(getHelpText());
-    }
-
     public static String getHelpText() {
         return "Usage: xlite-daemon [options]\n"
                 + "Options:\n"

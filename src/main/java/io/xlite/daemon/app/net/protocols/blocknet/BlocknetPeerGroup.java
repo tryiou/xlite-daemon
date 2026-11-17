@@ -1,7 +1,6 @@
 package io.xlite.daemon.app.net.protocols.blocknet;
 
 import com.google.common.base.Preconditions;
-import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningScheduledExecutorService;
@@ -14,11 +13,8 @@ import io.xlite.daemon.app.net.CoinTickerUtils;
 import io.xlite.daemon.app.net.discovery.DiscoveryPeer;
 import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.discovery.ServiceNodeRegistry;
-import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerConnectedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerDisconnectedEventListener;
-import io.xlite.daemon.app.net.protocols.blocknet.messagequeue.MessageSource;
-import io.xlite.daemon.app.net.protocols.blocknet.messagequeue.QueueItem;
 import io.xlite.daemon.app.net.protocols.blocknet.messages.ServiceNodeMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterCommandUtils;
 import io.xlite.daemon.app.net.xrouter.XRouterInitialMessagesSentListener;
@@ -45,14 +41,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Queue;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -62,7 +56,6 @@ import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
-import javax.annotation.Nullable;
 import javax.annotation.concurrent.GuardedBy;
 
 public class BlocknetPeerGroup {
@@ -84,8 +77,6 @@ public class BlocknetPeerGroup {
     private BlocknetNetworkParameters blocknetNetworkParameters;
     private BlockChain blockChain;
     private ArrayList<BlocknetSeed> blocknetSeeds;
-
-    private Queue<QueueItem> messageQueue = new LinkedBlockingQueue<>();
 
     private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
 
@@ -195,8 +186,7 @@ public class BlocknetPeerGroup {
                 }
             } catch (ExecutionException e) {
                 LOGGER.warning("[blocknet] Error connecting to peer" + e.getMessage());
-                Throwable cause = Throwables.getRootCause(e);
-                handlePeerDeath(blocknetPeer, cause);
+                handlePeerDeath(blocknetPeer);
             }
         } finally {
             lock.unlock();
@@ -324,7 +314,7 @@ public class BlocknetPeerGroup {
         return bestConnectedPeer;
     }
 
-    public ArrayList<BlocknetPeer> getConnectedPeers() {
+    public List<BlocknetPeer> getConnectedPeers() {
         lock.lock();
         try {
             return new ArrayList<>(peers);
@@ -333,7 +323,7 @@ public class BlocknetPeerGroup {
         }
     }
 
-    private ArrayList<BlocknetPeer> getPendingPeers() {
+    private List<BlocknetPeer> getPendingPeers() {
         lock.lock();
         try {
             return new ArrayList<>(pendingPeers);
@@ -417,7 +407,7 @@ public class BlocknetPeerGroup {
                 applyBlockCount(activeBlocknetNetwork, original, reply);
                 return;
             case "xrService":
-                applyServiceReply(activeBlocknetNetwork, original, reply);
+                applyServiceReply(original, reply);
                 return;
             default:
                 LOGGER.finer(
@@ -494,14 +484,13 @@ public class BlocknetPeerGroup {
         }
     }
 
-    private static void applyServiceReply(
-            CoinInstance activeBlocknetNetwork, XRouterMessage original, String reply) {
+    private static void applyServiceReply(XRouterMessage original, String reply) {
         String originalCustomCmd = (String) original.getParsedData().get("command");
         try {
             JSONObject replyJson = new JSONObject(reply);
             switch (originalCustomCmd) {
                 case "xrmgetutxos":
-                    applyUtxosReply(activeBlocknetNetwork, original, replyJson);
+                    applyUtxosReply(original, replyJson);
                     return;
                 case "xrmgetbalance":
                     LOGGER.finer("[xrouter] ERROR: xrmgetbalance is not implemented yet!");
@@ -527,8 +516,7 @@ public class BlocknetPeerGroup {
         }
     }
 
-    private static void applyUtxosReply(
-            CoinInstance activeBlocknetNetwork, XRouterMessage original, JSONObject replyJson) {
+    private static void applyUtxosReply(XRouterMessage original, JSONObject replyJson) {
         if (replyJson.has("error")) {
             LOGGER.finer("[utxo-parser] ERROR: Error while retrieving UTXOs!");
             LOGGER.finer(replyJson.getString("error"));
@@ -569,7 +557,7 @@ public class BlocknetPeerGroup {
 
         @Override
         public void onPeerDisconnected(BlocknetPeer peer, int peerCount) {
-            handlePeerDeath(peer, null);
+            handlePeerDeath(peer);
         }
     }
 
@@ -638,7 +626,7 @@ public class BlocknetPeerGroup {
         }
     }
 
-    private void handlePeerDeath(final BlocknetPeer peer, @Nullable Throwable exception) {
+    private void handlePeerDeath(final BlocknetPeer peer) {
         lock.lock();
         try {
             peers.remove(peer);
@@ -707,137 +695,6 @@ public class BlocknetPeerGroup {
             }
         };
     }
-
-    private void attemptReconnect(BlocknetPeer blocknetPeer) {
-        try {
-            BlocknetSeed blocknetSeed = blocknetPeer.getBlocknetSeed();
-            connectTo(
-                    new InetSocketAddress(blocknetSeed.getAddress(), blocknetSeed.getPort()),
-                    blocknetPeer);
-        } catch (Exception e) {
-            LOGGER.warning("[blocknet] Error during peer group shutdown" + e.getMessage());
-        }
-    }
-
-    // --- XRouter connector message queue (latent feature) ---
-
-    public void addToMessageQueue(QueueItem queueItem) {
-        messageQueue.add(queueItem);
-    }
-
-    private Runnable processQueue() {
-        return () -> {
-            CoinInstance coinInstance =
-                    CoinInstance.getInstance(CoinInstance.getActiveBlocknetNetwork());
-
-            LOGGER.finer("[blocknet-peer-group] processing message queue");
-
-            if (messageQueue.isEmpty()) {
-                return;
-            }
-            for (QueueItem queueItem : messageQueue) {
-                processQueuedItem(coinInstance, queueItem);
-            }
-        };
-    }
-
-    private void processQueuedItem(CoinInstance coinInstance, QueueItem queueItem) {
-        if (!queueItem.isValidItem()) {
-            messageQueue.remove(queueItem);
-        }
-        BlocknetPeer blocknetPeer = ensureConnected(queueItem);
-        if (blocknetPeer == null) {
-            return;
-        }
-        sendQueuedMessage(coinInstance, queueItem, blocknetPeer);
-        messageQueue.remove(queueItem);
-    }
-
-    /** The queue item's peer, reconnecting it first when it is no longer active. */
-    private BlocknetPeer ensureConnected(QueueItem queueItem) {
-        BlocknetPeer blocknetPeer = queueItem.getOriginalPeer();
-        if (blocknetPeer.isActivePeer()) {
-            return blocknetPeer;
-        }
-        blocknetPeer =
-                createPeer(blocknetNetworkParameters, blockChain, blocknetPeer.getBlocknetSeed());
-        if (blocknetPeer == null) {
-            return null;
-        }
-        lock.lock();
-        try {
-            attemptReconnect(blocknetPeer);
-            pendingPeers.remove(queueItem.getOriginalPeer());
-        } finally {
-            lock.unlock();
-        }
-        queueItem.setNewPeer(blocknetPeer);
-        if (!waitForConnection(blocknetPeer, 15)) {
-            blocknetPeer.close();
-            return null;
-        }
-        return blocknetPeer;
-    }
-
-    private void sendQueuedMessage(
-            CoinInstance coinInstance, QueueItem queueItem, BlocknetPeer blocknetPeer) {
-        if (queueItem.getCustomUUID() == null) {
-            coinInstance.sendXrMessage(
-                    blocknetPeer, queueItem.getCommmand(), queueItem.getParams());
-        } else {
-            coinInstance.sendXrMessage(
-                    blocknetPeer,
-                    queueItem.getCustomUUID(),
-                    queueItem.getCommmand(),
-                    queueItem.getParams());
-        }
-
-        if (queueItem.getCommmand().equals("xrSendTransaction")
-                && queueItem.getMessageSource() == MessageSource.SOURCE_GUI) {
-            LOGGER.finer("Transaction successful!");
-            return;
-        }
-        if (queueItem.getNewPeer() != null) {
-            for (ListenerRegistration<BlocknetOnXRouterMessageReceivedListener> listener :
-                    queueItem.getOriginalPeer().getXRouterMessageListeners()) {
-                queueItem.getNewPeer().addXRouterMessageReceivedEventListener(listener.listener);
-            }
-        }
-    }
-
-    private boolean waitForConnection(BlocknetPeer blocknetPeer, int maxWaitSeconds) {
-        long startTime = System.currentTimeMillis();
-
-        while ((System.currentTimeMillis() - startTime) < (maxWaitSeconds * 1000L)) {
-            BlocknetPeer filteredPeer =
-                    getConnectedPeers().stream()
-                            .filter(e ->
-                                    e.getHaveConfig().get()
-                                            && e.getAddress()
-                                                    .getAddr()
-                                                    .equals(blocknetPeer.getAddress().getAddr()))
-                            .findFirst()
-                            .orElse(null);
-
-            if (filteredPeer != null) {
-                return true;
-            } else {
-                try {
-                    Thread.sleep(100);
-                } catch (InterruptedException e) {
-                    LOGGER.warning("[blocknet] Error waiting for connection" + e.getMessage());
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private void scheduleMessageQueueRuns() {
-        executor.scheduleWithFixedDelay(processQueue(), 0, 1, TimeUnit.SECONDS);
-    }
-
-    // --- end XRouter connector ---
 
     private void scheduleReconnects() {
         executor.scheduleWithFixedDelay(attemptReconnects(false), 0, 60, TimeUnit.SECONDS);

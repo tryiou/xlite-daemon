@@ -9,7 +9,6 @@ import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
 import io.xlite.daemon.app.net.HasFeeParams;
-import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.CloudTransaction;
 import io.xlite.daemon.app.util.CoinTransactions;
@@ -524,18 +523,6 @@ public class WalletHelper {
         coin.addCloudTransaction(new CloudTransaction(transaction));
     }
 
-    public double getBlocknetFeeAmount(BlocknetPeer blocknetPeer) {
-        return blocknetPeer.getxRouterConfiguration().getFeeMap().get("xrSendTransaction");
-    }
-
-    public static Transaction createTransactionSimple(
-            CoinTicker coinTicker, String address, double amount) {
-        // A build reports failure by returning no transaction, so unwrap it here rather than
-        // letting a caller meet a NullPointerException on .transaction().
-        BuiltTransaction built = createTransactionSimpleWithFee(coinTicker, address, amount, null);
-        return built == null ? null : built.transaction();
-    }
-
     /**
      * Why {@link #build} returned no transaction.
      *
@@ -564,7 +551,7 @@ public class WalletHelper {
      * <p>The fee is carried rather than recomputed by the caller: {@link #fundTransaction} charges
      * for one input more than the finished transaction ends up with (it reserves for a change input
      * while selecting), so a fee derived from the transaction's own input count understates what is
-     * really paid. Callers that only want to send can keep using {@link #createTransactionSimple}.
+     * really paid. Callers that only want to send can keep using {@link #build}.
      */
     public record BuiltTransaction(Transaction transaction, long feeSats, long nTime) {}
 

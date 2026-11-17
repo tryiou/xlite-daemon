@@ -25,8 +25,8 @@ public final class ProviderEndpoints {
     public static ProviderEndpoint parse(String value) {
         String text = normalize(value);
         URI uri = toUri(text, value);
-        requireHttp(uri, value);
-        String host = requireHost(uri, value);
+        requireHttp(uri);
+        String host = requireHost(uri);
         int port = requirePort(uri, value);
         requireNoPath(uri, value);
         return new ProviderEndpoint("", host, port, 0);
@@ -43,16 +43,16 @@ public final class ProviderEndpoints {
         return text.contains("://") ? text : "http://" + text;
     }
 
-    private static void requireHttp(URI uri, String value) {
+    private static void requireHttp(URI uri) {
         if (!"http".equalsIgnoreCase(uri.getScheme())) {
             throw new IllegalArgumentException("unsupported scheme " + uri.getScheme());
         }
     }
 
-    private static String requireHost(URI uri, String value) {
+    private static String requireHost(URI uri) {
         String host = uri.getHost();
         if (host == null || host.isEmpty()) {
-            throw new IllegalArgumentException("missing host in " + value);
+            throw new IllegalArgumentException("missing host in " + uri);
         }
         return host;
     }

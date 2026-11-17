@@ -117,12 +117,6 @@ final class HistoryMaterialiser {
         return rows;
     }
 
-    /** The script hash an input spends, or null when the parent output is unavailable. */
-    private String inputHashX(JsonObject input) {
-        JsonObject previousOutput = previousOutput(input);
-        return previousOutput == null ? null : hashXOf(previousOutput);
-    }
-
     /**
      * The output an input spends, read from its parent transaction.
      *

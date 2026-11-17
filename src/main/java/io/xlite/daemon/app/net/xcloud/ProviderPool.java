@@ -356,10 +356,4 @@ public class ProviderPool implements ProviderProbe.Listener {
             probe.close();
         }
     }
-
-    private static Thread daemonThread(Runnable runnable, String name) {
-        Thread thread = new Thread(runnable, name);
-        thread.setDaemon(true);
-        return thread;
-    }
 }

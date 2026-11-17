@@ -27,9 +27,10 @@ commands, gates, style, and conventions.
   is a protocol bridge: the daemon speaks stock ElectrumX verbs and the adapter
   adds the coin's session. History is read through, not polled on a timer — a
   read serves the current snapshot and asks for one coalesced pass, which reads
-  the index tip first and stops when it has not moved. The Blocknet P2P layer is
-  used only to discover service nodes; keep the XRouter service-call code, do
-  not delete or prune it.
+  the index tip first and stops when it has not moved. The Blocknet P2P layer
+  discovers service nodes; the XRouter-over-p2p client layer
+  (`net/xrouter`) is the transport being brought up, so its code is live, not
+  dormant.
 - **No local chain.** SPV/p2p chain startup is not part of the wallet path. Do
   not reintroduce a block store as a data source.
 - **Local startup.** Wallets and listeners come up without waiting for the

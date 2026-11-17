@@ -234,13 +234,8 @@
             <!-- Checks switched off, with the reason. Everything else is on.
                  SystemConsoleNull: only true from JDK 22 onward; this project
                    compiles with release 21, where System.console() really can
-                   be null, so the null check is required code.
-                 Excluded paths: net/protocols/blocknet and net/xrouter are the
-                   XRouter-over-p2p path that is currently disabled and being
-                   reworked; its members are deliberately unwired, so unused-code
-                   findings there are expected, not defects. Remove this
-                   exclusion when that path is switched back on. -->
-            <arg>-Xplugin:ErrorProne -XepAllErrorsAsWarnings -Xep:SystemConsoleNull:OFF -XepExcludedPaths:.*/net/protocols/blocknet/.*|.*/net/xrouter/.*</arg>
+                   be null, so the null check is required code. -->
+            <arg>-Xplugin:ErrorProne -XepAllErrorsAsWarnings -Xep:SystemConsoleNull:OFF</arg>
             <arg>-Xlint:unchecked</arg>
             <arg>-Xlint:deprecation</arg>
             <arg>-Xlint:fallthrough</arg>

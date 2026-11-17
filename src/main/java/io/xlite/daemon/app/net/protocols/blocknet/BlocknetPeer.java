@@ -113,24 +113,10 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     @GuardedBy("lock") private boolean downloadBlockBodies;
 
-    private static class GetDataRequest {
-        final Sha256Hash hash;
-        final SettableFuture future;
-
-        GetDataRequest(Sha256Hash hash, SettableFuture future) {
-            this.hash = hash;
-            this.future = future;
-        }
-    }
-
-    private final CopyOnWriteArrayList<GetDataRequest> getDataFutures =
-            new CopyOnWriteArrayList<>();
-
     @GuardedBy("lock") private Sha256Hash lastGetBlocksBegin;
 
     @GuardedBy("lock") private Sha256Hash lastGetBlocksEnd;
 
-    private final CopyOnWriteArrayList<Ping> pendingPings = new CopyOnWriteArrayList<>();
     private VersionMessage peerVersionMessage = null;
     private final VersionMessage ourVersionMessage;
     private CopyOnWriteArrayList<Wallet> wallets = new CopyOnWriteArrayList<>();
@@ -436,8 +422,8 @@ public class BlocknetPeer extends PeerSocketHandler {
     private void dispatchMessage(Message message) {
         if (message instanceof VersionMessage versionMessage) {
             processVersionMessage(versionMessage);
-        } else if (message instanceof VersionAck versionAck) {
-            processVersionAck(versionAck);
+        } else if (message instanceof VersionAck) {
+            processVersionAck();
         } else if (message instanceof Ping ping) {
             LOGGER.finer(
                     "[blocknet-peer] Received ping message from "
@@ -510,11 +496,10 @@ public class BlocknetPeer extends PeerSocketHandler {
         incomingVersionHandshakeFuture.set(this);
     }
 
-    private void processVersionAck(VersionAck versionAck) throws ProtocolException {
+    private void processVersionAck() throws ProtocolException {
         if (peerVersionMessage == null) {
             throw new ProtocolException("Received version acknowledgement before version message.");
         }
-
         if (!incomingVersionHandshakeFuture.isDone()) {
             throw new ProtocolException("Received more than one version acknowledgement.");
         }
@@ -916,12 +901,6 @@ public class BlocknetPeer extends PeerSocketHandler {
     public List<ListenerRegistration<XRouterInitialMessagesSentListener>>
             getInitialMessagesSentListeners() {
         return Collections.unmodifiableList(initialMessagesSentListeners);
-    }
-
-    /** A read-only view; registration goes through the add/remove listener methods. */
-    public List<ListenerRegistration<BlocknetOnXRouterMessageReceivedListener>>
-            getXRouterMessageListeners() {
-        return Collections.unmodifiableList(xRouterMessageListeners);
     }
 
     public void addInitialMessagesSentListener(XRouterInitialMessagesSentListener listener) {
