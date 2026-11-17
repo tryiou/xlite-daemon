@@ -37,6 +37,7 @@ class XRouterCallTest {
                 new CopyOnWriteArrayList<>();
         private String replyUuid;
         private String replyPayload;
+        private RuntimeException writeFailure;
 
         FakePeer() {
             doAnswer(
@@ -74,6 +75,9 @@ class XRouterCallTest {
                     });
             when(peer.sendMessage(any()))
                     .thenAnswer(invocation -> {
+                        if (writeFailure != null) {
+                            return Futures.immediateFailedFuture(writeFailure);
+                        }
                         if (replyUuid != null) {
                             deliver(replyUuid, replyPayload);
                         }
@@ -84,6 +88,11 @@ class XRouterCallTest {
         void arm(String uuid, String payload) {
             this.replyUuid = uuid;
             this.replyPayload = payload;
+        }
+
+        /** Makes the next send fail at the transport, as a closed socket would. */
+        void failTheWrite() {
+            this.writeFailure = new RuntimeException("socket closed");
         }
 
         private void deliver(String uuid, String payload) {
@@ -113,7 +122,7 @@ class XRouterCallTest {
         FakePeer peer = new FakePeer();
         peer.arm("uuid-1", "4110826");
 
-        String reply = new XRouterCall(peer.peer(), null, 5).exchange(request("uuid-1"));
+        String reply = new XRouterCall(peer.peer(), 5).exchange(request("uuid-1"));
 
         assertEquals("4110826", reply);
         assertEquals(0, peer.listenerCount(), "the listener must be removed after the reply");
@@ -126,7 +135,7 @@ class XRouterCallTest {
 
         assertThrows(
                 XRouterException.class,
-                () -> new XRouterCall(peer.peer(), null, 1).exchange(request("uuid-1")));
+                () -> new XRouterCall(peer.peer(), 1).exchange(request("uuid-1")));
         assertEquals(0, peer.listenerCount(), "a timeout must not leak the listener");
     }
 
@@ -138,9 +147,28 @@ class XRouterCallTest {
         XRouterException error =
                 assertThrows(
                         XRouterException.class,
-                        () -> new XRouterCall(peer.peer(), null, 5).exchange(request("uuid-1")));
+                        () -> new XRouterCall(peer.peer(), 5).exchange(request("uuid-1")));
 
         assertTrue(error.getMessage().contains("empty reply"));
+    }
+
+    /**
+     * A write that fails at the transport must end the call at once, not park the caller for the
+     * whole timeout with no reply coming.
+     */
+    @Test
+    void aFailedWriteEndsTheCallWithoutWaitingForTheDeadline() {
+        FakePeer peer = new FakePeer();
+        peer.failTheWrite();
+
+        long start = System.nanoTime();
+        assertThrows(
+                XRouterException.class,
+                () -> new XRouterCall(peer.peer(), 30).exchange(request("uuid-1")));
+        long elapsedSeconds = (System.nanoTime() - start) / 1_000_000_000L;
+
+        assertTrue(elapsedSeconds < 5, "a failed write must not wait out the 30s deadline");
+        assertEquals(0, peer.listenerCount(), "a failed write must not leak the listener");
     }
 
     private static XRouterMessage request(String uuid) {

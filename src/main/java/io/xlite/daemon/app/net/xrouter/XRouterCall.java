@@ -1,11 +1,18 @@
 package io.xlite.daemon.app.net.xrouter;
 
+import com.google.common.util.concurrent.FutureCallback;
+import com.google.common.util.concurrent.Futures;
+
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
+
+import org.bitcoinj.utils.Threading;
 
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.logging.LogManager;
+import java.util.logging.Logger;
 
 /**
  * One XRouter call over a Blocknet peer connection, answered by the reply whose UUID matches.
@@ -16,19 +23,20 @@ import java.util.concurrent.atomic.AtomicReference;
  */
 public final class XRouterCall {
 
+    private static final LogManager LOGMANAGER = LogManager.getLogManager();
+    private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
+
     private static final int DEFAULT_TIMEOUT_SECONDS = 30;
 
     private final BlocknetPeer peer;
-    private final XRouterPacketManager packetManager;
     private final int timeoutSeconds;
 
-    public XRouterCall(BlocknetPeer peer, XRouterPacketManager packetManager) {
-        this(peer, packetManager, DEFAULT_TIMEOUT_SECONDS);
+    public XRouterCall(BlocknetPeer peer) {
+        this(peer, DEFAULT_TIMEOUT_SECONDS);
     }
 
-    XRouterCall(BlocknetPeer peer, XRouterPacketManager packetManager, int timeoutSeconds) {
+    XRouterCall(BlocknetPeer peer, int timeoutSeconds) {
         this.peer = peer;
-        this.packetManager = packetManager;
         this.timeoutSeconds = timeoutSeconds;
     }
 
@@ -48,7 +56,22 @@ public final class XRouterCall {
         BlocknetOnXRouterMessageReceivedListener listener = peer.getListener(uuid, reply, latch);
         peer.addXRouterMessageReceivedEventListener(listener);
         try {
-            peer.sendMessage(message);
+            // A failed write completes the future exceptionally; without a callback that failure
+            // would surface only as a silent timeout.
+            Futures.addCallback(
+                    peer.sendMessage(message),
+                    new FutureCallback<Object>() {
+                        @Override
+                        public void onSuccess(Object result) {}
+
+                        @Override
+                        public void onFailure(Throwable failure) {
+                            LOGGER.finer(
+                                    "[xrouter-call] write failed for " + uuid + ": " + failure);
+                            latch.countDown();
+                        }
+                    },
+                    Threading.SAME_THREAD);
             if (!latch.await(timeoutSeconds, TimeUnit.SECONDS)) {
                 throw new XRouterException(
                         "no reply for " + uuid + " within " + timeoutSeconds + "s");
@@ -66,9 +89,5 @@ public final class XRouterCall {
             throw new XRouterException("empty reply for " + uuid);
         }
         return answer;
-    }
-
-    public XRouterPacketManager packetManager() {
-        return packetManager;
     }
 }

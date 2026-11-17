@@ -444,6 +444,7 @@ public final class CoinInstance {
         DiscoveryService.getInstance().removeListener(discoveryListener);
         providerStopped = true;
         walletReady = false;
+        walletHelper = null;
         if (getTicker() == getActiveBlocknetNetwork() && blocknetPeerGroup != null) {
             blocknetPeerGroup.stop();
         }
@@ -501,6 +502,9 @@ public final class CoinInstance {
             return parameterError;
         }
 
+        // The helper captures the parameters in its constructor; drop any early one.
+        walletHelper = null;
+
         configHelper.writeConfig();
         Context.propagate(new Context(networkParameters));
         startProviderSession();
@@ -512,6 +516,7 @@ public final class CoinInstance {
         walletReady = true;
         startHistoryEngine();
         startRpcIfConfigured();
+        initXRouterSigning();
 
         // Blocknet Network / XRouter not used (Dec 10)
         //		if (isBlocknetNetwork() && hasXRouter()) {
@@ -564,6 +569,29 @@ public final class CoinInstance {
         //		}
 
         return null;
+    }
+
+    /**
+     * The XRouter signing key and packet builder, from the wallet's first address key.
+     *
+     * <p>A fresh wallet has no addresses yet, so one is generated here when needed: the packet
+     * builder cannot sign without a key. Idempotent — later calls return on the built key.
+     */
+    private void initXRouterSigning() {
+        if (keyHandler != null || !hasXRouter()) {
+            return;
+        }
+        if (getAddressKeyPairs().isEmpty()) {
+            generateAddress(false);
+        }
+        List<AddressBalance> pairs = getAddressKeyPairs();
+        if (pairs.isEmpty() || pairs.get(0).getPrivateKey() == null) {
+            return;
+        }
+        BlocknetNetworkParameters parameters = getBlocknetNetworkParameters();
+        keyHandler = new KeyHandler(pairs.get(0).getPrivateKey().getKey());
+        xRouterPacketManager =
+                new XRouterPacketManager(parameters.getXRouterMessageSerializer(false), parameters);
     }
 
     /**
@@ -1175,21 +1203,18 @@ public final class CoinInstance {
                     getXRouterPacketManager()
                             .getXrSendTransaction(
                                     request,
-                                    (String) params.get("feetx"),
                                     (String) params.get("currency"),
                                     (String) params.get("transaction"));
             case "xrGetBlockHash" ->
                     getXRouterPacketManager()
                             .getXrGetBlockHash(
                                     request,
-                                    (String) params.get("feetx"),
                                     (String) params.get("currency"),
                                     (String) params.get("blockIndex"));
             case "xrGetBlock" ->
                     getXRouterPacketManager()
                             .getXrGetBlock(
                                     request,
-                                    (String) params.get("feetx"),
                                     (String) params.get("currency"),
                                     (String) params.get("blockHash"));
             case "xrGetTransaction" ->

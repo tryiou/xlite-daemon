@@ -15,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -126,7 +127,7 @@ public class XRouterPacketManager {
             BlocknetPeer peer, String uuid, ECKey privateKey, ECKey publicKey) {}
 
     private XRouterMessage getPacket(
-            XRouterRequest request, int size, int commandId, HashMap<String, Object> body) {
+            XRouterRequest request, int size, int commandId, Map<String, Object> body) {
         Preconditions.checkNotNull(xRouterMessageSerializer);
         Preconditions.checkNotNull(blocknetNetworkParameters);
 
@@ -210,8 +211,8 @@ public class XRouterPacketManager {
         return 5;
     }
 
-    private HashMap<String, Object> getBody(@Nullable String paymentTx) {
-        HashMap<String, Object> body = new HashMap<>();
+    private Map<String, Object> getBody(@Nullable String paymentTx) {
+        Map<String, Object> body = new HashMap<>();
         if (paymentTx != null) {
             body.put("paymentTx", paymentTx);
         }
@@ -220,9 +221,10 @@ public class XRouterPacketManager {
     }
 
     public XRouterMessage getXrGetBlockCount(XRouterRequest request, String currency) {
-        String paymentTx = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlockCount");
+        String paymentTx =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlockCount", currency);
 
-        HashMap<String, Object> body = getBody(paymentTx);
+        Map<String, Object> body = getBody(paymentTx);
         body.put("currency", currency);
 
         int size = currency.length() + 1 + paymentTx.length() + 1 + 4;
@@ -232,9 +234,9 @@ public class XRouterPacketManager {
     }
 
     public XRouterMessage getXrService(XRouterRequest request, String command, List<?> params) {
-        String paymentTx = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrService");
+        String paymentTx = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrService", command);
 
-        HashMap<String, Object> body = getBody(paymentTx);
+        Map<String, Object> body = getBody(paymentTx);
         body.put("command", command);
         body.put("params", params);
 
@@ -261,7 +263,7 @@ public class XRouterPacketManager {
     }
 
     public XRouterMessage getXrGetConfig(XRouterRequest request, String address) {
-        HashMap<String, Object> body = getBody(null);
+        Map<String, Object> body = getBody(null);
         body.put("addr", address);
 
         int size = address.length() + 1;
@@ -271,8 +273,11 @@ public class XRouterPacketManager {
     }
 
     public XRouterMessage getXrSendTransaction(
-            XRouterRequest request, String feePayment, String currency, String transaction) {
-        HashMap<String, Object> body = getBody(feePayment);
+            XRouterRequest request, String currency, String transaction) {
+        String feePayment =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrSendTransaction", currency);
+
+        Map<String, Object> body = getBody(feePayment);
         body.put("currency", currency);
         body.put("transaction", transaction);
 
@@ -283,8 +288,11 @@ public class XRouterPacketManager {
     }
 
     public XRouterMessage getXrGetBlockHash(
-            XRouterRequest request, String feePayment, String currency, String blockIndex) {
-        HashMap<String, Object> body = getBody(feePayment);
+            XRouterRequest request, String currency, String blockIndex) {
+        String feePayment =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlockHash", currency);
+
+        Map<String, Object> body = getBody(feePayment);
         body.put("currency", currency);
         body.put("blockId", blockIndex);
 
@@ -294,9 +302,10 @@ public class XRouterPacketManager {
                 request, size, XRouterCommandUtils.commandStringToInt("xrGetBlockHash"), body);
     }
 
-    public XRouterMessage getXrGetBlock(
-            XRouterRequest request, String feePayment, String currency, String blockHash) {
-        HashMap<String, Object> body = getBody(feePayment);
+    public XRouterMessage getXrGetBlock(XRouterRequest request, String currency, String blockHash) {
+        String feePayment = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlock", currency);
+
+        Map<String, Object> body = getBody(feePayment);
         body.put("currency", currency);
         body.put("blockHash", blockHash);
 
@@ -307,13 +316,14 @@ public class XRouterPacketManager {
 
     public XRouterMessage getXrGetTransaction(
             XRouterRequest request, String currency, String txid) {
-        String paymentTx = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlockCount");
+        String feePayment =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetTransaction", currency);
 
-        HashMap<String, Object> body = getBody(paymentTx);
+        Map<String, Object> body = getBody(feePayment);
         body.put("currency", currency);
         body.put("txid", txid);
 
-        int size = paymentTx.length() + 1 + currency.length() + 1 + txid.length() + 1 + 4;
+        int size = feePayment.length() + 1 + currency.length() + 1 + txid.length() + 1 + 4;
 
         return getPacket(
                 request, size, XRouterCommandUtils.commandStringToInt("xrGetTransaction"), body);

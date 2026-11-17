@@ -19,7 +19,8 @@ import org.bitcoinj.core.TransactionOutput;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Map;
+import java.util.List;
+import java.util.OptionalDouble;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -32,33 +33,29 @@ public final class XRouterFeeUtils {
     /** Change above this many whole coins is split into three outputs. */
     private static final double CHANGE_SPLIT_THRESHOLD = 0.06;
 
-    public static String getXRouterFeeTx(BlocknetPeer blocknetPeer, String xRouterCommand) {
+    /** The fee transaction for one command, or {@code nohash;nofee} when the command is free. */
+    public static String getXRouterFeeTx(
+            BlocknetPeer blocknetPeer, String xRouterCommand, String service) {
+        XRouterConfiguration xRouterConfig = blocknetPeer.getxRouterConfiguration();
+        Preconditions.checkNotNull(xRouterConfig, "XRouter config was not received yet!");
+
+        double configuredFee = resolveFee(blocknetPeer, xRouterConfig, xRouterCommand, service);
+        if (configuredFee <= 0) {
+            return "nohash;nofee";
+        }
+
         CoinInstance blocknetCoin =
                 CoinInstance.getInstance(CoinInstance.getActiveBlocknetNetwork());
         WalletHelper blocknetWalletHelper = blocknetCoin.getWalletHelper();
         NetworkParameters params = blocknetCoin.getNetworkParameters();
-        XRouterConfiguration xRouterConfig = blocknetPeer.getxRouterConfiguration();
-
-        Preconditions.checkNotNull(xRouterConfig, "XRouter config was not received yet!");
-
-        Map<String, Double> feeMap = xRouterConfig.getFeeMap();
-        if (!feeMap.containsKey(xRouterCommand)) {
-            LOGGER.finer(
-                    "[xrouter-fee-utils] WARNING: Invalid/unknown XRouter command supplied to"
-                            + " getXRouterFeeTx()! Assuming this command is free.");
-            LOGGER.finer("[xrouter-fee-utils] Command: " + xRouterCommand);
-            return "nohash;nofee";
-        }
 
         // All XRouter fees settle in the active Blocknet network coin: convert with its own
         // BCF COIN factor, never a hardcoded constant.
         long feeCoinUnit =
                 CoinConfigRegistry.get(CoinTickerUtils.tickerToString(blocknetCoin.getTicker()))
                         .coinFactor();
-        double fee = feeMap.get(xRouterCommand);
-        Coin xRouterFeeAmt = Coin.valueOf(Sats.fromWholeCoins(fee, feeCoinUnit));
+        Coin xRouterFeeAmt = Coin.valueOf(Sats.fromWholeCoins(configuredFee, feeCoinUnit));
         if (xRouterFeeAmt.value == 0) {
-            LOGGER.finer("[xrouter-fee-utils] DEBUG: This command is free.");
             return "nohash;nofee";
         }
 
@@ -68,7 +65,7 @@ public final class XRouterFeeUtils {
                                 * (192 + 34),
                         WalletHelper.getMinTxFee(blocknetCoin.getNetworkParameters()));
         double networkFee = Sats.toWholeCoins(networkFeeSats, feeCoinUnit);
-        double totalAvailable = blocknetWalletHelper.getSpendBalance(fee + networkFee);
+        double totalAvailable = blocknetWalletHelper.getSpendBalance(configuredFee + networkFee);
 
         FeeContext context =
                 new FeeContext(
@@ -78,7 +75,7 @@ public final class XRouterFeeUtils {
                         feeCoinUnit,
                         xRouterFeeAmt,
                         networkFeeSats,
-                        totalAvailable - networkFee - fee,
+                        totalAvailable - networkFee - configuredFee,
                         totalAvailable);
         Transaction xRouterFeeTx = buildFeeTransaction(context);
 
@@ -88,6 +85,28 @@ public final class XRouterFeeUtils {
         LOGGER.finer(xRouterFeeTx.toString());
         LOGGER.finer("[xrouter-fee-utils] DEBUG: Feetx: " + feetx);
         return feetx;
+    }
+
+    /**
+     * The fee the peer charges for one command, resolved exactly the way the node resolves it: a
+     * plugin's own {@code fee} wins for {@code xrService}; otherwise {@code Main.fee}, then {@code
+     * <command>.fee}, then {@code <service>.fee}, then {@code <service>::<command>.fee}. Each
+     * service node sets its own schedule, so nothing here is assumed — every value comes from the
+     * config that node sent.
+     */
+    static double resolveFee(
+            BlocknetPeer blocknetPeer,
+            XRouterConfiguration xRouterConfig,
+            String command,
+            String service) {
+        if ("xrService".equals(command)) {
+            XRouterConfiguration.XRouterPluginConfiguration plugin =
+                    service == null ? null : blocknetPeer.getPluginConfig(service);
+            OptionalDouble declared =
+                    plugin == null ? OptionalDouble.empty() : plugin.declaredFee();
+            return declared.orElseGet(xRouterConfig::mainFee);
+        }
+        return xRouterConfig.commandFee(command, service);
     }
 
     /** Everything the fee transaction is assembled from. */
@@ -105,7 +124,7 @@ public final class XRouterFeeUtils {
         LegacyAddress xRouterPaymentAddress =
                 LegacyAddress.fromBase58(context.params(), context.config().getFeeAddress());
 
-        ArrayList<TransactionOutput> outputs = new ArrayList<>();
+        List<TransactionOutput> outputs = new ArrayList<>();
         outputs.add(
                 new TransactionOutput(
                         context.params(), null, context.feeAmount(), xRouterPaymentAddress));
@@ -127,7 +146,7 @@ public final class XRouterFeeUtils {
         return xRouterFeeTx;
     }
 
-    private static void addChangeOutputs(ArrayList<TransactionOutput> outputs, FeeContext context) {
+    private static void addChangeOutputs(List<TransactionOutput> outputs, FeeContext context) {
         if (context.changeAmount() > CHANGE_SPLIT_THRESHOLD) {
             Coin third =
                     Coin.valueOf(
@@ -147,49 +166,5 @@ public final class XRouterFeeUtils {
         outputs.add(
                 new TransactionOutput(
                         context.params(), null, change, context.wallet().getChangeAddress()));
-    }
-
-    public static TransactionOutput createXrSendTransactionFeeOutput(BlocknetPeer blocknetPeer) {
-        CoinInstance blocknetCoin =
-                CoinInstance.getInstance(CoinInstance.getActiveBlocknetNetwork());
-        XRouterConfiguration xRouterConfig = blocknetPeer.getxRouterConfiguration();
-        Map<String, Double> feeMap = xRouterConfig.getFeeMap();
-        Preconditions.checkState(
-                feeMap.containsKey("xrSendTransaction"),
-                "Fee map has no fee for xrSendTransaction");
-
-        double fee = feeMap.get("xrSendTransaction");
-        String feeAddress = xRouterConfig.getFeeAddress();
-
-        long sendFeeCoinUnit =
-                CoinConfigRegistry.get(CoinTickerUtils.tickerToString(blocknetCoin.getTicker()))
-                        .coinFactor();
-        Coin feeAmount = Coin.valueOf(Sats.fromWholeCoins(fee, sendFeeCoinUnit));
-
-        return new TransactionOutput(
-                blocknetCoin.getNetworkParameters(),
-                null,
-                feeAmount,
-                LegacyAddress.fromBase58(blocknetCoin.getNetworkParameters(), feeAddress));
-    }
-
-    public static String coveredXrFee(BlocknetPeer blocknetPeer, Transaction transaction) {
-        CoinInstance blocknetCoin =
-                CoinInstance.getInstance(CoinInstance.getActiveBlocknetNetwork());
-        WalletHelper.setAsSpent(blocknetCoin.getTicker(), transaction, true);
-
-        String xrFee = getXRouterFeeTx(blocknetPeer, "xrSendTransaction");
-
-        if (xrFee.equals("nohash;nofee")) {
-            return xrFee;
-        }
-
-        Transaction tx = new Transaction(blocknetCoin.getNetworkParameters(), Hex.decode(xrFee));
-
-        if (tx.getInputs().size() == 0) {
-            return null;
-        }
-
-        return xrFee;
     }
 }

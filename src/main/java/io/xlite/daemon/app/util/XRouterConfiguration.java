@@ -44,13 +44,14 @@ public class XRouterConfiguration {
         return null;
     }
 
+    /** A plugin this node serves; the fee is whatever that node declared, else its Main fee. */
     public static class XRouterPluginConfiguration {
         private final String rawPluginConfig;
         private final String pluginName;
 
         private final List<Class> paramTypes = new ArrayList<>();
-        private double fee;
-        private int clientRequestLimit;
+        private final Map<String, String> settings = new HashMap<>();
+        private int clientRequestLimit = DEFAULT_CLIENT_REQUEST_LIMIT;
 
         public XRouterPluginConfiguration(String pluginName, String rawPluginConfig) {
             this.pluginName = pluginName;
@@ -70,10 +71,9 @@ public class XRouterConfiguration {
                 return;
             }
             applyParameters(properties);
-            fee =
-                    properties.containsKey("fee")
-                            ? Double.parseDouble(properties.getProperty("fee"))
-                            : 0;
+            for (String name : properties.stringPropertyNames()) {
+                settings.put(name, properties.getProperty(name).trim());
+            }
             clientRequestLimit =
                     properties.containsKey("clientrequestlimit")
                             ? Integer.parseInt(properties.getProperty("clientrequestlimit"))
@@ -112,8 +112,11 @@ public class XRouterConfiguration {
         private void logParsedConfig() {
             LOGGER.finer(
                     "[xrouter-plugin-config-parser] Processing '" + pluginName + "' complete.");
-            LOGGER.finer("[xrouter-plugin-config-parser] DEBUG: " + pluginName + ": fee = " + fee);
-            LOGGER.finer("[xrouter-plugin-config-parser] DEBUG: " + pluginName + ": params = ");
+            LOGGER.finer(
+                    "[xrouter-plugin-config-parser] DEBUG: "
+                            + pluginName
+                            + ": fee = "
+                            + declaredFee());
             for (int i = 0; i < paramTypes.size(); i++) {
                 LOGGER.finer("Parameter " + i + ":\t" + paramTypes.get(i).getSimpleName());
             }
@@ -141,8 +144,18 @@ public class XRouterConfiguration {
             return Collections.unmodifiableList(paramTypes);
         }
 
-        public double getFee() {
-            return fee;
+        /** The fee this node declared for the plugin, or empty when it declared none. */
+        public java.util.OptionalDouble declaredFee() {
+            String value = settings.get("fee");
+            if (value == null || value.isEmpty()) {
+                return java.util.OptionalDouble.empty();
+            }
+            try {
+                return java.util.OptionalDouble.of(Double.parseDouble(value));
+            } catch (NumberFormatException e) {
+                LOGGER.warning("[xrouter-config] Invalid fee '" + value + "' for " + pluginName);
+                return java.util.OptionalDouble.empty();
+            }
         }
 
         public int getClientRequestLimit() {
@@ -187,14 +200,33 @@ public class XRouterConfiguration {
         tls = parseBoolean(main, "tls");
 
         for (Map.Entry<String, Properties> entry : properties.entrySet()) {
-            String key = entry.getKey();
-            if (key.startsWith("xr")) {
-                double fee = Double.parseDouble((String) entry.getValue().get("fee"));
-                feeMap.put(key, fee);
+            String fee = (String) entry.getValue().get("fee");
+            if (fee != null) {
+                feeMap.put(entry.getKey(), Double.parseDouble(fee.trim()));
             }
         }
 
         LOGGER.finer("[xrouter-config-parser] Processing complete.");
+    }
+
+    /**
+     * The fee this node charges for one command, resolved the way the node resolves it: {@code
+     * Main.fee}, then {@code <command>.fee}, then {@code <service>.fee}, then {@code
+     * <service>::<command>.fee}. The service is the ticker for a wallet command.
+     */
+    public double commandFee(String command, String service) {
+        double fee = mainFee();
+        fee = feeMap.getOrDefault(command, fee);
+        if (service != null && !service.isEmpty()) {
+            fee = feeMap.getOrDefault(service, fee);
+            fee = feeMap.getOrDefault(service + "::" + command, fee);
+        }
+        return fee;
+    }
+
+    /** The node's default fee, applied when no command or service section overrides it. */
+    public double mainFee() {
+        return feeMap.getOrDefault("Main", 0.0);
     }
 
     private static int parseInt(Properties properties, String key) {
@@ -222,11 +254,6 @@ public class XRouterConfiguration {
     /** A read-only view of the wallets this node advertises. */
     public List<String> getSupportedWallets() {
         return Collections.unmodifiableList(supportedWallets);
-    }
-
-    /** A read-only view of the per-plugin fees. */
-    public Map<String, Double> getFeeMap() {
-        return Collections.unmodifiableMap(feeMap);
     }
 
     public String getFeeAddress() {

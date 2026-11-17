@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
-import java.util.Map;
 
 class XRouterConfigurationTest {
 
@@ -42,7 +41,8 @@ class XRouterConfigurationTest {
         assertEquals("sn.example.org", config.getHost());
         assertEquals(42114, config.getPort());
         assertTrue(config.isTls());
-        assertEquals(Map.of("xrService", 0.01, "xrGetBlockCount", 0.0001), config.getFeeMap());
+        assertEquals(0.01, config.commandFee("xrService", "adapter"));
+        assertEquals(0.0001, config.commandFee("xrGetBlockCount", "BLOCK"));
     }
 
     @Test
@@ -75,8 +75,6 @@ class XRouterConfigurationTest {
 
         assertThrows(
                 UnsupportedOperationException.class, () -> config.getSupportedWallets().add("BTC"));
-        assertThrows(
-                UnsupportedOperationException.class, () -> config.getFeeMap().put("xrOther", 1.0));
     }
 
     @Test
@@ -86,6 +84,6 @@ class XRouterConfigurationTest {
         config.parseConfig();
 
         assertTrue(config.getSupportedWallets().isEmpty());
-        assertTrue(config.getFeeMap().isEmpty());
+        assertEquals(0.0, config.commandFee("xrGetBlockCount", "BLOCK"));
     }
 }

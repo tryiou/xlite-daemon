@@ -214,6 +214,14 @@
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
+    <!-- The client holds the packet manager that builds each packet and the signing key. Both are
+         live services with one instance each; a copy would break the identity packet signing
+         depends on. -->
+    <Match>
+        <Class name="io.xlite.daemon.app.net.xrouter.XRouterClient"/>
+        <Bug pattern="EI_EXPOSE_REP2"/>
+    </Match>
+
     <!-- keyHandler is the XRouter signing key. It is created only by the p2p
          startup block that is commented out in CoinInstance.init, so the field
          is legitimately unwritten while that mode stays disabled; the same

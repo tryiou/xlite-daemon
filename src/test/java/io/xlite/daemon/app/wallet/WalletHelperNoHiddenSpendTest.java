@@ -150,6 +150,52 @@ class WalletHelperNoHiddenSpendTest {
                         + "the funds it is previewing");
     }
 
+    @Test
+    @DisplayName("a helper reached before init still signs after it")
+    void testHelperBuiltBeforeInitSignsAfterIt() {
+        // A fresh instance: an earlier test in this class would otherwise have initialised the
+        // shared one, and the helper it cached would already hold the parameters.
+        CoinInstance.getCoinInstances().clear();
+        CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
+        assertNotNull(coin);
+
+        assertNotNull(coin.getWalletHelper());
+
+        coin.getConfigHelper().setAddressCount(ADDRESS_COUNT);
+        char[] pw = TEST_PASSWORD.toCharArray();
+        try {
+            assertNull(coin.init(pw, TEST_MNEMONIC, false));
+        } finally {
+            Arrays.fill(pw, '\0');
+        }
+
+        AddressBalance addressBalance = coin.getAddressKeyPairs().get(0);
+        UTXO utxo =
+                new UTXO(
+                        CoinTicker.BLOCKNET,
+                        addressBalance.getAddress().toBase58(),
+                        "2d05f9436cdfd7e86968649ed76e6c36c1468a21b7203f730adacd52e3ee72ae",
+                        2,
+                        300,
+                        290_000_000L);
+        addressBalance.getUtxos().add(utxo);
+        ArrayList<UTXO> selected = new ArrayList<>();
+        selected.add(utxo);
+
+        Transaction tx = new Transaction(coin.getNetworkParameters());
+        tx.addOutput(
+                org.bitcoinj.core.Coin.valueOf(10_000L),
+                org.bitcoinj.core.LegacyAddress.fromPubKeyHash(
+                        coin.getNetworkParameters(), new byte[20]));
+
+        Transaction signed =
+                coin.getWalletHelper()
+                        .signTransactionWithUtxosForTest(tx, selected, WalletHelper.NO_NTIME);
+
+        assertNotNull(
+                signed, "a helper built before init must sign once the parameters are loaded");
+    }
+
     private static void assertNull(Object value) {
         org.junit.jupiter.api.Assertions.assertNull(value);
     }

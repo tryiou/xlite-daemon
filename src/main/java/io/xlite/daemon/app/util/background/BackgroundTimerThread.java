@@ -196,16 +196,13 @@ public class BackgroundTimerThread implements Runnable {
             for (CoinInstance coinInstance : CoinInstance.getCoinInstances()) {
                 if (!CoinTickerUtils.isActiveTicker(coinInstance.getTicker())) {
                     continue;
-                } else if (!blocknetPeer
-                        .getxRouterConfiguration()
-                        .getSupportedWallets()
-                        .contains(coinInstance.getNetworkParameters().getId())) {
+                }
+                String ticker = CoinTickerUtils.tickerToString(coinInstance.getTicker());
+                if (!xRouterConfiguration.getSupportedWallets().contains(ticker)) {
                     continue;
                 }
                 coinInstance.sendXrGetBlockCount(blocknetPeer);
-                LOGGER.finer(
-                        "[BackgroundTimer] Sent keepalive message: "
-                                + coinInstance.getNetworkParameters().getId());
+                LOGGER.finer("[BackgroundTimer] Sent keepalive message: " + ticker);
             }
         }
     }
