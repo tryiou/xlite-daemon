@@ -1,7 +1,7 @@
 package io.xlite.daemon.app.net.discovery;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.subgraph.orchid.encoders.Hex;
@@ -39,7 +39,7 @@ class ServiceNodeRegistryTest {
         ServiceNodePing first = registry.accept(fixture());
         ServiceNodePing duplicate = registry.accept(fixture());
 
-        assertSame(first, duplicate);
+        assertNull(duplicate, "a ping that is not newer is not a discovery event");
         List<ServiceNodePing> running = registry.running(first.pingTime() + 1, 300);
         assertEquals(1, running.size());
         assertEquals(first.pingTime(), running.get(0).pingTime());

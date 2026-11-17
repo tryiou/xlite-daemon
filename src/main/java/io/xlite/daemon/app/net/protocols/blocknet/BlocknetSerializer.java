@@ -221,6 +221,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
     /** Packet types this serializer recognises but does not model yet. */
     private static final Set<String> IGNORED_COMMANDS =
             Set.of(
+                    "snl",
                     "getsporks",
                     "ssc",
                     "mnget",

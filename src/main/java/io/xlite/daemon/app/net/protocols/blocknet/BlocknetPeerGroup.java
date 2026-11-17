@@ -1,7 +1,5 @@
 package io.xlite.daemon.app.net.protocols.blocknet;
 
-import static com.google.common.base.Preconditions.checkState;
-
 import com.google.common.base.Preconditions;
 import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.Futures;
@@ -173,32 +171,35 @@ public class BlocknetPeerGroup {
         return new BlocknetPeer(blocknetNetworkParameters, chain, peerAddress, blocknetSeed) {};
     }
 
-    @GuardedBy("lock") private void connectTo(InetSocketAddress inetSocketAddress, BlocknetPeer blocknetPeer) {
-        checkState(lock.isHeldByCurrentThread());
-
-        blocknetPeer.getBlocknetSeed().setActivePeer(true);
-
-        blocknetPeer.setTimeoutEnabled(true);
-        blocknetPeer.setSocketTimeout(1000);
-
-        blocknetPeer.addConnectedEventListener(Threading.SAME_THREAD, startupListener);
-        blocknetPeer.addPeerDisconnectedEventListener(startupListener);
-        pendingPeers.add(blocknetPeer);
-
-        LOGGER.finer(
-                "[blocknet-peer-group] Attempting to connect to: "
-                        + inetSocketAddress.getHostName());
-
+    private void connectTo(InetSocketAddress inetSocketAddress, BlocknetPeer blocknetPeer) {
+        lock.lock();
         try {
-            ListenableFuture<SocketAddress> future =
-                    clientManager.openConnection(inetSocketAddress, blocknetPeer);
-            if (future.isDone()) {
-                Uninterruptibles.getUninterruptibly(future);
+            blocknetPeer.getBlocknetSeed().setActivePeer(true);
+
+            blocknetPeer.setTimeoutEnabled(true);
+            blocknetPeer.setSocketTimeout(1000);
+
+            blocknetPeer.addConnectedEventListener(Threading.SAME_THREAD, startupListener);
+            blocknetPeer.addPeerDisconnectedEventListener(startupListener);
+            pendingPeers.add(blocknetPeer);
+
+            LOGGER.finer(
+                    "[blocknet-peer-group] Attempting to connect to: "
+                            + inetSocketAddress.getHostName());
+
+            try {
+                ListenableFuture<SocketAddress> future =
+                        clientManager.openConnection(inetSocketAddress, blocknetPeer);
+                if (future.isDone()) {
+                    Uninterruptibles.getUninterruptibly(future);
+                }
+            } catch (ExecutionException e) {
+                LOGGER.warning("[blocknet] Error connecting to peer" + e.getMessage());
+                Throwable cause = Throwables.getRootCause(e);
+                handlePeerDeath(blocknetPeer, cause);
             }
-        } catch (ExecutionException e) {
-            LOGGER.warning("[blocknet] Error connecting to peer" + e.getMessage());
-            Throwable cause = Throwables.getRootCause(e);
-            handlePeerDeath(blocknetPeer, cause);
+        } finally {
+            lock.unlock();
         }
     }
 

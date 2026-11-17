@@ -29,8 +29,7 @@ public final class ServiceNodeRegistry {
     /**
      * Parses, verifies and stores a ping.
      *
-     * @return the newest record held for that public key, or null when the payload is not a valid
-     *     ping
+     * @return the stored ping when it is new, or null when the payload is invalid or not newer
      */
     public ServiceNodePing accept(byte[] payload) {
         ServiceNodePing ping;
@@ -42,7 +41,7 @@ public final class ServiceNodeRegistry {
         }
         ServiceNodePing previous = pings.get(ping.pubkeyHex());
         if (previous != null && previous.pingTime() >= ping.pingTime()) {
-            return previous;
+            return null;
         }
         pings.put(ping.pubkeyHex(), ping);
         return ping;
