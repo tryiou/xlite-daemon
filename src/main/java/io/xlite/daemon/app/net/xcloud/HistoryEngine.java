@@ -4,8 +4,8 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
-import io.xlite.daemon.app.net.xcloud.XCloudClient.Call;
-import io.xlite.daemon.app.net.xcloud.XCloudClient.Reply;
+import io.xlite.daemon.app.net.xcloud.ChainClient.Call;
+import io.xlite.daemon.app.net.xcloud.ChainClient.Reply;
 import io.xlite.daemon.app.util.AddressBalance;
 import io.xlite.daemon.app.util.history.Transaction;
 
@@ -158,17 +158,11 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                         runnable -> daemonThread(runnable, "history-retry-" + name));
     }
 
-    /**
-     * Starts polling.
-     *
-     * <p>The first pass runs on the engine's own thread, never on the caller's: the caller is the
-     * coin's initialization path, and a pass reaches the network. A coin whose provider is slow to
-     * answer must not hold up the wallet, the RPC listener or another coin.
-     */
+    /** Starts polling on the engine's own thread; the caller's thread never reaches the network. */
     public void start() {
         running = true;
         pool.setListener(this);
-        worker.execute(this::pollNow);
+        requestRefresh();
     }
 
     public boolean isReady() {
@@ -234,12 +228,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     @Override
     public void onReady() {
-        pollNow();
+        requestRefresh();
     }
 
     @Override
     public void onLost() {
-        LOGGER.info("[history-" + name + "] provider primary lost; keeping the last snapshot");
+        LOGGER.info("[history-" + name + "] no provider can serve; keeping the last snapshot");
     }
 
     // --- pass --------------------------------------------------------------
@@ -257,10 +251,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             if (!running) {
                 return;
             }
-            XCloudClient client = pool.client();
-            if (client == null) {
-                // No provider is ready. Probe, and keep a retry pending: a probe
-                // that fails elects nothing, so without this the engine would
+            if (!pool.hasServing()) {
+                // Nothing may serve yet. Probe, and keep a retry pending: a probe
+                // that fails leaves nothing eligible, so without this the engine would
                 // wait for a reader that is itself gated on the provider.
                 LOGGER.fine("[history-" + name + "] no provider ready; probing");
                 pool.probeIfNeeded();
@@ -269,7 +262,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             }
             long startedAt = System.currentTimeMillis();
             try {
-                reconcile(client);
+                reconcile();
                 retryAttempt = 0;
             } catch (TransientFailure failure) {
                 lastFailure = failure.getMessage();
@@ -289,9 +282,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         }
     }
 
-    private void reconcile(XCloudClient client) {
+    private void reconcile() {
         syncAddressesOnWorker();
-        readTip(client);
+        readTip();
         List<AddressState> snapshot = snapshotStates();
         if (snapshot.isEmpty()) {
             markReady();
@@ -304,12 +297,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             return;
         }
 
-        Pass pass = collectHistory(client, snapshot);
+        Pass pass = collectHistory(snapshot);
         // The bodies, and their parents, before anything is classified: an input carries no value
         // or address, so a transaction cannot be read without the output it spends.
         warm(pass.changed());
         boolean deferred = pass.deferred();
-        deferred |= !applyUnspents(client, pass.changed());
+        deferred |= !applyUnspents(pass.changed());
         classify(pass.changed());
         publish();
         if (deferred) {
@@ -334,8 +327,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
      * <p>A refusal is the index's own verdict about one script: it is recorded on that address and
      * the rest of the wallet still loads. A transport failure defers the pass instead.
      */
-    private Pass collectHistory(XCloudClient client, List<AddressState> snapshot) {
-        List<Reply> histories = ask(client, snapshot, "blockchain.scripthash.get_history");
+    private Pass collectHistory(List<AddressState> snapshot) {
+        List<Reply> histories = ask(snapshot, "blockchain.scripthash.get_history");
         List<AddressState> changed = new ArrayList<>();
         boolean deferred = false;
         for (int index = 0; index < snapshot.size(); index++) {
@@ -354,8 +347,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     }
 
     /** Applies each address's unspent set; false when a transport failure deferred the pass. */
-    private boolean applyUnspents(XCloudClient client, List<AddressState> changed) {
-        List<Reply> unspents = ask(client, changed, "blockchain.scripthash.listunspent");
+    private boolean applyUnspents(List<AddressState> changed) {
+        List<Reply> unspents = ask(changed, "blockchain.scripthash.listunspent");
         boolean answered = true;
         for (int index = 0; index < changed.size(); index++) {
             Reply reply = unspents.get(index);
@@ -380,8 +373,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         }
     }
 
-    /** One batched index call per address, or null when the transport itself failed. */
-    private List<Reply> ask(XCloudClient client, List<AddressState> states, String method) {
+    /** One batched index call per address, read from whichever provider can serve it. */
+    private List<Reply> ask(List<AddressState> states, String method) {
         List<Call> calls = new ArrayList<>(states.size());
         for (AddressState state : states) {
             JsonArray params = new JsonArray();
@@ -392,7 +385,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         try {
             for (int start = 0; start < calls.size(); start += BATCH_SIZE) {
                 List<Call> chunk = calls.subList(start, Math.min(start + BATCH_SIZE, calls.size()));
-                replies.addAll(client.electrumBatch(chunk));
+                replies.addAll(pool.read(client -> client.electrumBatch(chunk)));
             }
         } catch (XCloudException error) {
             LOGGER.fine("[history-" + name + "] " + method + " failed: " + error.getMessage());
@@ -402,31 +395,28 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     }
 
     /**
-     * Turns a transport failure into a retriable one and tells the pool what happened.
+     * Turns a transport failure into a retriable one and schedules the next pass.
      *
-     * <p>A refused call means the endpoint is alive but must not be sent to until its window
-     * resets; any other failure means it cannot serve and the next standby should take over. Both
-     * are the pool's decision, not this engine's.
+     * <p>Which provider failed, and what it means, is the pool's decision: it already moved to the
+     * next provider inside {@link ProviderPool#read}. All this engine owns is when to try again.
      */
     private TransientFailure retriable(XCloudException error) {
-        if (error.isThrottled()) {
-            pool.markPrimaryThrottled(error.getMessage());
-            return new TransientFailure(error.getMessage(), error.retryAfterSeconds());
-        }
-        pool.markPrimaryFailed(error.getMessage());
-        return new TransientFailure(error.getMessage());
+        long retryAfter = error.isThrottled() ? error.retryAfterSeconds() : 0;
+        return new TransientFailure(error.getMessage(), retryAfter);
     }
 
-    private void readTip(XCloudClient client) {
+    private void readTip() {
         try {
-            JsonElement header = client.electrum("blockchain.headers.subscribe", new JsonArray());
+            JsonElement header =
+                    pool.read(client ->
+                            client.electrum("blockchain.headers.subscribe", new JsonArray()));
             if (header != null && header.isJsonObject() && header.getAsJsonObject().has("height")) {
                 tip = header.getAsJsonObject().get("height").getAsInt();
                 sink.onTip(tip);
             }
             indexHeight = tip;
-            int chainTip = client.blockCount();
-            inSync = tip > 0 && chainTip > 0 && tip >= chainTip - XCloudClient.SYNC_LAG_BLOCKS;
+            int chainTip = pool.read(ChainClient::blockCount);
+            inSync = tip > 0 && chainTip > 0 && tip >= chainTip - ChainClient.SYNC_LAG_BLOCKS;
         } catch (XCloudException error) {
             throw retriable(error);
         }
@@ -474,16 +464,12 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         if (txids.isEmpty()) {
             return;
         }
-        XCloudClient client = pool.client();
-        if (client == null) {
-            throw new TransientFailure("no provider to fetch transactions from");
-        }
         List<String> ordered = new ArrayList<>(txids);
         for (int start = 0; start < ordered.size(); start += FETCH_BATCH) {
             List<String> chunk =
                     ordered.subList(start, Math.min(start + FETCH_BATCH, ordered.size()));
             try {
-                for (JsonObject tx : client.transactions(chunk)) {
+                for (JsonObject tx : pool.read(client -> client.transactions(chunk))) {
                     String txid = string(tx, "txid");
                     if (txid != null) {
                         transactions.put(txid, tx);

@@ -3,6 +3,7 @@ package io.xlite.daemon.app.net.xrouter;
 import com.google.common.base.Preconditions;
 import com.subgraph.orchid.encoders.Hex;
 
+import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 
@@ -25,8 +26,6 @@ public class XRouterPacketManager {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    private static final int XROUTER_PACKET_VERSION = 0xff000023;
-
     private final XRouterMessageSerializer xRouterMessageSerializer;
     private final BlocknetParameters blocknetNetworkParameters;
 
@@ -37,8 +36,22 @@ public class XRouterPacketManager {
         this.blocknetNetworkParameters = blocknetNetworkParameters;
     }
 
-    public static int getXRouterPacketVersion() {
-        return XROUTER_PACKET_VERSION;
+    /**
+     * The protocol version {@code peer} announced in its own ping.
+     *
+     * <p>A node refuses a packet stamped with anything but its version, so the packet carries the
+     * peer's, never a value of this daemon's choosing. A peer that has announced none cannot be
+     * spoken to yet, and says so instead of sending a packet that would be rejected.
+     */
+    static int packetVersion(BlocknetPeer peer) {
+        ServiceNodePing ping = peer == null ? null : peer.getServiceNode();
+        if (ping == null || !ping.speaksXRouter()) {
+            throw new IllegalStateException(
+                    "no XRouter version from "
+                            + (peer == null ? "peer" : peer.getAddress())
+                            + " yet; its ping has not arrived");
+        }
+        return ping.xrouterVersion();
     }
 
     private byte[] signPacket(byte[] packetBytes, ECKey ecPrivateKey) {
@@ -131,7 +144,7 @@ public class XRouterPacketManager {
         Preconditions.checkNotNull(xRouterMessageSerializer);
         Preconditions.checkNotNull(blocknetNetworkParameters);
 
-        PacketHeader header = buildHeader(request, size, commandId);
+        PacketHeader header = buildHeader(request, packetVersion(request.peer()), size, commandId);
 
         LOGGER.finer("[xrouter] Serializing XRouter message (phase 1).");
         XRouterMessage message =
@@ -157,13 +170,14 @@ public class XRouterPacketManager {
     /** The header, its compact-size prefix length, and where its signature belongs. */
     private record PacketHeader(byte[] bytes, int compactSizeBytes, int signatureOffset) {}
 
-    private static PacketHeader buildHeader(XRouterRequest request, int size, int commandId) {
+    private static PacketHeader buildHeader(
+            XRouterRequest request, int version, int size, int commandId) {
         int extSize = size + 157;
         byte[] bytes = new byte[headerLength(extSize)];
         int compactSizeBytes = writeCompactSizePrefix(bytes, extSize);
 
         int cursor = compactSizeBytes;
-        Utils.uint32ToByteArrayLE(XROUTER_PACKET_VERSION, bytes, cursor);
+        Utils.uint32ToByteArrayLE(version, bytes, cursor);
         cursor += 4;
         Utils.uint32ToByteArrayLE(commandId, bytes, cursor);
         cursor += 4;
@@ -302,16 +316,67 @@ public class XRouterPacketManager {
                 request, size, XRouterCommandUtils.commandStringToInt("xrGetBlockHash"), body);
     }
 
-    public XRouterMessage getXrGetBlock(XRouterRequest request, String currency, String blockHash) {
+    public XRouterMessage getXrGetBlock(
+            XRouterRequest request, String currency, String blockHash, int verbosity) {
         String feePayment = XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetBlock", currency);
 
         Map<String, Object> body = getBody(feePayment);
         body.put("currency", currency);
         body.put("blockHash", blockHash);
+        body.put("verbosity", String.valueOf(verbosity));
 
-        int size = feePayment.length() + 1 + currency.length() + 1 + blockHash.length() + 1 + 4;
+        int size =
+                feePayment.length()
+                        + 1
+                        + currency.length()
+                        + 1
+                        + 4
+                        + blockHash.length()
+                        + 1
+                        + body.get("verbosity").toString().length()
+                        + 1;
 
         return getPacket(request, size, XRouterCommandUtils.commandStringToInt("xrGetBlock"), body);
+    }
+
+    public XRouterMessage getXrGetRawMempool(
+            XRouterRequest request, String currency, boolean verbose) {
+        String feePayment =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetRawMempool", currency);
+
+        Map<String, Object> body = getBody(feePayment);
+        body.put("currency", currency);
+        body.put("verbose", String.valueOf(verbose));
+
+        int size =
+                feePayment.length()
+                        + 1
+                        + currency.length()
+                        + 1
+                        + 4
+                        + body.get("verbose").toString().length()
+                        + 1;
+
+        return getPacket(
+                request, size, XRouterCommandUtils.commandStringToInt("xrGetRawMempool"), body);
+    }
+
+    public XRouterMessage getXrGetTransactions(
+            XRouterRequest request, String currency, List<String> txids) {
+        String feePayment =
+                XRouterFeeUtils.getXRouterFeeTx(request.peer(), "xrGetTransactions", currency);
+
+        Map<String, Object> body = getBody(feePayment);
+        body.put("currency", currency);
+        body.put("txids", txids);
+
+        int size = feePayment.length() + 1 + currency.length() + 1 + 4;
+        for (String txid : txids) {
+            size += txid.length() + 1;
+        }
+
+        return getPacket(
+                request, size, XRouterCommandUtils.commandStringToInt("xrGetTransactions"), body);
     }
 
     public XRouterMessage getXrGetTransaction(

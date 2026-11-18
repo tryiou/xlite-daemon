@@ -2,7 +2,8 @@ package io.xlite.daemon.app.util;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTickerUtils;
-import io.xlite.daemon.app.net.xcloud.XCloudClient;
+import io.xlite.daemon.app.net.xcloud.ChainClient;
+import io.xlite.daemon.app.net.xcloud.ChainReader;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 
 import java.util.logging.LogManager;
@@ -35,13 +36,13 @@ public final class IssuedCountRecovery {
     public static final int MAX_SCAN_GAP = 10_000;
 
     private final String xpub;
-    private final XCloudClient client;
+    private final ChainReader reader;
     private final String currencyString;
     private boolean complete;
 
-    public IssuedCountRecovery(CoinInstance coinInstance, XCloudClient client) {
+    public IssuedCountRecovery(CoinInstance coinInstance, ChainReader reader) {
         this.xpub = coinInstance.getWatchingXpub();
-        this.client = client;
+        this.reader = reader;
         this.currencyString = CoinTickerUtils.tickerToString(coinInstance.getTicker());
     }
 
@@ -59,9 +60,10 @@ public final class IssuedCountRecovery {
         // count is authoritative: one wide scan is a safety net, not a reason to walk to 10k.
         boolean mayWiden = issued == 0;
         while (true) {
-            XCloudClient.Used used;
+            ChainClient.Used used;
+            int scanGap = gap;
             try {
-                used = client.xpubUsed(xpub, gap);
+                used = reader.read(c -> c.xpubUsed(xpub, scanGap));
             } catch (XCloudException error) {
                 complete = false;
                 LOGGER.warning(

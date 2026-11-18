@@ -221,6 +221,7 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
             } else {
                 coin.addProperty("genesis", state.genesis());
                 coin.addProperty("genesisStatus", state.genesisStatus());
+                coin.addProperty("height", state.height());
                 JsonArray providers = new JsonArray();
                 for (ProviderState provider : state.providers()) {
                     JsonObject entry = new JsonObject();
@@ -228,9 +229,10 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
                     entry.addProperty("host", provider.host());
                     entry.addProperty("port", provider.port());
                     entry.addProperty("status", provider.status());
-                    entry.addProperty("primary", provider.primary());
-                    entry.addProperty("connected", provider.connected());
+                    entry.addProperty("ready", provider.ready());
                     entry.addProperty("genesis", provider.genesis());
+                    entry.addProperty("indexHeight", provider.indexHeight());
+                    entry.addProperty("serving", provider.serving());
                     entry.addProperty("detail", provider.detail());
                     providers.add(entry);
                 }

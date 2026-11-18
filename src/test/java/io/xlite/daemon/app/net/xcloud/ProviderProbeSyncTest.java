@@ -8,6 +8,8 @@ import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 class ProviderProbeSyncTest {
 
     private static XCloudClient client(boolean inSync) {
@@ -22,7 +24,7 @@ class ProviderProbeSyncTest {
     private static ProviderProbe probe(boolean inSync) throws Exception {
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 0),
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51),
                         client(inSync),
                         ignored -> {});
         probe.start();
@@ -55,7 +57,7 @@ class ProviderProbeSyncTest {
                 };
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 0), client, ignored -> {});
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51), client, ignored -> {});
         try {
             probe.start();
             awaitStatus(probe, ProviderStatus.THROTTLED);
@@ -80,6 +82,37 @@ class ProviderProbeSyncTest {
         try {
             assertEquals(ProviderStatus.SYNCING, probe.status());
             assertFalse(probe.isReady());
+        } finally {
+            probe.close();
+        }
+    }
+
+    @Test
+    void aRecheckInsideTheFloorDoesNotProbeAgain() throws Exception {
+        AtomicInteger pings = new AtomicInteger();
+        XCloudClient client =
+                new XCloudClient("http://127.0.0.1:1", "BLOCK") {
+                    @Override
+                    public Ping ping() {
+                        pings.incrementAndGet();
+                        return new Ping("BLOCK", "genesis", 10, 10, true);
+                    }
+                };
+        ProviderProbe probe =
+                new ProviderProbe(
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51), client, ignored -> {});
+        try {
+            probe.start();
+            awaitStatus(probe, ProviderStatus.READY);
+            long deadline = System.currentTimeMillis() + 300;
+            while (System.currentTimeMillis() < deadline) {
+                probe.start();
+                Thread.sleep(1);
+            }
+            assertEquals(
+                    1,
+                    pings.get(),
+                    "a failed read must not re-ask the node over and over inside the floor");
         } finally {
             probe.close();
         }

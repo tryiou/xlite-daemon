@@ -20,6 +20,8 @@ public final class XRouterCommandUtils {
         register("xrGetBlock", 22);
         register("xrGetTransaction", 23);
         register("xrSendTransaction", 24);
+        register("xrGetRawMempool", 25);
+        register("xrGetTxOut", 26);
         register("xrGetTxBloomFilter", 40);
         register("xrGenerateBloomFilter", 41);
         register("xrGetBlocks", 50);
@@ -38,7 +40,10 @@ public final class XRouterCommandUtils {
 
     public static int commandStringToInt(String command) {
         Integer commandId = COMMANDS.get(command);
-        return commandId == null ? 0 : commandId;
+        if (commandId == null) {
+            throw new IllegalArgumentException("unknown XRouter command: " + command);
+        }
+        return commandId;
     }
 
     public static String commandIdToString(int commandId) {

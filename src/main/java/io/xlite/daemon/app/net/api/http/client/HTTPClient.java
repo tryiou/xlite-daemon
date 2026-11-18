@@ -9,9 +9,10 @@ import com.subgraph.orchid.encoders.Hex;
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
+import io.xlite.daemon.app.net.xcloud.ChainClient;
+import io.xlite.daemon.app.net.xcloud.ChainReader;
 import io.xlite.daemon.app.net.xcloud.ProviderPool;
 import io.xlite.daemon.app.net.xcloud.ScriptHashes;
-import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.UTXO;
 
@@ -32,10 +33,9 @@ import java.util.logging.Logger;
 /**
  * The remote provider behind the coin's local RPC surface.
  *
- * <p>Every call goes through the coin's {@link ProviderPool} to the {@link XCloudClient} for its
- * primary provider. There is no second transport and no fallback: a coin whose provider is not
- * ready returns {@code null}, which the existing handlers already read as "not ready". The local
- * RPC contract is unchanged; only the source of the data moved.
+ * <p>Every call goes through the coin's {@link ProviderPool}, which picks a provider that may serve
+ * the coin and retries on the next one if it fails. A coin with no such provider returns {@code
+ * null}, which the existing handlers already read as "not ready".
  */
 public class HTTPClient {
 
@@ -107,8 +107,8 @@ public class HTTPClient {
      * request.
      */
     private UtxoBatch fetchWalletUtxos(CoinInstance coin) {
-        XCloudClient client = client(coin.getTicker());
-        if (client == null || coin.getNetworkParameters() == null) {
+        ChainReader reader = reader(coin.getTicker());
+        if (reader == null || coin.getNetworkParameters() == null) {
             return null;
         }
         List<Address> addresses = new ArrayList<>();
@@ -116,7 +116,7 @@ public class HTTPClient {
             addresses.add(balance.getAddress());
         }
         try {
-            return trackedBatch(coin, walletUtxos(client, addresses));
+            return trackedBatch(coin, reader.read(client -> walletUtxos(client, addresses)));
         } catch (XCloudException | RuntimeException error) {
             logFailure(coin.getTicker(), "wallet", "xpub", error);
             return null;
@@ -155,9 +155,9 @@ public class HTTPClient {
     }
 
     private UtxoBatch fetchUtxos(CoinTicker coinTicker, String[] addresses) {
-        XCloudClient client = client(coinTicker);
+        ChainReader reader = reader(coinTicker);
         CoinInstance coin = CoinInstance.getInstance(coinTicker);
-        if (client == null || coin == null || coin.getNetworkParameters() == null) {
+        if (reader == null || coin == null || coin.getNetworkParameters() == null) {
             return null;
         }
         List<Address> parsed = new ArrayList<>();
@@ -168,7 +168,8 @@ public class HTTPClient {
             parsed.add(Address.fromString(coin.getNetworkParameters(), address));
         }
         try {
-            return collectAddressUtxos(coinTicker, addresses, walletUtxos(client, parsed));
+            return collectAddressUtxos(
+                    coinTicker, addresses, reader.read(client -> walletUtxos(client, parsed)));
         } catch (XCloudException | RuntimeException error) {
             logFailure(coinTicker, "wallet", "addresses", error);
             return null;
@@ -204,18 +205,18 @@ public class HTTPClient {
      * every address: a per-address call would exhaust the provider's rate limit on a large wallet
      * and surface as "listunspent not ready".
      */
-    private static List<AddressUtxo> walletUtxos(XCloudClient client, List<Address> addresses)
+    private static List<AddressUtxo> walletUtxos(ChainClient client, List<Address> addresses)
             throws XCloudException {
-        List<XCloudClient.Call> calls = new ArrayList<>(addresses.size());
+        List<ChainClient.Call> calls = new ArrayList<>(addresses.size());
         for (Address address : addresses) {
             JsonArray params = new JsonArray();
             params.add(ScriptHashes.scripthash(address));
-            calls.add(new XCloudClient.Call("blockchain.scripthash.listunspent", params));
+            calls.add(new ChainClient.Call("blockchain.scripthash.listunspent", params));
         }
         List<AddressUtxo> rows = new ArrayList<>();
-        List<XCloudClient.Reply> replies = client.electrumBatch(calls);
+        List<ChainClient.Reply> replies = client.electrumBatch(calls);
         for (int index = 0; index < replies.size(); index++) {
-            XCloudClient.Reply reply = replies.get(index);
+            ChainClient.Reply reply = replies.get(index);
             if (!reply.ok()) {
                 throw reply.error();
             }
@@ -333,7 +334,7 @@ public class HTTPClient {
 
     public JsonObject sendRawTransaction(CoinTicker coinTicker, String rawTx) {
         ProviderPool pool = pool(coinTicker);
-        if (pool == null || pool.client() == null) {
+        if (pool == null || !pool.hasServing()) {
             return null;
         }
         try {
@@ -386,24 +387,19 @@ public class HTTPClient {
         return coin == null ? null : coin.getProviderPool();
     }
 
-    /** Overridable so a unit test can supply a fake client directly. */
-    XCloudClient client(CoinTicker coinTicker) {
-        ProviderPool pool = pool(coinTicker);
-        return pool == null ? null : pool.client();
+    /** Overridable so a unit test can supply a fake reader without a pool. */
+    ChainReader reader(CoinTicker coinTicker) {
+        return pool(coinTicker);
     }
 
-    @FunctionalInterface
-    private interface CloudCall {
-        JsonElement call(XCloudClient client) throws XCloudException;
-    }
-
-    private JsonElement call(CoinTicker coinTicker, String method, CloudCall body) {
-        XCloudClient client = client(coinTicker);
-        if (client == null) {
+    private JsonElement call(
+            CoinTicker coinTicker, String method, ChainReader.Operation<JsonElement> body) {
+        ChainReader reader = reader(coinTicker);
+        if (reader == null) {
             return null;
         }
         try {
-            return body.call(client);
+            return reader.read(body);
         } catch (XCloudException | RuntimeException error) {
             logFailure(coinTicker, method, null, error);
             return null;

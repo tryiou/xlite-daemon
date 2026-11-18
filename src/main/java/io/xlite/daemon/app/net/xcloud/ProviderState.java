@@ -6,7 +6,8 @@ public record ProviderState(
         String host,
         int port,
         String status,
-        boolean primary,
-        boolean connected,
+        boolean ready,
         String genesis,
+        int indexHeight,
+        boolean serving,
         String detail) {}

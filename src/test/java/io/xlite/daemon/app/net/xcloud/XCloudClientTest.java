@@ -53,7 +53,7 @@ class XCloudClientTest {
                     + "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"height\":498,\"hex\":\"00\"}}]");
         provider.get("/xr/BLOCK/xrgetblockcount", "500");
 
-        XCloudClient.Ping ping = client.ping();
+        ChainClient.Ping ping = client.ping();
 
         assertEquals("BLOCK", ping.ticker());
         assertEquals("genesis-hash", ping.genesis());
@@ -79,12 +79,12 @@ class XCloudClientTest {
                         + "{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":"
                         + "{\"code\":-32600,\"message\":\"history too large\"}}]");
 
-        List<XCloudClient.Reply> replies =
+        List<ChainClient.Reply> replies =
                 client.electrumBatch(
                         List.of(
-                                new XCloudClient.Call(
+                                new ChainClient.Call(
                                         "blockchain.scripthash.get_history", args("aa")),
-                                new XCloudClient.Call(
+                                new ChainClient.Call(
                                         "blockchain.scripthash.get_history", args("bb"))));
 
         assertTrue(replies.get(0).ok());
@@ -103,7 +103,7 @@ class XCloudClientTest {
                         () ->
                                 client.electrumBatch(
                                         List.of(
-                                                new XCloudClient.Call(
+                                                new ChainClient.Call(
                                                         "server.ping", new JsonArray()))));
         assertTrue(error.getMessage().contains("Unsupported call"));
     }
@@ -124,7 +124,7 @@ class XCloudClientTest {
                 "[{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":"
                         + "{\"highest_used_index\":3,\"derived_count\":1000}}]");
 
-        XCloudClient.Used used = client.xpubUsed("xpub-test", 1000);
+        ChainClient.Used used = client.xpubUsed("xpub-test", 1000);
 
         assertEquals(3, used.highestUsedIndex());
         assertEquals(1000, used.derivedCount());

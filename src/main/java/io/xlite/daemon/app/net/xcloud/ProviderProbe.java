@@ -28,22 +28,28 @@ class ProviderProbe {
     private static final int PUBKEY_PREVIEW = 8;
 
     private final ProviderEndpoint endpoint;
-    private final XCloudClient client;
+    private final ChainClient client;
     private final Listener listener;
     private final ExecutorService executor;
     private final AtomicBoolean probing = new AtomicBoolean();
 
     private volatile ProviderStatus status = ProviderStatus.PROBING;
     private volatile String genesis;
+    private volatile int indexHeight;
     private volatile String detail;
     private volatile boolean closed;
+    private volatile long lastStartMillis;
 
-    ProviderProbe(ProviderEndpoint endpoint, String ticker, Listener listener) {
-        this(endpoint, new XCloudClient(endpoint.baseUrl(), ticker), listener);
+    ProviderProbe(
+            ProviderEndpoint endpoint,
+            String ticker,
+            ProviderPool.ClientFactory clients,
+            Listener listener) {
+        this(endpoint, clients.create(endpoint, ticker), listener);
     }
 
     /** Test seam: probe an already constructed client without touching the network. */
-    ProviderProbe(ProviderEndpoint endpoint, XCloudClient client, Listener listener) {
+    ProviderProbe(ProviderEndpoint endpoint, ChainClient client, Listener listener) {
         this.endpoint = endpoint;
         this.client = client;
         this.listener = listener;
@@ -56,6 +62,12 @@ class ProviderProbe {
         if (closed || !probing.compareAndSet(false, true)) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (now - lastStartMillis < ProviderPool.MIN_RECHECK_MILLIS && lastStartMillis != 0) {
+            probing.set(false);
+            return;
+        }
+        lastStartMillis = now;
         executor.execute(() -> {
             try {
                 probe();
@@ -68,9 +80,11 @@ class ProviderProbe {
     private void probe() {
         ProviderStatus previousStatus = status;
         String previousGenesis = genesis;
+        int previousHeight = indexHeight;
         try {
-            XCloudClient.Ping ping = client.ping();
+            ChainClient.Ping ping = client.ping();
             genesis = ping.genesis();
+            indexHeight = ping.indexHeight();
             status = ping.inSync() ? ProviderStatus.READY : ProviderStatus.SYNCING;
             detail = ping.inSync() ? null : "index not in sync";
         } catch (XCloudException error) {
@@ -84,7 +98,9 @@ class ProviderProbe {
             status = ProviderStatus.CLOSED;
             return;
         }
-        if (status != previousStatus || !Objects.equals(genesis, previousGenesis)) {
+        if (status != previousStatus
+                || !Objects.equals(genesis, previousGenesis)
+                || indexHeight != previousHeight) {
             log(previousStatus);
             listener.onProbeChanged(this);
         }
@@ -121,7 +137,7 @@ class ProviderProbe {
         return endpoint;
     }
 
-    XCloudClient client() {
+    ChainClient client() {
         return client;
     }
 
@@ -131,6 +147,11 @@ class ProviderProbe {
 
     String genesis() {
         return genesis;
+    }
+
+    /** The index height this provider last reported; 0 before its first answer. */
+    int indexHeight() {
+        return indexHeight;
     }
 
     String detail() {
@@ -147,19 +168,6 @@ class ProviderProbe {
         executor.shutdownNow();
     }
 
-    /** Marks this endpoint unavailable without waiting for the next probe. */
-    void fail(String reason) {
-        if (closed) {
-            return;
-        }
-        ProviderStatus previous = status;
-        status = ProviderStatus.UNREACHABLE;
-        detail = reason;
-        if (status != previous) {
-            listener.onProbeChanged(this);
-        }
-    }
-
     /** A refused call: the endpoint is alive but must not be sent to until the window resets. */
     void throttle(String reason) {
         if (closed) {
@@ -171,6 +179,15 @@ class ProviderProbe {
         if (status != previous) {
             listener.onProbeChanged(this);
         }
+    }
+
+    /** The provider answered, but for another chain; it stays out until a probe hears otherwise. */
+    void disagree() {
+        if (closed || status == ProviderStatus.WRONG_CHAIN) {
+            return;
+        }
+        status = ProviderStatus.WRONG_CHAIN;
+        detail = "serves another chain";
     }
 
     /**

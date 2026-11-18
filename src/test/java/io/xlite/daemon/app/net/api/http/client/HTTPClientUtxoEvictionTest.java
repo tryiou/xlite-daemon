@@ -7,6 +7,7 @@ import com.google.gson.JsonObject;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
+import io.xlite.daemon.app.net.xcloud.ChainReader;
 import io.xlite.daemon.app.net.xcloud.ScriptHashes;
 import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
@@ -102,8 +103,18 @@ public class HTTPClientUtxoEvictionTest {
         }
 
         @Override
-        XCloudClient client(CoinTicker ticker) {
-            return client;
+        ChainReader reader(CoinTicker ticker) {
+            return new ChainReader() {
+                @Override
+                public <T> T read(Operation<T> operation) throws XCloudException {
+                    return operation.run(client);
+                }
+
+                @Override
+                public boolean hasServing() {
+                    return true;
+                }
+            };
         }
     }
 

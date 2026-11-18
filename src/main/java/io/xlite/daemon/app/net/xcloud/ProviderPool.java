@@ -1,31 +1,25 @@
 package io.xlite.daemon.app.net.xcloud;
 
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
+import io.xlite.daemon.app.net.xrouter.UnsupportedVersionException;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
 /**
- * All discovered providers for one coin, with one primary and warm standbys.
+ * Every discovered provider for one coin, and the set of them that may serve its data.
  *
- * <p>The pool owns the probes and chooses the primary from the endpoints that answered {@code
- * /xrs/adapter} and agree on genesis. Reads go to the primary's {@link XCloudClient}; a transaction
- * broadcast is sent to every healthy provider so a single dead endpoint cannot swallow a send.
- *
- * <p>Genesis is agreed by provider quorum ({@link GenesisQuorum}). A provider on another chain is
- * never promoted. Weak or unverified sets are served and reported, not hidden.
- *
- * <p>There is no probe timer. A probe runs when a reader needs a primary and none is ready, and a
- * failed read demotes the primary. A healthy primary is therefore never re-probed, and an idle
- * wallet costs nothing.
+ * <p>A provider serves when its probe is ready, its genesis matches the quorum's, and its index tip
+ * is within {@link #SYNC_LAG_BLOCKS} of the highest reported. Reads rotate across that set.
  */
-public class ProviderPool implements ProviderProbe.Listener {
+public class ProviderPool implements ProviderProbe.Listener, ChainReader {
 
-    /** Called when the primary appears, disappears or changes. */
+    /** Called when the serving set becomes non-empty, or empty again. */
     public interface Listener {
         void onReady();
 
@@ -35,28 +29,52 @@ public class ProviderPool implements ProviderProbe.Listener {
     /** Safety cap: the current network has three clearnet XRouter nodes, not eighty. */
     public static final int DEFAULT_MAX_PROVIDERS = 8;
 
+    /** How far an index may trail the highest reported tip and still serve. */
+    public static final int SYNC_LAG_BLOCKS = ChainClient.SYNC_LAG_BLOCKS;
+
+    /** A failed read asks its provider to re-probe, but never more often than this. */
+    static final long MIN_RECHECK_MILLIS = 5_000;
+
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
+    /** Builds the client a probe reads a provider through. */
+    @FunctionalInterface
+    public interface ClientFactory {
+        ChainClient create(ProviderEndpoint endpoint, String ticker);
+    }
+
     private final String ticker;
     private final int maxProviders;
+    private final ClientFactory clients;
     private final Object lock = new Object();
     private final Map<String, ProviderProbe> probes = new LinkedHashMap<>();
-
-    private volatile ProviderProbe primary;
+    private final AtomicInteger rotation = new AtomicInteger();
+    private final Map<String, Integer> refusedVersions = new LinkedHashMap<>();
     private volatile Listener listener;
     private volatile boolean closed;
+    private volatile boolean servingState;
 
     private volatile String agreedGenesis;
+    private volatile int agreedHeight;
     private volatile GenesisQuorum.Status genesisStatus = GenesisQuorum.Status.UNVERIFIED;
 
     public ProviderPool(String ticker) {
-        this(ticker, DEFAULT_MAX_PROVIDERS);
+        this(ticker, DEFAULT_MAX_PROVIDERS, ChainClients::http);
+    }
+
+    public ProviderPool(String ticker, ClientFactory clients) {
+        this(ticker, DEFAULT_MAX_PROVIDERS, clients);
     }
 
     ProviderPool(String ticker, int maxProviders) {
+        this(ticker, maxProviders, ChainClients::http);
+    }
+
+    ProviderPool(String ticker, int maxProviders, ClientFactory clients) {
         this.ticker = ticker;
         this.maxProviders = maxProviders;
+        this.clients = clients;
     }
 
     /**
@@ -73,7 +91,7 @@ public class ProviderPool implements ProviderProbe.Listener {
                 if (probes.size() >= maxProviders) {
                     break;
                 }
-                if (probes.containsKey(endpoint.pubkeyHex())) {
+                if (probes.containsKey(endpoint.pubkeyHex()) || refused(endpoint)) {
                     continue;
                 }
                 try {
@@ -81,6 +99,15 @@ public class ProviderPool implements ProviderProbe.Listener {
                     probes.put(endpoint.pubkeyHex(), probe);
                     LOGGER.info("[provider-" + ticker + "] probing " + endpoint.baseUrl());
                     probe.start();
+                } catch (UnsupportedVersionException error) {
+                    refusedVersions.put(endpoint.pubkeyHex(), endpoint.xrouterVersion());
+                    LOGGER.info(
+                            "[provider-"
+                                    + ticker
+                                    + "] skipping "
+                                    + endpoint.baseUrl()
+                                    + ": "
+                                    + error.getMessage());
                 } catch (RuntimeException error) {
                     LOGGER.warning(
                             "[provider-"
@@ -96,7 +123,13 @@ public class ProviderPool implements ProviderProbe.Listener {
 
     /** Test seam: a pool test supplies a probe that answers without a socket. */
     ProviderProbe createProbe(ProviderEndpoint endpoint) {
-        return new ProviderProbe(endpoint, ticker, this);
+        return new ProviderProbe(endpoint, ticker, clients, this);
+    }
+
+    /** Whether this node already announced a protocol version it cannot be read over. */
+    private boolean refused(ProviderEndpoint endpoint) {
+        Integer refused = refusedVersions.get(endpoint.pubkeyHex());
+        return refused != null && refused == endpoint.xrouterVersion();
     }
 
     @Override
@@ -106,7 +139,9 @@ public class ProviderPool implements ProviderProbe.Listener {
             if (closed) {
                 return;
             }
-            notification = elect();
+            recomputeGenesis();
+            recomputeHeights();
+            notification = weigh();
         }
         if (notification.lost() != null) {
             notification.lost().onLost();
@@ -118,33 +153,41 @@ public class ProviderPool implements ProviderProbe.Listener {
 
     private record Notification(Listener lost, Listener ready) {}
 
-    /** Recomputes the primary and says which listener events the change requires. */
-    private Notification elect() {
-        recomputeGenesis();
-        ProviderProbe previous = primary;
-        if (primary != null && !eligible(primary)) {
-            primary = null;
-        }
-        if (primary == null) {
-            ProviderProbe next = firstEligible();
-            if (next != null) {
-                primary = next;
-                LOGGER.info(
-                        "[provider-"
-                                + ticker
-                                + "] primary "
-                                + next.endpoint().baseUrl()
-                                + " ("
-                                + genesisStatus
-                                + ")");
-            }
-        }
-        Listener current = listener;
-        if (previous == primary || current == null) {
+    /** Reports the serving set gaining or losing its last member. */
+    private Notification weigh() {
+        boolean serving = !serving().isEmpty();
+        if (servingState == serving) {
             return new Notification(null, null);
         }
-        return new Notification(
-                previous == null ? null : current, primary == null ? null : current);
+        servingState = serving;
+        Listener current = listener;
+        if (!serving) {
+            return new Notification(current, null);
+        }
+        LOGGER.info(
+                "[provider-"
+                        + ticker
+                        + "] serving "
+                        + serving().size()
+                        + " of "
+                        + probes.size()
+                        + " provider(s) at height "
+                        + agreedHeight
+                        + " ("
+                        + genesisStatus
+                        + ")");
+        return new Notification(null, current);
+    }
+
+    /** The highest index tip among the providers that agree on the coin's genesis. */
+    private void recomputeHeights() {
+        int highest = 0;
+        for (ProviderProbe probe : probes.values()) {
+            if (agreesOnGenesis(probe) && probe.indexHeight() > highest) {
+                highest = probe.indexHeight();
+            }
+        }
+        agreedHeight = highest;
     }
 
     private void recomputeGenesis() {
@@ -168,20 +211,55 @@ public class ProviderPool implements ProviderProbe.Listener {
                 LOGGER.info("[provider-" + ticker + "] genesis " + result.status());
             }
         }
+        for (String pubkey : result.dissenters()) {
+            ProviderProbe dissenter = probes.get(pubkey);
+            if (dissenter != null && dissenter.status() == ProviderStatus.READY) {
+                dissenter.disagree();
+                LOGGER.warning(
+                        "[provider-"
+                                + ticker
+                                + "] "
+                                + dissenter.endpoint().baseUrl()
+                                + " serves another chain; excluded");
+            }
+        }
     }
 
-    private boolean eligible(ProviderProbe probe) {
+    private boolean agreesOnGenesis(ProviderProbe probe) {
         return probe.status() == ProviderStatus.READY
                 && (agreedGenesis == null || agreedGenesis.equals(probe.genesis()));
     }
 
-    private ProviderProbe firstEligible() {
+    /** Whether this provider's index is close enough to the highest tip to serve reads. */
+    private boolean serves(ProviderProbe probe) {
+        if (!agreesOnGenesis(probe)) {
+            return false;
+        }
+        return agreedHeight <= 0 || probe.indexHeight() >= agreedHeight - SYNC_LAG_BLOCKS;
+    }
+
+    /** The providers a read may go to, in probe order. */
+    private List<ProviderProbe> serving() {
+        List<ProviderProbe> out = new ArrayList<>();
         for (ProviderProbe probe : probes.values()) {
-            if (eligible(probe)) {
-                return probe;
+            if (serves(probe)) {
+                out.add(probe);
             }
         }
-        return null;
+        return out;
+    }
+
+    /** Whether any provider may serve a read right now. */
+    @Override
+    public boolean hasServing() {
+        synchronized (lock) {
+            for (ProviderProbe probe : probes.values()) {
+                if (serves(probe)) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     private void recheckProbes() {
@@ -193,6 +271,9 @@ public class ProviderPool implements ProviderProbe.Listener {
             current = new ArrayList<>(probes.values());
         }
         for (ProviderProbe probe : current) {
+            if (serves(probe)) {
+                continue;
+            }
             try {
                 probe.start();
             } catch (RuntimeException error) {
@@ -207,23 +288,23 @@ public class ProviderPool implements ProviderProbe.Listener {
         }
     }
 
-    /**
-     * Probes the candidates when no primary is ready.
-     *
-     * <p>This is the only probe path: a healthy primary is never re-probed, so an idle wallet sends
-     * nothing. A probe runs on the probe's own thread, so the caller is not blocked; the primary is
-     * elected when an answer arrives.
-     */
+    /** Probes every provider that may not serve, when a reader needs one. */
     public void probeIfNeeded() {
-        if (closed || primary != null) {
+        if (closed || hasServing()) {
             return;
         }
         recheckProbes();
     }
 
+    /** Attaches the listener, replaying a serving set it already missed. */
     public void setListener(Listener newListener) {
+        boolean replay;
         synchronized (lock) {
             listener = newListener;
+            replay = newListener != null && servingState;
+        }
+        if (replay) {
+            newListener.onReady();
         }
     }
 
@@ -246,98 +327,96 @@ public class ProviderPool implements ProviderProbe.Listener {
                                 probe.endpoint().host(),
                                 probe.endpoint().port(),
                                 probe.status().name(),
-                                probe == primary,
                                 probe.isReady(),
                                 probe.genesis(),
+                                probe.indexHeight(),
+                                serves(probe),
                                 probe.detail()));
             }
-            return new State(agreedGenesis, genesisStatus.name(), providers);
+            return new State(agreedGenesis, genesisStatus.name(), agreedHeight, providers);
         }
     }
 
     /** The pool-wide genesis decision and every probed provider. */
-    public record State(String genesis, String genesisStatus, List<ProviderState> providers) {
+    public record State(
+            String genesis, String genesisStatus, int height, List<ProviderState> providers) {
         public State {
             providers = List.copyOf(providers);
         }
     }
 
-    /** The primary's HTTP client, or null while no provider is ready on the agreed chain. */
-    public XCloudClient client() {
-        ProviderProbe current = primary;
-        return current == null ? null : current.client();
-    }
-
     /**
-     * Marks the current primary unavailable after a wallet request failed.
+     * Runs {@code operation} against one serving provider, moving on when it fails.
      *
-     * <p>The next eligible standby is elected immediately; the probe path is the recovery path, not
-     * the failure path.
+     * <p>The rotation advances on every read, so consecutive reads land on different providers. A
+     * refusal that named a window keeps the provider out until that window resets; any other
+     * failure asks the provider to answer for itself, because one timeout is not evidence a node is
+     * down. The read is retried on the next provider rather than failing.
      */
-    public void markPrimaryFailed(String reason) {
-        ProviderProbe current;
-        synchronized (lock) {
-            current = primary;
+    @Override
+    public <T> T read(Operation<T> operation) throws XCloudException {
+        List<ProviderProbe> candidates = rotationOrder();
+        if (candidates.isEmpty()) {
+            probeIfNeeded();
+            throw new XCloudException(
+                    0, 0, "no provider for " + ticker + " can serve a read right now", null);
         }
-        if (current != null) {
-            current.fail(reason);
-        }
-    }
-
-    /**
-     * Marks the current primary throttled: alive, but not to be sent to until the window resets.
-     */
-    public void markPrimaryThrottled(String reason) {
-        ProviderProbe current;
-        synchronized (lock) {
-            current = primary;
-        }
-        if (current != null) {
-            current.throttle(reason);
-        }
-    }
-
-    /**
-     * Sends a raw transaction to every ready provider on the agreed chain.
-     *
-     * @return the first successful answer
-     * @throws XCloudException when every provider refused or was unreachable
-     */
-    public String broadcast(String hex) throws XCloudException {
-        List<ProviderProbe> healthy = healthy();
-        if (healthy.isEmpty()) {
-            throw new XCloudException(0, 0, "no provider for " + ticker, null);
-        }
-        String success = null;
         XCloudException failure = null;
-        for (ProviderProbe probe : healthy) {
+        for (ProviderProbe probe : candidates) {
             try {
-                String answer = probe.client().sendTransaction(hex);
-                if (success == null) {
-                    success = answer;
-                }
+                return operation.run(probe.client());
             } catch (XCloudException error) {
                 failure = error;
+                LOGGER.info(
+                        "[provider-"
+                                + ticker
+                                + "] "
+                                + probe.endpoint().baseUrl()
+                                + " failed a read: "
+                                + error.getMessage());
+                recheckAfterFailure(probe, error);
             }
         }
-        if (success != null) {
-            return success;
-        }
-        throw failure == null
-                ? new XCloudException(0, 0, "broadcast failed for " + ticker, null)
-                : failure;
+        throw failure;
     }
 
-    private List<ProviderProbe> healthy() {
-        synchronized (lock) {
-            List<ProviderProbe> out = new ArrayList<>();
-            for (ProviderProbe probe : probes.values()) {
-                if (eligible(probe)) {
-                    out.add(probe);
-                }
-            }
-            return out;
+    /**
+     * Lets the probe decide what a failed read means, keeping the provider in service meanwhile.
+     */
+    private static void recheckAfterFailure(ProviderProbe probe, XCloudException error) {
+        if (error.isThrottled()) {
+            probe.throttle(error.getMessage());
+            return;
         }
+        probe.start();
+    }
+
+    /** The serving providers, starting at the rotation cursor. */
+    private List<ProviderProbe> rotationOrder() {
+        synchronized (lock) {
+            recomputeGenesis();
+            recomputeHeights();
+            List<ProviderProbe> candidates = serving();
+            if (candidates.isEmpty()) {
+                return candidates;
+            }
+            int start = Math.floorMod(rotation.getAndIncrement(), candidates.size());
+            List<ProviderProbe> ordered = new ArrayList<>(candidates.size());
+            for (int index = 0; index < candidates.size(); index++) {
+                ordered.add(candidates.get((start + index) % candidates.size()));
+            }
+            return ordered;
+        }
+    }
+
+    /**
+     * Broadcasts a raw transaction through one serving provider.
+     *
+     * @return the provider's answer
+     * @throws XCloudException when no provider accepted it
+     */
+    public String broadcast(String hex) throws XCloudException {
+        return read(client -> client.sendTransaction(hex));
     }
 
     public void close() {
@@ -349,7 +428,6 @@ public class ProviderPool implements ProviderProbe.Listener {
             closed = true;
             current = new ArrayList<>(probes.values());
             probes.clear();
-            primary = null;
             listener = null;
         }
         for (ProviderProbe probe : current) {

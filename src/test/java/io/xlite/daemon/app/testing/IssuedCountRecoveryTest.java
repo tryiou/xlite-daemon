@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
+import io.xlite.daemon.app.net.xcloud.ChainReader;
 import io.xlite.daemon.app.net.xcloud.XCloudClient;
 import io.xlite.daemon.app.net.xcloud.XCloudException;
 import io.xlite.daemon.app.util.IssuedCountRecovery;
@@ -74,7 +75,26 @@ class IssuedCountRecoveryTest extends TestHelper {
     }
 
     private IssuedCountRecovery recovery(FakeClient client) {
-        return new IssuedCountRecovery(coinInstance, client);
+        return new IssuedCountRecovery(coinInstance, new FakeReader(client));
+    }
+
+    /** A reader that answers every operation from the one provider client. */
+    private static final class FakeReader implements ChainReader {
+        private final FakeClient client;
+
+        private FakeReader(FakeClient client) {
+            this.client = client;
+        }
+
+        @Override
+        public <T> T read(Operation<T> operation) throws XCloudException {
+            return operation.run(client);
+        }
+
+        @Override
+        public boolean hasServing() {
+            return true;
+        }
     }
 
     @Test

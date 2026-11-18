@@ -258,7 +258,7 @@ final class HistoryMaterialiser {
         if (!context.walletInput || context.biggestForeignAddress != null) {
             return; // not a self-transfer: value went to someone else
         }
-        if (context.fees >= 0 || !context.isPrimaryFunder()) {
+        if (context.fees >= 0 || !context.isLowestFunder()) {
             return;
         }
         JsonObject largest = largestOwnOutput(context);
@@ -465,11 +465,11 @@ final class HistoryMaterialiser {
         private String biggestForeignAddress;
 
         /** The lowest address among the wallet's inputs, which owns the self-transfer row. */
-        private String primaryFunder;
+        private String lowestFunder;
 
         private void recordWalletInput(String address) {
-            if (primaryFunder == null || address.compareTo(primaryFunder) < 0) {
-                primaryFunder = address;
+            if (lowestFunder == null || address.compareTo(lowestFunder) < 0) {
+                lowestFunder = address;
             }
         }
 
@@ -480,8 +480,8 @@ final class HistoryMaterialiser {
          * owner. The lowest address string is the same rule the history service uses when it files
          * a send, which keeps the two planes in step.
          */
-        private boolean isPrimaryFunder() {
-            return view.address.equals(primaryFunder);
+        private boolean isLowestFunder() {
+            return view.address.equals(lowestFunder);
         }
 
         private Context(JsonObject tx, int height, WalletView view) {

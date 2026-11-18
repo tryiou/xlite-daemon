@@ -90,4 +90,14 @@ class XRouterReplyTest {
         assertFalse(reply.isError());
         assertEquals(null, reply.asString());
     }
+
+    @Test
+    void anEmptyPayloadIsNotSilentlyJsonNull() {
+        // Gson turns "" into JsonNull, so a truncated reply would read as a real null result.
+        // The node writes the literal text "null" when a result is genuinely null.
+        XRouterReply reply = XRouterReply.of("");
+
+        assertThrows(XRouterException.class, reply::asJson);
+        assertThrows(XRouterException.class, reply::asInt);
+    }
 }

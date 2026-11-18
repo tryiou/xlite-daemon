@@ -22,6 +22,8 @@ import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeerGroup;
 import io.xlite.daemon.app.net.xcloud.HistoryEngine;
 import io.xlite.daemon.app.net.xcloud.ProviderPool;
+import io.xlite.daemon.app.net.xcloud.XCloudTransport;
+import io.xlite.daemon.app.net.xrouter.XRouterClient;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.AddressBalance;
@@ -179,6 +181,7 @@ public final class CoinInstance {
     private Wallet wallet;
     private KeyHandler keyHandler;
     private XRouterPacketManager xRouterPacketManager = null;
+    private volatile XRouterClient xRouterClient;
     private volatile int rpcPort = -1;
     private boolean testnet = false;
     // Volatile: written by reloadconfig on a Netty event-loop thread and
@@ -254,6 +257,21 @@ public final class CoinInstance {
 
     public XRouterPacketManager getXRouterPacketManager() {
         return xRouterPacketManager;
+    }
+
+    /**
+     * The packet client for this coin, or null before the wallet is unlocked.
+     *
+     * <p>It holds the signing key and the packet builder, so it is built once per unlocked session
+     * and dropped with it.
+     */
+    public XRouterClient getXRouterClient() {
+        return xRouterClient;
+    }
+
+    /** Test seam: caches the packet client, exactly as {@link ChainClients} does on first use. */
+    public void cacheXRouterClient(XRouterClient client) {
+        xRouterClient = client;
     }
 
     public static void addActiveCoinChangedListener(ActiveCoinChangedEventListener listener) {
@@ -444,7 +462,7 @@ public final class CoinInstance {
         DiscoveryService.getInstance().removeListener(discoveryListener);
         providerStopped = true;
         walletReady = false;
-        walletHelper = null;
+        clearSigningState();
         if (getTicker() == getActiveBlocknetNetwork() && blocknetPeerGroup != null) {
             blocknetPeerGroup.stop();
         }
@@ -572,10 +590,16 @@ public final class CoinInstance {
     }
 
     /**
-     * The XRouter signing key and packet builder, from the wallet's first address key.
-     *
-     * <p>A fresh wallet has no addresses yet, so one is generated here when needed: the packet
-     * builder cannot sign without a key. Idempotent — later calls return on the built key.
+     * Drops the wallet-derived helpers, so a locked wallet cannot keep signing for the last one.
+     */
+    private void clearSigningState() {
+        walletHelper = null;
+        keyHandler = null;
+        xRouterClient = null;
+    }
+
+    /**
+     * Builds the signing key and packet builder, generating an address when the wallet has none.
      */
     private void initXRouterSigning() {
         if (keyHandler != null || !hasXRouter()) {
@@ -592,6 +616,7 @@ public final class CoinInstance {
         keyHandler = new KeyHandler(pairs.get(0).getPrivateKey().getKey());
         xRouterPacketManager =
                 new XRouterPacketManager(parameters.getXRouterMessageSerializer(false), parameters);
+        xRouterClient = new XRouterClient(keyHandler, xRouterPacketManager);
     }
 
     /**
@@ -688,7 +713,7 @@ public final class CoinInstance {
      *
      * <p>Address discovery asks the provider which derived addresses have funds, so a pool has to
      * be usable before {@code createWallet} runs. The history engine attaches to the same pool
-     * afterwards; the pool keeps one primary and all other probed providers as standbys.
+     * afterwards, and reads rotate across every provider the pool may serve from.
      */
     private synchronized void startProviderSession() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
@@ -719,7 +744,7 @@ public final class CoinInstance {
 
     /** Creates the coin's provider pool and lets it start probing the discovered endpoints. */
     private void startProviderPool(List<ProviderEndpoint> providers, String tickerName) {
-        ProviderPool pool = new ProviderPool(tickerName);
+        ProviderPool pool = new ProviderPool(tickerName, XCloudTransport.factory());
         providerPool = pool;
         pool.updateCandidates(providers);
         LOGGER.info(
@@ -1216,7 +1241,8 @@ public final class CoinInstance {
                             .getXrGetBlock(
                                     request,
                                     (String) params.get("currency"),
-                                    (String) params.get("blockHash"));
+                                    (String) params.get("blockHash"),
+                                    1);
             case "xrGetTransaction" ->
                     getXRouterPacketManager()
                             .getXrGetTransaction(
@@ -1578,6 +1604,15 @@ public final class CoinInstance {
         return blocknetPeerGroup.getBestBlocknetPeer(currency);
     }
 
+    /**
+     * The live connection to the node that owns {@code pubkeyHex}, or null when it is not
+     * connected.
+     */
+    public BlocknetPeer getBlocknetPeer(String pubkeyHex) {
+        BlocknetPeerGroup group = blocknetPeerGroup;
+        return group == null ? null : group.getPeerByPubkey(pubkeyHex);
+    }
+
     public List<AddressBalance> getAddressKeyPairs() {
         return Collections.unmodifiableList(addressKeyPairs);
     }
@@ -1636,12 +1671,12 @@ public final class CoinInstance {
 
         // Without a session there is nothing to scan; the next onReady retries.
         ProviderPool pool = providerPool;
-        if (pool == null || pool.client() == null) {
+        if (pool == null || !pool.hasServing()) {
             LOGGER.fine("[coin-" + currency + "] Provider not connected, deferring discovery");
             return false;
         }
 
-        IssuedCountRecovery recovery = new IssuedCountRecovery(this, pool.client());
+        IssuedCountRecovery recovery = new IssuedCountRecovery(this, pool);
         int currentCount = configHelper.getAddressCount();
         int discoveredCount = recovery.recover(currentCount);
 
@@ -1711,7 +1746,7 @@ public final class CoinInstance {
      */
     public boolean isInstanceRunning() {
         ProviderPool pool = providerPool;
-        return pool != null && pool.client() != null;
+        return pool != null && pool.hasServing();
     }
 
     public static void setAddressDiscoveryEnabled(boolean enabled) {

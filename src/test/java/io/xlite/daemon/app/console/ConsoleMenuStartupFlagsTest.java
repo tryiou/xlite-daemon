@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.xlite.daemon.app.net.CoinSelection;
 import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
+import io.xlite.daemon.app.net.xcloud.XCloudTransport;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,10 +25,16 @@ import java.util.List;
  */
 class ConsoleMenuStartupFlagsTest {
 
+    @BeforeEach
+    void resetTransport() {
+        XCloudTransport.useP2p(false);
+    }
+
     @AfterEach
     void resetDiscoveryState() {
         DiscoveryService.getInstance().setFixedProviders(List.of());
         CoinSelection.selectAll();
+        XCloudTransport.useP2p(false);
     }
 
     @Test
@@ -105,5 +113,16 @@ class ConsoleMenuStartupFlagsTest {
                         });
 
         assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
+    }
+
+    @Test
+    void theP2pFlagIsConsumedAndSelectsTheP2pTransport() {
+        ConsoleMenu menu =
+                new ConsoleMenu(new String[] {"--xcloud-p2p", "--password", "test-password"});
+
+        List<String> walletArguments = menu.applyStartupFlags();
+
+        assertEquals(List.of("--password", "test-password"), walletArguments);
+        assertTrue(XCloudTransport.isP2p(), "the flag must reach the transport");
     }
 }

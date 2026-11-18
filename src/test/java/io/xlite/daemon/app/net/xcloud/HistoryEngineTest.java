@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -312,7 +313,7 @@ class HistoryEngineTest {
         assertReady(engine);
         assertTrue(engine.status().inSync());
 
-        client.indexHeight = 50;
+        client.indexHeight.set(50);
         engine.pollNow();
         assertFalse(engine.status().inSync(), "an index 50 blocks behind is not serving");
         engine.close();
@@ -336,7 +337,32 @@ class HistoryEngineTest {
     }
 
     @Test
-    void aRefusedPassMarksTheProviderThrottled() throws Exception {
+    void aReadyCallbackNeverReadsOnTheCallersThread() throws Exception {
+        client.putHistory(ADDRESS, ref("t1", 10));
+        client.putTransaction(receive("t1", 4.0));
+
+        HistoryEngine engine = engine();
+        engine.start();
+        sink.next();
+        assertReady(engine);
+
+        client.advanceTip();
+        client.readThreads.clear();
+        engine.onReady();
+        long deadline = System.currentTimeMillis() + 2000;
+        while (client.readThreads.isEmpty() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(2);
+        }
+
+        assertFalse(client.readThreads.isEmpty(), "the callback asked for no pass");
+        assertFalse(
+                client.readThreads.contains(Thread.currentThread()),
+                "the caller owns initialization; a network pass must not run on it");
+        engine.close();
+    }
+
+    @Test
+    void aRefusedPassIsRecordedAndRetried() throws Exception {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
@@ -350,12 +376,14 @@ class HistoryEngineTest {
         client.advanceTip();
         engine.pollNow();
 
-        assertEquals("HTTP 429: slow down", pool.throttled);
+        assertTrue(
+                engine.status().lastFailure().contains("slow down"),
+                "the refusal must be reported, not swallowed");
         engine.close();
     }
 
     @Test
-    void noReadyProviderSchedulesARetry() throws Exception {
+    void thePoolIsAskedToProbeWhenNothingCanServe() throws Exception {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
@@ -472,8 +500,6 @@ class HistoryEngineTest {
 
     private static final class FakePool extends ProviderPool {
         private final XCloudClient client;
-        private volatile String throttled;
-        private volatile String failed;
         private volatile boolean available = true;
         private volatile boolean probed;
 
@@ -483,23 +509,21 @@ class HistoryEngineTest {
         }
 
         @Override
-        public XCloudClient client() {
-            return available ? client : null;
+        public <T> T read(Operation<T> operation) throws XCloudException {
+            if (!available) {
+                throw new XCloudException(0, 0, "no provider", null);
+            }
+            return operation.run(client);
+        }
+
+        @Override
+        public boolean hasServing() {
+            return available;
         }
 
         @Override
         public void probeIfNeeded() {
             probed = true;
-        }
-
-        @Override
-        public void markPrimaryThrottled(String reason) {
-            throttled = reason;
-        }
-
-        @Override
-        public void markPrimaryFailed(String reason) {
-            failed = reason;
         }
 
         @Override
@@ -520,9 +544,10 @@ class HistoryEngineTest {
 
         private volatile XCloudException failure;
         private volatile int tip = 100;
-        private volatile int indexHeight = 100;
+        private final AtomicInteger indexHeight = new AtomicInteger(100);
         private final AtomicInteger fetchCalls = new AtomicInteger();
         private final AtomicInteger batchCalls = new AtomicInteger();
+        private final Set<Thread> readThreads = ConcurrentHashMap.newKeySet();
         private volatile List<String> lastFetched = List.of();
 
         private FakeClient() {
@@ -531,7 +556,7 @@ class HistoryEngineTest {
 
         /** Moves the index tip, which is what makes a pass read the addresses again. */
         private void advanceTip() {
-            indexHeight++;
+            indexHeight.incrementAndGet();
         }
 
         private void putHistory(LegacyAddress address, TxRef... refs) {
@@ -552,13 +577,14 @@ class HistoryEngineTest {
 
         @Override
         public JsonElement electrum(String method, JsonArray params) throws XCloudException {
+            readThreads.add(Thread.currentThread());
             XCloudException current = failure;
             if (current != null) {
                 throw current;
             }
             if ("blockchain.headers.subscribe".equals(method)) {
                 JsonObject header = new JsonObject();
-                header.addProperty("height", indexHeight);
+                header.addProperty("height", indexHeight.get());
                 return header;
             }
             throw new XCloudException(0, 0, "unexpected call " + method, null);

@@ -25,8 +25,8 @@ public final class XRouterReply {
 
     /** Parses a reply payload; a payload that is not JSON is kept as a plain string. */
     public static XRouterReply of(String payload) {
-        if (payload == null) {
-            return new XRouterReply(null, null);
+        if (payload == null || payload.isEmpty()) {
+            return new XRouterReply(payload, null);
         }
         try {
             return new XRouterReply(payload, JsonParser.parseString(payload));

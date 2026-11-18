@@ -138,6 +138,9 @@ public final class XRouterMessage extends Message {
         if (writeReplyPayload(command, stream)) {
             return;
         }
+        if (writeQueryPayload(command, stream)) {
+            return;
+        }
         if (writeBlockPayload(command, stream)) {
             return;
         }
@@ -174,11 +177,6 @@ public final class XRouterMessage extends Message {
                 Utils.uint32ToByteStreamLE(1, stream); // param count
                 writeField(stream, "blockId");
             }
-            case "xrGetBlock" -> {
-                writeCurrencyAndPaymentTx(stream);
-                Utils.uint32ToByteStreamLE(1, stream); // param count
-                writeField(stream, "blockHash");
-            }
             case "xrGetTransaction" -> {
                 writeCurrencyAndPaymentTx(stream);
                 Utils.uint32ToByteStreamLE(1, stream); // param count
@@ -188,6 +186,35 @@ public final class XRouterMessage extends Message {
                 writeCurrencyAndPaymentTx(stream);
                 Utils.uint32ToByteStreamLE(1, stream); // param count
                 writeField(stream, "transaction");
+            }
+            default -> {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** The commands whose body carries more than one fixed field. */
+    private boolean writeQueryPayload(String command, OutputStream stream) throws IOException {
+        switch (command) {
+            case "xrGetRawMempool" -> {
+                writeCurrencyAndPaymentTx(stream);
+                Utils.uint32ToByteStreamLE(1, stream);
+                writeField(stream, "verbose");
+            }
+            case "xrGetBlock" -> {
+                writeCurrencyAndPaymentTx(stream);
+                Utils.uint32ToByteStreamLE(2, stream);
+                writeField(stream, "blockHash");
+                writeField(stream, "verbosity");
+            }
+            case "xrGetTransactions" -> {
+                writeCurrencyAndPaymentTx(stream);
+                List<?> txids = (List<?>) parsedData.get("txids");
+                Utils.uint32ToByteStreamLE(txids.size(), stream);
+                for (Object txid : txids) {
+                    writeNulTerminated(stream, (String) txid);
+                }
             }
             default -> {
                 return false;

@@ -10,6 +10,7 @@ import io.xlite.daemon.app.net.discovery.DiscoveryPeer;
 import io.xlite.daemon.app.net.discovery.DiscoveryService;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoints;
+import io.xlite.daemon.app.net.xcloud.XCloudTransport;
 import io.xlite.daemon.app.util.CoinConfigEnsurer;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.SecureTokens;
@@ -105,33 +106,59 @@ public class ConsoleMenu {
      * command line.
      */
     List<String> applyStartupFlags() {
-        List<String> walletArguments = new ArrayList<>();
-        List<ProviderEndpoint> providers = new ArrayList<>();
-        List<String> coins = new ArrayList<>();
+        StartupFlags flags = new StartupFlags();
         for (int index = 0; index < arguments.length; index++) {
-            String argument = arguments[index];
-            switch (argument) {
-                case "--enablerpcandconfigure" -> {
-                    autoGenerateRPCConfig();
-                    System.exit(0);
-                }
-                case "--addnode" -> index = addDiscoveryNode(arguments, index);
-                case "--noseed" -> DiscoveryService.getInstance().setUseDefaultSeeds(false);
-                case "--provider" -> index = addProvider(arguments, index, providers);
-                case "--coins" -> index = addCoins(arguments, index, coins);
-                case "--blockchain-configuration-files" ->
-                        index = consumeConfigSourceValue(arguments, index);
-                default -> walletArguments.add(argument);
+            int consumed = consumeStartupFlag(index, flags);
+            if (consumed >= 0) {
+                index = consumed;
             }
         }
-        if (!providers.isEmpty()) {
-            DiscoveryService.getInstance().setFixedProviders(providers);
+        if (!flags.providers.isEmpty()) {
+            DiscoveryService.getInstance().setFixedProviders(flags.providers);
         }
-        if (!coins.isEmpty()) {
-            CoinSelection.select(coins);
+        if (!flags.coins.isEmpty()) {
+            CoinSelection.select(flags.coins);
         }
         applyDiscoveryEnvironment();
-        return walletArguments;
+        return flags.walletArguments;
+    }
+
+    /** The values the startup flags collect, so the loop holds no state of its own. */
+    private static final class StartupFlags {
+        private final List<String> walletArguments = new ArrayList<>();
+        private final List<ProviderEndpoint> providers = new ArrayList<>();
+        private final List<String> coins = new ArrayList<>();
+    }
+
+    /**
+     * Applies the flag at {@code index}.
+     *
+     * @return the index of its last value, or -1 when the argument is a wallet action
+     */
+    private int consumeStartupFlag(int index, StartupFlags flags) {
+        return switch (arguments[index]) {
+            case "--enablerpcandconfigure" -> {
+                autoGenerateRPCConfig();
+                System.exit(0);
+                yield index;
+            }
+            case "--addnode" -> addDiscoveryNode(arguments, index);
+            case "--noseed" -> {
+                DiscoveryService.getInstance().setUseDefaultSeeds(false);
+                yield index;
+            }
+            case "--xcloud-p2p" -> {
+                XCloudTransport.useP2p(true);
+                yield index;
+            }
+            case "--provider" -> addProvider(arguments, index, flags.providers);
+            case "--coins" -> addCoins(arguments, index, flags.coins);
+            case "--blockchain-configuration-files" -> consumeConfigSourceValue(arguments, index);
+            default -> {
+                flags.walletArguments.add(arguments[index]);
+                yield -1;
+            }
+        };
     }
 
     /**
@@ -855,6 +882,9 @@ public class ConsoleMenu {
                 + " source\n"
                 + "                             Example: --blockchain-configuration-files"
                 + " <path-or-url>\n"
+                + "  --xcloud-p2p               Read chain data over the service node's own"
+                + " XRouter\n"
+                + "                             connection instead of its HTTP surface\n"
                 + "  --version                  Display the version\n"
                 + "  --createdefaultwallet     Create a default wallet\n"
                 + "  --createwalletmnemonic    Create a wallet with a mnemonic\n"
