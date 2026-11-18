@@ -86,4 +86,60 @@ class XRouterConfigurationTest {
         assertTrue(config.getSupportedWallets().isEmpty());
         assertEquals(0.0, config.commandFee("xrGetBlockCount", "BLOCK"));
     }
+
+    @Test
+    void readsTheSpacingTheNodePublished() {
+        XRouterConfiguration config =
+                new XRouterConfiguration(
+                        """
+                        [Main]
+                        host=sn.example.org
+                        wallets=BLOCK
+                        port=55744
+                        timeout=30
+                        clientrequestlimit=50
+                        """);
+
+        config.parseConfig();
+
+        assertEquals(50, config.getClientRequestLimit());
+    }
+
+    @Test
+    void aNodeThatPublishedNoSpacingIsUndeclaredRatherThanZero() {
+        XRouterConfiguration config =
+                new XRouterConfiguration("[Main]\nwallets=BLOCK\ntimeout=30\n");
+
+        config.parseConfig();
+
+        assertEquals(
+                XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT,
+                config.getClientRequestLimit(),
+                "absent must stay distinguishable from a node that published 0");
+    }
+
+    @Test
+    void aPluginThatDeclaredItsOwnSpacingKeepsIt() {
+        XRouterConfiguration.XRouterPluginConfiguration plugin =
+                new XRouterConfiguration.XRouterPluginConfiguration(
+                        "adapter", "parameters=string,string\nclientrequestlimit=200\n");
+
+        plugin.parsePluginConfig();
+
+        assertEquals(200, plugin.getClientRequestLimit());
+    }
+
+    @Test
+    void aPluginThatDeclaredNoSpacingFallsBackToMain() {
+        XRouterConfiguration.XRouterPluginConfiguration plugin =
+                new XRouterConfiguration.XRouterPluginConfiguration(
+                        "adapter", "parameters=string,string\nfee=0\n");
+
+        plugin.parsePluginConfig();
+
+        assertEquals(
+                XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT,
+                plugin.getClientRequestLimit(),
+                "the node falls back to [Main] when the plugin file is silent");
+    }
 }

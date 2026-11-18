@@ -17,7 +17,9 @@ import java.util.logging.Logger;
 public class XRouterConfiguration {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
-    private static final int DEFAULT_CLIENT_REQUEST_LIMIT = 100;
+
+    /** What a node that declared no limit means: the node itself reads {@code <= 0} as no limit. */
+    public static final int UNDECLARED_CLIENT_REQUEST_LIMIT = -1;
 
     private final String rawXRouterConfig;
     private final HashMap<String, Double> feeMap = new HashMap<>();
@@ -28,6 +30,7 @@ public class XRouterConfiguration {
     private String host;
     private int port;
     private boolean tls;
+    private int clientRequestLimit = UNDECLARED_CLIENT_REQUEST_LIMIT;
 
     private static final Map<String, Class<?>> PLUGIN_PARAM_TYPES =
             Map.of(
@@ -51,7 +54,7 @@ public class XRouterConfiguration {
 
         private final List<Class> paramTypes = new ArrayList<>();
         private final Map<String, String> settings = new HashMap<>();
-        private int clientRequestLimit = DEFAULT_CLIENT_REQUEST_LIMIT;
+        private int clientRequestLimit = UNDECLARED_CLIENT_REQUEST_LIMIT;
 
         public XRouterPluginConfiguration(String pluginName, String rawPluginConfig) {
             this.pluginName = pluginName;
@@ -76,8 +79,8 @@ public class XRouterConfiguration {
             }
             clientRequestLimit =
                     properties.containsKey("clientrequestlimit")
-                            ? Integer.parseInt(properties.getProperty("clientrequestlimit"))
-                            : DEFAULT_CLIENT_REQUEST_LIMIT;
+                            ? Integer.parseInt(properties.getProperty("clientrequestlimit").trim())
+                            : UNDECLARED_CLIENT_REQUEST_LIMIT;
             logParsedConfig();
         }
 
@@ -198,6 +201,7 @@ public class XRouterConfiguration {
         host = configuredHost == null ? null : configuredHost.trim();
         port = parseInt(main, "port");
         tls = parseBoolean(main, "tls");
+        clientRequestLimit = parseInt(main, "clientrequestlimit", UNDECLARED_CLIENT_REQUEST_LIMIT);
 
         for (Map.Entry<String, Properties> entry : properties.entrySet()) {
             String fee = (String) entry.getValue().get("fee");
@@ -230,15 +234,19 @@ public class XRouterConfiguration {
     }
 
     private static int parseInt(Properties properties, String key) {
+        return parseInt(properties, key, 0);
+    }
+
+    private static int parseInt(Properties properties, String key, int missing) {
         String value = (String) properties.get(key);
         if (value == null) {
-            return 0;
+            return missing;
         }
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
             LOGGER.warning("[xrouter-config] Invalid " + key + " value '" + value + "'");
-            return 0;
+            return missing;
         }
     }
 
@@ -278,6 +286,14 @@ public class XRouterConfiguration {
 
     public boolean isTls() {
         return tls;
+    }
+
+    /**
+     * The per-command spacing this node published in {@code [Main]}, or {@link
+     * #UNDECLARED_CLIENT_REQUEST_LIMIT} when it published none.
+     */
+    public int getClientRequestLimit() {
+        return clientRequestLimit;
     }
 
     /**

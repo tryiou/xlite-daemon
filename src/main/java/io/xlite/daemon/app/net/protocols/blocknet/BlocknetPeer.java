@@ -7,6 +7,7 @@ import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
 
 import io.xlite.daemon.app.Version;
+import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnBlocksDownloadedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerConnectedEventListener;
@@ -17,6 +18,7 @@ import io.xlite.daemon.app.net.xrouter.XRouterCommandUtils;
 import io.xlite.daemon.app.net.xrouter.XRouterInitialMessagesSentListener;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterMessageSerializer;
+import io.xlite.daemon.app.net.xrouter.XRouterPacer;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
 import org.bitcoinj.core.AbstractBlockChain;
@@ -88,9 +90,10 @@ public class BlocknetPeer extends PeerSocketHandler {
     private AbstractBlockChain blockChain;
 
     private BlocknetSeed blocknetSeed;
-    private XRouterConfiguration xRouterConfiguration;
-    private final ArrayList<XRouterConfiguration.XRouterPluginConfiguration> pluginConfigurations =
-            new ArrayList<>();
+    private volatile XRouterConfiguration xRouterConfiguration;
+
+    private final CopyOnWriteArrayList<XRouterConfiguration.XRouterPluginConfiguration>
+            pluginConfigurations = new CopyOnWriteArrayList<>();
     private final AtomicBoolean haveConfig = new AtomicBoolean(false);
 
     private CopyOnWriteArrayList<XRouterMessage> messagesPendingReply =
@@ -120,6 +123,28 @@ public class BlocknetPeer extends PeerSocketHandler {
     private VersionMessage peerVersionMessage = null;
     private final VersionMessage ourVersionMessage;
     private CopyOnWriteArrayList<Wallet> wallets = new CopyOnWriteArrayList<>();
+
+    /** The node that delivered this connection's ping, or null until one arrives. */
+    private volatile ServiceNodePing serviceNode;
+
+    /** Holds every XRouter send to this node's advertised per-command spacing. */
+    private XRouterPacer pacer = new XRouterPacer();
+
+    /**
+     * Test seam: a peer test supplies a pacer whose clock it drives, so spacing costs no wall time.
+     */
+    void usePacer(XRouterPacer value) {
+        this.pacer = value;
+    }
+
+    /** The node's own window for a second config request; it scores one inside as misbehaviour. */
+    private static final int CONFIG_REQUEST_INTERVAL_MILLIS = 10_000;
+
+    /**
+     * The node measures arrival on its own clock, so a sender that spaces at exactly its window
+     * still lands inside it. Every published window is spaced at this multiple.
+     */
+    private static final int SPACING_MARGIN = 2;
 
     private final SettableFuture<BlocknetPeer> connectionOpenFuture = SettableFuture.create();
     private final SettableFuture<BlocknetPeer> incomingVersionHandshakeFuture =
@@ -314,20 +339,15 @@ public class BlocknetPeer extends PeerSocketHandler {
         }
 
         if (message instanceof XRouterMessage) {
+            XRouterMessage xrouter = (XRouterMessage) message;
             try {
-                ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-                xRouterMessageSerializer.serialize(message, outputStream);
-                LOGGER.finer(
-                        "[blocknet-peer] DEBUG: Sending XRouter message. Actual length (excluding"
-                                + " network header) is "
-                                + (outputStream.size() - BlocknetPacketHeader.HEADER_LENGTH - 4)
-                                + " bytes.");
-                ListenableFuture future = writeTarget.writeBytes(outputStream.toByteArray());
-
-                messagesPendingReply.add((XRouterMessage) message);
+                XRouterPacer.Key key = XRouterPacer.keyOf(xrouter);
+                ListenableFuture future =
+                        pacer.send(key.fq(), xrouterLimitMillis(key), () -> write(xrouter));
+                messagesPendingReply.add(xrouter);
                 LOGGER.finer(
                         "[blocknet-peer] DEBUG: Added UUID "
-                                + ((XRouterMessage) message).getXRouterHeader().getUUID()
+                                + xrouter.getXRouterHeader().getUUID()
                                 + " to pending reply list.");
                 return future;
             } catch (IOException e) {
@@ -346,6 +366,18 @@ public class BlocknetPeer extends PeerSocketHandler {
         }
 
         return Futures.immediateFuture(null);
+    }
+
+    /** Serializes one XRouter packet and hands it to the socket; only the pacer calls this. */
+    private ListenableFuture write(XRouterMessage message) throws IOException {
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        xRouterMessageSerializer.serialize(message, outputStream);
+        LOGGER.finer(
+                "[blocknet-peer] DEBUG: Sending XRouter message. Actual length (excluding"
+                        + " network header) is "
+                        + (outputStream.size() - BlocknetPacketHeader.HEADER_LENGTH - 4)
+                        + " bytes.");
+        return writeTarget.writeBytes(outputStream.toByteArray());
     }
 
     /**
@@ -559,9 +591,9 @@ public class BlocknetPeer extends PeerSocketHandler {
                 getOriginalXRouterMessage(message.getXRouterHeader().getUUID());
         if (original == null) {
             LOGGER.finer(
-                    "[blocknet-peer] ERROR: Unexpected UUID in reply message! Perhaps the server"
-                            + " thinks we sent a packet that we didn't send?");
-            throw new ProtocolException("Unexpected UUID in reply message");
+                    "[blocknet-peer] ignoring a reply for a request that is no longer pending: "
+                            + message.getXRouterHeader().getUUID());
+            return;
         }
 
         int removed = removeUUIDFromPendingReplyList(message.getXRouterHeader().getUUID());
@@ -878,7 +910,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             XRouterConfiguration.XRouterPluginConfiguration pluginConfig =
                     new XRouterConfiguration.XRouterPluginConfiguration(plugin, rawPluginConfig);
             pluginConfig.parsePluginConfig();
-            getPluginConfigurations().add(pluginConfig);
+            pluginConfigurations.add(pluginConfig);
         }
     }
 
@@ -924,6 +956,35 @@ public class BlocknetPeer extends PeerSocketHandler {
         return xRouterConfiguration;
     }
 
+    /**
+     * The spacing this node asked for on {@code key}, resolved as the node resolves it: a plugin's
+     * own declaration when it made one, else the {@code [Main]} value, else no limit at all.
+     */
+    int xrouterLimitFor(XRouterPacer.Key key) {
+        int main =
+                xRouterConfiguration == null
+                        ? XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT
+                        : xRouterConfiguration.getClientRequestLimit();
+        if (key.plugin() != null) {
+            XRouterConfiguration.XRouterPluginConfiguration plugin = getPluginConfig(key.plugin());
+            if (plugin != null
+                    && plugin.getClientRequestLimit()
+                            != XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT) {
+                return plugin.getClientRequestLimit();
+            }
+        }
+        return main;
+    }
+
+    /** The interval a command must leave before the next one on the same key. */
+    int xrouterLimitMillis(XRouterPacer.Key key) {
+        if (XRouterPacer.GET_CONFIG.equals(key.fq())) {
+            return CONFIG_REQUEST_INTERVAL_MILLIS * SPACING_MARGIN;
+        }
+        int published = xrouterLimitFor(key);
+        return published <= 0 ? published : published * SPACING_MARGIN;
+    }
+
     /** A read-only view of the plugins this peer advertised. */
     public List<XRouterConfiguration.XRouterPluginConfiguration> getPluginConfigurations() {
         return Collections.unmodifiableList(pluginConfigurations);
@@ -955,5 +1016,17 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     public void setHasRequiredPlugins(boolean hasRequiredPlugins) {
         this.hasRequiredPlugins = hasRequiredPlugins;
+    }
+
+    /** The node that delivered this connection's ping, or null until one arrives. */
+    public ServiceNodePing getServiceNode() {
+        return serviceNode;
+    }
+
+    /** Records the node behind this connection; later pings from the same node are ignored. */
+    public void setServiceNode(ServiceNodePing ping) {
+        if (this.serviceNode == null) {
+            this.serviceNode = ping;
+        }
     }
 }

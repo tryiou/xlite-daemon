@@ -41,7 +41,10 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -73,12 +76,36 @@ public class BlocknetPeerGroup {
     private static final int MAX_RECONNECTS_PER_HOUR = 30;
     private static final long RECONNECT_INTERVAL_SECONDS = 2;
 
+    /**
+     * A config request is retried on the reconnect tick, never sooner; it outlasts the node's own
+     * window.
+     */
+    static final int CONFIG_RETRY_INTERVAL_MILLIS = 60_000;
+
+    /**
+     * How many times one connection is asked for its config before it is left to the reconnect
+     * path.
+     */
+    static final int MAX_CONFIG_REQUESTS = 3;
+
     private CoinInstance blocknetInstance;
     private BlocknetNetworkParameters blocknetNetworkParameters;
     private BlockChain blockChain;
     private ArrayList<BlocknetSeed> blocknetSeeds;
 
     private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
+
+    /** Peers whose config-reply listener is attached, so a retry reuses it. */
+    private final Set<BlocknetPeer> configListeners = ConcurrentHashMap.newKeySet();
+
+    /**
+     * When each peer was last asked for its config, so a retry never lands inside the node's
+     * window.
+     */
+    private final Map<BlocknetPeer, Long> lastConfigRequest = new ConcurrentHashMap<>();
+
+    /** How many config requests each connection has had, so a silent node is not asked forever. */
+    private final Map<BlocknetPeer, Integer> configRequests = new ConcurrentHashMap<>();
 
     private final Runnable onServiceNodePing;
 
@@ -284,24 +311,25 @@ public class BlocknetPeerGroup {
 
     private BlocknetPeer getBestConnectedPeer(String currency) {
         return getConnectedPeers().stream()
-                .filter(e ->
-                        (e.getHaveConfig().get() || e.pastConnectionSuccess())
-                                && e.getxRouterConfiguration()
-                                        .getSupportedWallets()
-                                        .contains(currency.toUpperCase()))
-                .min(Comparator.comparing(e -> e.getMessagesPendingReply().size()))
+                .filter(peer -> advertises(peer, currency))
+                .min(Comparator.comparing(peer -> peer.getMessagesPendingReply().size()))
                 .orElse(null);
     }
 
     private BlocknetPeer getBestPendingPeer(String currency) {
         return getPendingPeers().stream()
-                .filter(e ->
-                        (e.getHaveConfig().get() || e.pastConnectionSuccess())
-                                && e.getxRouterConfiguration()
-                                        .getSupportedWallets()
-                                        .contains(currency.toUpperCase()))
-                .min(Comparator.comparing(e -> e.getMessagesPendingReply().size()))
+                .filter(peer -> advertises(peer, currency))
+                .min(Comparator.comparing(peer -> peer.getMessagesPendingReply().size()))
                 .orElse(null);
+    }
+
+    /** Whether the node behind {@code peer} advertised this coin in the ping it delivered. */
+    private static boolean advertises(BlocknetPeer peer, String currency) {
+        if (currency == null || !peer.getHaveConfig().get()) {
+            return false;
+        }
+        ServiceNodePing ping = peer.getServiceNode();
+        return ping != null && ping.advertises(currency);
     }
 
     public BlocknetPeer getBestBlocknetPeer(String currency) {
@@ -312,6 +340,25 @@ public class BlocknetPeerGroup {
         }
 
         return bestConnectedPeer;
+    }
+
+    /** The live connection whose node delivered the ping for {@code pubkeyHex}, or null. */
+    public BlocknetPeer getPeerByPubkey(String pubkeyHex) {
+        if (pubkeyHex == null) {
+            return null;
+        }
+        BlocknetPeer found = findByPubkey(getConnectedPeers(), pubkeyHex);
+        return found != null ? found : findByPubkey(getPendingPeers(), pubkeyHex);
+    }
+
+    private static BlocknetPeer findByPubkey(List<BlocknetPeer> candidates, String pubkeyHex) {
+        for (BlocknetPeer peer : candidates) {
+            ServiceNodePing ping = peer.getServiceNode();
+            if (ping != null && pubkeyHex.equalsIgnoreCase(ping.pubkeyHex())) {
+                return peer;
+            }
+        }
+        return null;
     }
 
     public List<BlocknetPeer> getConnectedPeers() {
@@ -332,7 +379,7 @@ public class BlocknetPeerGroup {
         }
     }
 
-    private boolean handleServiceNodeMessage(ServiceNodeMessage message) {
+    private boolean handleServiceNodeMessage(BlocknetPeer peer, ServiceNodeMessage message) {
         String command = message.getCommand().toLowerCase(Locale.ROOT);
         if (!"snr".equals(command) && !"snp".equals(command) && !"snlp".equals(command)) {
             return false;
@@ -341,16 +388,22 @@ public class BlocknetPeerGroup {
         if (ping == null) {
             return true;
         }
+        peer.setServiceNode(ping);
         LOGGER.fine(
                 "[discovery] ping from "
                         + ping.pubkeyHex()
                         + " host="
                         + ping.host()
                         + ":"
-                        + ping.port());
+                        + ping.port()
+                        + " xrouterversion="
+                        + ping.xrouterVersion());
         if (onServiceNodePing != null) {
             onServiceNodePing.run();
         }
+        // The ping is the only source of the peer's XRouter version, so the config handshake
+        // starts here rather than at version completion.
+        sendInitialXRouterMessages(peer);
         return true;
     }
 
@@ -364,11 +417,46 @@ public class BlocknetPeerGroup {
     }
 
     private void sendInitialXRouterMessages(BlocknetPeer peer) {
-        if (peer.getHaveConfig().get()) {
+        requestConfig(peer, System.currentTimeMillis());
+    }
+
+    /**
+     * Asks the peers that have not answered {@code xrGetConfig} again, on the reconnect tick.
+     *
+     * <p>A ping starts the handshake once, but a reply can be lost and a node can answer without a
+     * configuration. Neither is evidence the node cannot serve, so the request is repeated at an
+     * interval longer than the node's own window, and stops at a bound that leaves the rest to the
+     * reconnect path rather than pestering a silent node forever.
+     *
+     * @param candidates the peers worth asking
+     * @param nowMillis the instant this tick runs at
+     */
+    void retryConfigHandshakes(List<BlocknetPeer> candidates, long nowMillis) {
+        for (BlocknetPeer peer : candidates) {
+            requestConfig(peer, nowMillis);
+        }
+    }
+
+    private void requestConfig(BlocknetPeer peer, long nowMillis) {
+        ServiceNodePing ping = peer.getServiceNode();
+        if (peer.getHaveConfig().get() || ping == null || !ping.speaksXRouter()) {
             return;
         }
-
-        LOGGER.finer("[blocknet-peer-group] Sending initial XRouter messages!");
+        Long last = lastConfigRequest.get(peer);
+        if (last != null && nowMillis - last < CONFIG_RETRY_INTERVAL_MILLIS) {
+            return;
+        }
+        int asked = configRequests.merge(peer, 1, Integer::sum);
+        if (asked > MAX_CONFIG_REQUESTS) {
+            LOGGER.info(
+                    "[blocknet] peer "
+                            + peer.getAddress()
+                            + " still has no XRouter config after "
+                            + MAX_CONFIG_REQUESTS
+                            + " request(s); leaving it to the reconnect path");
+            return;
+        }
+        lastConfigRequest.put(peer, nowMillis);
 
         CoinInstance activeBlocknetNetwork = blocknetInstance;
         XRouterPacketManager.XRouterRequest request =
@@ -380,8 +468,10 @@ public class BlocknetPeerGroup {
         XRouterMessage configMessage =
                 activeBlocknetNetwork.getXRouterPacketManager().getXrGetConfig(request, "self");
 
-        peer.addXRouterMessageReceivedEventListener((message, original) ->
-                handleInitialXRouterReply(peer, activeBlocknetNetwork, message, original));
+        if (configListeners.add(peer)) {
+            peer.addXRouterMessageReceivedEventListener((message, original) ->
+                    handleInitialXRouterReply(peer, activeBlocknetNetwork, message, original));
+        }
 
         sendMessage(peer, configMessage);
     }
@@ -428,8 +518,8 @@ public class BlocknetPeerGroup {
             }
             setXRouterConfig(peer, replyJson);
         } catch (RuntimeException e) {
-            LOGGER.warning(
-                    "[blocknet] Error processing XRouter config/plugin list" + e.getMessage());
+            LOGGER.log(Level.WARNING, "[blocknet] unreadable XRouter config from peer", e);
+            return;
         }
         markConfigReceived(peer, activeBlocknetNetwork);
     }
@@ -572,7 +662,7 @@ public class BlocknetPeerGroup {
             peer.addPreMessageReceivedEventListener((thisPeer, message) -> {
                 LOGGER.finer("[blocknet-peer] Message received from peer: " + peer.getAddress());
                 if (message instanceof ServiceNodeMessage serviceNodeMessage
-                        && handleServiceNodeMessage(serviceNodeMessage)) {
+                        && handleServiceNodeMessage(peer, serviceNodeMessage)) {
                     return null;
                 }
                 if (message instanceof XRouterMessage) {
@@ -610,15 +700,6 @@ public class BlocknetPeerGroup {
                         }
                     });
 
-            if (!peer.getHaveConfig().get()) {
-                if (blocknetInstance.getXRouterPacketManager() != null) {
-                    sendInitialXRouterMessages(peer);
-                    LOGGER.finer(
-                            "[blocknet-peer-group] Sent initial messages to peer: "
-                                    + peer.getAddress());
-                }
-            }
-
             peer.getBlocknetSeed().resetCounters();
             setActiveConnectionCount(peers.size());
         } finally {
@@ -637,6 +718,9 @@ public class BlocknetPeerGroup {
             }
 
             peer.setHaveConfig(false);
+            configListeners.remove(peer);
+            lastConfigRequest.remove(peer);
+            configRequests.remove(peer);
 
             BlocknetSeed blocknetSeed = peer.getBlocknetSeed();
             blocknetSeed.incrementFailCounter();
@@ -659,6 +743,7 @@ public class BlocknetPeerGroup {
                             + " peers...");
 
             try {
+                retryConfigHandshakes(getConnectedPeers(), System.currentTimeMillis());
                 for (BlocknetSeed blocknetSeed : blocknetSeeds) {
                     if (blocknetSeed.isActivePeer()) {
                         continue;
