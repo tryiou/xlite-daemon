@@ -14,32 +14,41 @@ commands, gates, style, and conventions.
   from `/xrs/adapter` on that same service node. There is no base URL setting.
   `--addnode` adds P2P peers and `--noseed` suppresses the built-in seed list.
 - **Provider pool per coin.** Every discovered endpoint is probed through
-  `/xrs/adapter` (`server.features` for the coin's identity, then the tip); one
-  primary serves history, unspents, transactions, blocks and the tip, and the
-  rest stay warm as standbys. A probe runs only when a reader needs a primary
-  and none is ready, and a failed read demotes the primary, so a healthy primary
-  is never re-probed and an idle wallet sends nothing. Broadcasts go to every
-  healthy provider. Genesis is agreed by quorum; a weak or unverified set is
-  served and reported, never hidden.
+  `/xrs/adapter` (`server.features` for the coin's identity, then the tip). A
+  provider serves history, unspents, transactions, blocks and the tip when its
+  probe is ready, its genesis matches the one the providers agree on, and its
+  index tip is within six blocks of the highest reported. Reads rotate across
+  every serving provider, so no node is singled out. A probe runs only when a
+  reader needs a provider and none is serving; a failed read moves the call to
+  the next provider and asks the failed one to re-probe, so one timeout never
+  takes a provider out of service and an idle wallet sends nothing. A provider
+  that refuses a call for exceeding its rate limit stays out until the window it
+  named resets. A broadcast goes to the one provider the rotation picked. Genesis
+  is agreed by quorum; a weak or unverified set is served and reported, never
+  hidden.
 - **XRouter is the chain-data path.** The wallet reads and writes chain data
   through the service node's HTTP `/xr` routes and reads the index through
-  `/xrs/adapter`; there is no WebSocket and no ElectrumX transport. The adapter
-  is a protocol bridge: the daemon speaks stock ElectrumX verbs and the adapter
-  adds the coin's session. History is read through, not polled on a timer — a
-  read serves the current snapshot and asks for one coalesced pass, which reads
-  the index tip first and stops when it has not moved. The Blocknet P2P layer
-  discovers service nodes; the XRouter-over-p2p client layer
-  (`net/xrouter`) is the transport being brought up, so its code is live, not
-  dormant.
+  `/xrs/adapter`; there is no WebSocket and no ElectrumX transport. An XRouter
+  endpoint reached over the node's own P2P connection is an opt-in second
+  transport (`--xcloud-p2p`). The adapter is a protocol bridge: the daemon
+  speaks stock ElectrumX verbs and the adapter adds the coin's session. History
+  is read through, not polled on a timer — a read serves the current snapshot and
+  asks for one coalesced pass, which reads the index tip first and stops when it
+  has not moved. The Blocknet P2P layer discovers service nodes; the
+  XRouter-over-p2p client layer (`net/xrouter`) is the transport being brought
+  up, so its code is live, not dormant. Its packet carries the protocol version
+  the peer published in its ping, and only a peer that published version 51 is
+  sent one; the config handshake waits for that ping.
 - **No local chain.** SPV/p2p chain startup is not part of the wallet path. Do
   not reintroduce a block store as a data source.
 - **Local startup.** Wallets and listeners come up without waiting for the
   provider. The master endpoint starts after the coin-init pass or its timeout.
-- **Readiness is per method.** `isInstanceRunning()` reflects the provider
-  pool's primary. Wallet-local methods always answer; chain-data methods are
-  gated while the pool has no ready provider. History is reported separately, and
-  `historystatus` is local, so it answers while the provider is down — which is
-  why it is also what asks for a pass, and how a caller drives recovery.
+- **Readiness is per method.** `isInstanceRunning()` reflects whether the
+  provider pool can serve the coin right now. Wallet-local methods always answer;
+  chain-data methods are gated while no provider can serve. History is reported
+  separately, and `historystatus` is local, so it answers while the provider is
+  down — which is why it is also what asks for a pass, and how a caller drives
+  recovery.
 - **Recovery is autonomous.** A pass that finds no ready provider probes and
   keeps a retry pending, so the engine recovers when the provider returns without
   a reader or a restart. The retry backs off with jitter and never waits less

@@ -162,22 +162,36 @@ supplies the node's XRouter host, port, TLS flag and advertised wallets.
 Each coin then talks HTTP to a discovered endpoint: chain data through
 `/xr/<TICKER>/…` and the address index through `/xrs/adapter`. Every discovered
 endpoint is probed through `/xrs/adapter` — `server.features` for the coin's
-genesis and `blockchain.headers.subscribe` for the index tip; one primary serves
-the coin and the others stay warm as standbys. A probe runs only when a reader
-needs a primary and none is ready, and a failed read demotes the primary, so a
-healthy primary is never re-probed and an idle wallet sends nothing. A
-transaction broadcast goes to every healthy provider. The advertised wallet
-list is a hint; a successful probe is what proves a coin is served. TLS-only
-nodes are skipped until certificate verification exists.
+genesis and `blockchain.headers.subscribe` for the index tip. A provider serves
+the coin when its probe is ready, its genesis matches the one the providers
+agree on, and its index tip is within six blocks of the highest tip reported.
+Reads rotate across every serving provider, so load is spread and no node is
+singled out. A probe runs only when a reader needs a provider and none is
+serving; a failed read moves the call to the next provider and asks the failed
+one to re-probe, so one timeout never takes a provider out of service and an idle
+wallet sends nothing. A provider that refuses a call for exceeding its rate limit
+is kept out until the window it named resets. A transaction broadcast goes to the
+one provider the rotation picked. The advertised wallet list is a hint; a
+successful probe is what proves a coin is served. TLS-only nodes are skipped
+until certificate verification exists.
+
+An XRouter endpoint reachable over the node's own P2P connection is a second
+transport, chosen with `--xcloud-p2p`. It answers the same reads, and the packet
+it sends carries the protocol version the peer announced in its ping. A
+discovered node is only read over P2P when it announced version 51, the version
+this wallet speaks; a node on another version is named in the log and skipped,
+because it would answer the packet with `BAD_VERSION`. An endpoint named with
+`--provider` is used as given.
 
 Genesis hashes are compared across providers. Three or more need a two-thirds
 majority; one provider is reported as unverified and two as weak, and are still
-served. A provider on another chain is never promoted.
+served. A provider on another chain is never served.
 
 | Purpose | Flag | Environment |
 |---|---|---|
 | Add a discovery peer | `--addnode <host[:port]>` | `XLITE_ADD_NODES` (comma separated) |
 | Disable built-in seeds | `--noseed` | `XLITE_NO_SEED=1` |
+| Read chain data over XRouter P2P | `--xcloud-p2p` | none |
 
 `--addnode` is repeatable and defaults to port 41412. `--noseed` is intended
 for local stacks: `--noseed --addnode 127.0.0.1:41412` starts discovery from
@@ -223,11 +237,12 @@ use the HTTP status codes in the error table.
 `scriptPrefix`, `secretPrefix`, `coin`, `feePerByte`, `minTxFee`, `port`, and
 `dustAmount`.
 
-`getServiceNodes` rows contain `ticker`, `genesis`, `genesisStatus` and
-`providers`; each provider has `pubkey`, `host`, `port`, `status`, `primary`,
-`connected`, `genesis` and `detail`. `status` is one of `PROBING`, `READY`,
-`SYNCING`, `SERVICE_ABSENT`, `UPSTREAM_DOWN`, `COIN_DOWN`, `UNREACHABLE`,
-`WRONG_CHAIN`, `THROTTLED` or `CLOSED`. The reply contains no credentials.
+`getServiceNodes` rows contain `ticker`, `genesis`, `genesisStatus`, `height`
+and `providers`; each provider has `pubkey`, `host`, `port`, `status`, `ready`,
+`genesis`, `indexHeight`, `serving` and `detail`. `status` is one of `PROBING`,
+`READY`, `SYNCING`, `SERVICE_ABSENT`, `UPSTREAM_DOWN`, `COIN_DOWN`,
+`UNREACHABLE`, `WRONG_CHAIN`, `THROTTLED` or `CLOSED`. A provider is `serving`
+when a read could go to it right now. The reply contains no credentials.
 
 ### Coin endpoints
 
