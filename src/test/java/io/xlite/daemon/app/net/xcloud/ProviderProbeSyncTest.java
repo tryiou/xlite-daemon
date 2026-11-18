@@ -22,7 +22,7 @@ class ProviderProbeSyncTest {
     private static ProviderProbe probe(boolean inSync) throws Exception {
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0),
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 0),
                         client(inSync),
                         ignored -> {});
         probe.start();
@@ -55,7 +55,7 @@ class ProviderProbeSyncTest {
                 };
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0), client, ignored -> {});
+                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 0), client, ignored -> {});
         try {
             probe.start();
             awaitStatus(probe, ProviderStatus.THROTTLED);

@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 class ProviderPoolSnapshotTest {
 
     private static ProviderEndpoint endpoint(String pubkey) {
-        return new ProviderEndpoint(pubkey, "127.0.0.1", 1234, 0);
+        return new ProviderEndpoint(pubkey, "127.0.0.1", 1234, 0, 0);
     }
 
     @Test

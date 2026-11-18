@@ -81,23 +81,27 @@ public final class ServiceNodeParser {
                 xrouter.getPort(),
                 xrouter.isTls(),
                 xrouter.getSupportedWallets(),
-                config.pluginCount());
+                config.pluginCount(),
+                config.xrouterVersion());
     }
 
-    /** The two advertised facts discovery reads from a ping's JSON config. */
-    private record NodeConfig(XRouterConfiguration xrouter, int pluginCount) {}
+    /** The advertised facts discovery reads from a ping's JSON config. */
+    private record NodeConfig(XRouterConfiguration xrouter, int pluginCount, int xrouterVersion) {}
 
     private static NodeConfig nodeConfig(String configJson) {
         XRouterConfiguration xrouter = new XRouterConfiguration("");
         int pluginCount = 0;
+        int xrouterVersion = 0;
         try {
             JsonElement root = JsonParser.parseString(configJson);
             if (!root.isJsonObject()) {
-                return new NodeConfig(xrouter, 0);
+                return new NodeConfig(xrouter, 0, 0);
             }
-            JsonElement xrouterElement = root.getAsJsonObject().get("xrouter");
+            JsonObject rootObject = root.getAsJsonObject();
+            xrouterVersion = version(rootObject);
+            JsonElement xrouterElement = rootObject.get("xrouter");
             if (xrouterElement == null || !xrouterElement.isJsonObject()) {
-                return new NodeConfig(xrouter, 0);
+                return new NodeConfig(xrouter, 0, xrouterVersion);
             }
             JsonObject xrouterObject = xrouterElement.getAsJsonObject();
             JsonElement plugins = xrouterObject.get("plugins");
@@ -111,9 +115,15 @@ public final class ServiceNodeParser {
             }
         } catch (RuntimeException e) {
             LOGGER.log(Level.FINE, "[discovery] unreadable service-node config", e);
-            return new NodeConfig(new XRouterConfiguration(""), 0);
+            return new NodeConfig(new XRouterConfiguration(""), 0, 0);
         }
-        return new NodeConfig(xrouter, pluginCount);
+        return new NodeConfig(xrouter, pluginCount, xrouterVersion);
+    }
+
+    /** The XRouter protocol version the node announced, or 0 when it announced none. */
+    private static int version(JsonObject root) {
+        JsonElement element = root.get("xrouterversion");
+        return element != null && element.isJsonPrimitive() ? element.getAsInt() : 0;
     }
 
     private static boolean verify(

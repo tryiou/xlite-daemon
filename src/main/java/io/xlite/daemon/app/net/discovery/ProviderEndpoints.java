@@ -29,7 +29,7 @@ public final class ProviderEndpoints {
         String host = requireHost(uri);
         int port = requirePort(uri, value);
         requireNoPath(uri, value);
-        return new ProviderEndpoint("", host, port, 0);
+        return new ProviderEndpoint("", host, port, 0, 0);
     }
 
     private static String normalize(String value) {

@@ -8,6 +8,9 @@ import java.util.List;
  * <p>The signature proves which node emitted the ping; the {@code wallets} list is only that node's
  * advertisement. A coin is known to be served only after the {@code /xrs/adapter} probe succeeds,
  * which is the provider pool's job.
+ *
+ * <p>{@code xrouterVersion} is the node's own XRouter protocol version, taken from the ping because
+ * the node refuses a packet stamped with anything else.
  */
 public record ServiceNodePing(
         String pubkeyHex,
@@ -17,7 +20,8 @@ public record ServiceNodePing(
         int port,
         boolean tls,
         List<String> wallets,
-        int pluginCount) {
+        int pluginCount,
+        int xrouterVersion) {
 
     public ServiceNodePing {
         wallets = List.copyOf(wallets);
@@ -25,6 +29,11 @@ public record ServiceNodePing(
 
     public boolean hasXRouterEndpoint() {
         return host != null && !host.isBlank() && port > 0;
+    }
+
+    /** Whether this node speaks an XRouter version at all. */
+    public boolean speaksXRouter() {
+        return xrouterVersion > 0;
     }
 
     /** Whether the node advertises {@code ticker}; this is a candidate hint, not proof. */

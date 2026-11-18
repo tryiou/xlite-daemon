@@ -192,7 +192,11 @@ public final class DiscoveryService {
             }
             out.add(
                     new ProviderEndpoint(
-                            ping.pubkeyHex(), ping.host(), ping.port(), ping.pingTime()));
+                            ping.pubkeyHex(),
+                            ping.host(),
+                            ping.port(),
+                            ping.pingTime(),
+                            ping.xrouterVersion()));
         }
         out.sort(
                 Comparator.comparingLong(ProviderEndpoint::pingTime)

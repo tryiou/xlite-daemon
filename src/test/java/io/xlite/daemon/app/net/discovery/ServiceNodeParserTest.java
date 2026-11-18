@@ -41,6 +41,8 @@ class ServiceNodeParserTest {
         assertFalse(ping.tls());
         assertEquals(List.of("BLOCK", "SYS", "DGB", "DOGE", "RVN", "UNO", "PKOIN"), ping.wallets());
         assertEquals(13, ping.pluginCount());
+        assertEquals(50, ping.xrouterVersion(), "the ping carries the node's XRouter version");
+        assertTrue(ping.speaksXRouter());
         assertTrue(ping.hasXRouterEndpoint());
         assertTrue(ping.advertises("BLOCK"));
         assertTrue(ping.advertises("block"));
