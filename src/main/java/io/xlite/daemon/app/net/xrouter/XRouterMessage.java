@@ -299,9 +299,8 @@ public final class XRouterMessage extends Message {
     private void writeServiceParam(OutputStream stream, int index, Class paramClass, Object param)
             throws IOException {
         String classStr = XRouterConfiguration.getStringByClass(paramClass);
-        if (!(param instanceof String
-                && (((String) param).equalsIgnoreCase("true")
-                        || ((String) param).equalsIgnoreCase("false")))) {
+        if (!(param instanceof String text
+                && (text.equalsIgnoreCase("true") || text.equalsIgnoreCase("false")))) {
             Preconditions.checkState(
                     paramClass.isInstance(param),
                     "Supplied parameter at index "

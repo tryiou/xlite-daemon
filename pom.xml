@@ -244,7 +244,7 @@
                    WARNING by default, but this module is not a library, nothing
                    loads its members reflectively, and an unused member is dead
                    code rather than an API we promise to keep. -->
-            <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:StatementSwitchToExpressionSwitch:WARN -Xep:PatternMatchingInstanceof:WARN -Xep:JdkObsolete:WARN -Xep:ArrayRecordComponent:WARN -Xep:UnusedMethod:ERROR -Xep:UnusedVariable:ERROR -Xep:UnusedNestedClass:ERROR -Xep:UnusedException:ERROR -Xep:UnnecessaryAssignment:ERROR</arg>
+            <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:UnusedMethod:ERROR -Xep:UnusedVariable:ERROR -Xep:UnusedNestedClass:ERROR -Xep:UnusedException:ERROR -Xep:UnnecessaryAssignment:ERROR</arg>
             <arg>-Xlint:unchecked</arg>
             <arg>-Xlint:deprecation</arg>
             <arg>-Xlint:fallthrough</arg>
@@ -361,6 +361,35 @@
             <goals>
               <goal>check</goal>
             </goals>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- Dependency hygiene: an unused declaration and an undeclared use
+           are both findings, so the tree cannot drift back. The two SLF4J
+           artifacts are declared on purpose and read only at runtime:
+           bitcoinj binds a logger through LoggerFactory, which no bytecode
+           scan of this module can see. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.7.0</version>
+        <configuration>
+          <ignoredUnusedDeclaredDependencies>
+            <dep>org.slf4j:slf4j-api</dep>
+            <dep>org.slf4j:slf4j-nop</dep>
+          </ignoredUnusedDeclaredDependencies>
+        </configuration>
+        <executions>
+          <execution>
+            <id>analyze-dependencies</id>
+            <phase>process-classes</phase>
+            <goals>
+              <goal>analyze</goal>
+            </goals>
+            <configuration>
+              <failOnWarning>true</failOnWarning>
+            </configuration>
           </execution>
         </executions>
       </plugin>

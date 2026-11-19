@@ -79,11 +79,11 @@ public final class BlocknetSerializer extends BitcoinSerializer {
     public BlocknetSerializer(NetworkParameters params, boolean parseRetain) {
         super(params, parseRetain);
 
-        if (!(params instanceof BlocknetParameters)) {
+        if (!(params instanceof BlocknetParameters blocknetParams)) {
             throw new IllegalArgumentException("Invalid network parameters for Blocknet.");
         }
 
-        this.params = (BlocknetParameters) params;
+        this.params = blocknetParams;
         this.parseRetain = parseRetain;
     }
 
@@ -151,71 +151,51 @@ public final class BlocknetSerializer extends BitcoinSerializer {
 
     private Deserialized deserializeControl(String command, byte[] payload, int length)
             throws ProtocolException {
-        switch (command) {
-            case "version":
-                return Deserialized.handled(new VersionMessage(params, payload));
-            case "inv":
-                // Inventory messages are ignored.
-                return Deserialized.ignored();
-            case "addr":
-                return Deserialized.handled(makeAddressMessage(payload, length));
-            case "alert":
-                return Deserialized.handled(new AlertMessage(params, payload));
-            case "ping":
-                return Deserialized.handled(new Ping(params, payload));
-            case "pong":
-                return Deserialized.handled(new Pong(params, payload));
-            case "verack":
-                return Deserialized.handled(new VersionAck(params, payload));
-            case "reject":
-                return Deserialized.handled(new RejectMessage(params, payload));
-            case "mempool":
-                return Deserialized.handled(new MemoryPoolMessage());
-            default:
-                return Deserialized.unhandled();
-        }
+        return switch (command) {
+            case "version" -> Deserialized.handled(new VersionMessage(params, payload));
+            // Inventory messages are ignored.
+            case "inv" -> Deserialized.ignored();
+            case "addr" -> Deserialized.handled(makeAddressMessage(payload, length));
+            case "alert" -> Deserialized.handled(new AlertMessage(params, payload));
+            case "ping" -> Deserialized.handled(new Ping(params, payload));
+            case "pong" -> Deserialized.handled(new Pong(params, payload));
+            case "verack" -> Deserialized.handled(new VersionAck(params, payload));
+            case "reject" -> Deserialized.handled(new RejectMessage(params, payload));
+            case "mempool" -> Deserialized.handled(new MemoryPoolMessage());
+            default -> Deserialized.unhandled();
+        };
     }
 
     private Deserialized deserializeChainData(String command, byte[] payload, int length)
             throws ProtocolException {
-        switch (command) {
-            case "xrouter":
+        return switch (command) {
+            case "xrouter" -> {
                 LOGGER.finer("[blocknet-serializer] Received XRouter packet");
-                return Deserialized.handled(new XRouterMessage(payload));
-            case "block":
-                return Deserialized.handled(new Block(params, payload, 0, this, length));
-            case "merkleblock":
-                return Deserialized.handled(new FilteredBlock(params, payload));
-            case "tx":
-                return Deserialized.handled(
-                        new Transaction(params, payload, 0, null, this, length, null));
-            case "headers":
-                return Deserialized.handled(new HeadersMessage(params, payload));
-            default:
-                return Deserialized.unhandled();
-        }
+                yield Deserialized.handled(new XRouterMessage(payload));
+            }
+            case "block" -> Deserialized.handled(new Block(params, payload, 0, this, length));
+            case "merkleblock" -> Deserialized.handled(new FilteredBlock(params, payload));
+            case "tx" ->
+                    Deserialized.handled(
+                            new Transaction(params, payload, 0, null, this, length, null));
+            case "headers" -> Deserialized.handled(new HeadersMessage(params, payload));
+            default -> Deserialized.unhandled();
+        };
     }
 
     private Deserialized deserializeRequests(String command, byte[] payload, int length)
             throws ProtocolException {
-        switch (command) {
-            case "getdata":
-                return Deserialized.handled(new GetDataMessage(params, payload, this, length));
-            case "getblocks":
-                return Deserialized.handled(new GetBlocksMessage(params, payload));
-            case "getheaders":
-                return Deserialized.handled(new GetHeadersMessage(params, payload));
-            case "filterload":
-                return Deserialized.handled(new BloomFilter(params, payload));
-            case "notfound":
-                return Deserialized.handled(new NotFoundMessage(params, payload));
-            case "utxos":
-                return Deserialized.handled(new UTXOsMessage(params, payload));
-            case "getutxos":
-                return Deserialized.handled(new GetUTXOsMessage(params, payload));
-            default:
-                return Deserialized.unhandled();
-        }
+        return switch (command) {
+            case "getdata" ->
+                    Deserialized.handled(new GetDataMessage(params, payload, this, length));
+            case "getblocks" -> Deserialized.handled(new GetBlocksMessage(params, payload));
+            case "getheaders" -> Deserialized.handled(new GetHeadersMessage(params, payload));
+            case "filterload" -> Deserialized.handled(new BloomFilter(params, payload));
+            case "notfound" -> Deserialized.handled(new NotFoundMessage(params, payload));
+            case "utxos" -> Deserialized.handled(new UTXOsMessage(params, payload));
+            case "getutxos" -> Deserialized.handled(new GetUTXOsMessage(params, payload));
+            default -> Deserialized.unhandled();
+        };
     }
 
     /** Packet types this serializer recognises but does not model yet. */

@@ -58,7 +58,6 @@ import java.nio.channels.NotYetConnectedException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -362,8 +361,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             lock.unlock();
         }
 
-        if (message instanceof XRouterMessage) {
-            XRouterMessage xrouter = (XRouterMessage) message;
+        if (message instanceof XRouterMessage xrouter) {
             try {
                 XRouterPacer.Key key = XRouterPacer.keyOf(xrouter);
                 ListenableFuture<?> future =
@@ -649,23 +647,17 @@ public class BlocknetPeer extends PeerSocketHandler {
                 "This XRouter message's UUID is '" + message.getXRouterHeader().getUUID() + "'");
 
         switch (XRouterCommandUtils.commandIdToString(message.getXRouterHeader().getCommand())) {
-            case "xrReply": // xrReply
-            case "xrConfigReply":
-                { // xrConfigReply
-                    processReply(message);
-                    break;
-                }
-            default:
-                { // xrInvalid or unexpected message
-                    for (ListenerRegistration<BlocknetOnXRouterMessageReceivedListener>
-                            registration : xRouterMessageListeners) {
-                        if (registration.executor == Threading.SAME_THREAD) {
-                            registration.executor.execute(() ->
-                                    registration.listener.onXRouterMessageReceived(message, null));
-                        }
+            case "xrReply", "xrConfigReply" -> processReply(message);
+            default -> {
+                // xrInvalid or unexpected: let the listeners decide.
+                for (ListenerRegistration<BlocknetOnXRouterMessageReceivedListener> registration :
+                        xRouterMessageListeners) {
+                    if (registration.executor == Threading.SAME_THREAD) {
+                        registration.executor.execute(() ->
+                                registration.listener.onXRouterMessageReceived(message, null));
                     }
-                    break;
                 }
+            }
         }
     }
 
@@ -792,7 +784,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             if (!checkForFilterExhaustion(filteredBlock)) {
                 return false;
             }
-            awaitingFreshFilter = new LinkedList<>();
+            awaitingFreshFilter = new ArrayList<>();
             awaitingFreshFilter.add(filteredBlock.getHash());
             awaitingFreshFilter.addAll(blockChain.drainOrphanBlocks());
             return true;

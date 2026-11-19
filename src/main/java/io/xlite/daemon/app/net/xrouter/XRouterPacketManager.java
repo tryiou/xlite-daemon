@@ -150,16 +150,16 @@ public class XRouterPacketManager {
         XRouterMessage message =
                 new XRouterMessage(
                         request.peer(),
-                        new XRouterPacketHeader(ByteBuffer.wrap(header.bytes())),
+                        new XRouterPacketHeader(ByteBuffer.wrap(header.bytes)),
                         body);
         byte[] rawPacket = message.bitcoinSerialize();
-        byte[] toSign = Arrays.copyOfRange(rawPacket, header.compactSizeBytes(), rawPacket.length);
+        byte[] toSign = Arrays.copyOfRange(rawPacket, header.compactSizeBytes, rawPacket.length);
 
         byte[] signature = signPacket(toSign, request.privateKey());
-        ByteBuffer signed = ByteBuffer.allocate(header.bytes().length);
-        signed.put(header.bytes());
+        ByteBuffer signed = ByteBuffer.allocate(header.bytes.length);
+        signed.put(header.bytes);
         // The signature replaces the reserved area the header carries, not the bytes after it.
-        signed.position(header.signatureOffset());
+        signed.position(header.signatureOffset);
         signed.put(signature);
         signed.flip();
 
@@ -167,8 +167,23 @@ public class XRouterPacketManager {
         return new XRouterMessage(request.peer(), new XRouterPacketHeader(signed), body);
     }
 
-    /** The header, its compact-size prefix length, and where its signature belongs. */
-    private record PacketHeader(byte[] bytes, int compactSizeBytes, int signatureOffset) {}
+    /**
+     * The header, its compact-size prefix length, and where its signature belongs.
+     *
+     * <p>A class rather than a record: the record's accessor would hand out the header array, and
+     * copying it on every access would allocate per packet for data the caller walks once.
+     */
+    private static final class PacketHeader {
+        final byte[] bytes;
+        final int compactSizeBytes;
+        final int signatureOffset;
+
+        PacketHeader(byte[] bytes, int compactSizeBytes, int signatureOffset) {
+            this.bytes = bytes;
+            this.compactSizeBytes = compactSizeBytes;
+            this.signatureOffset = signatureOffset;
+        }
+    }
 
     private static PacketHeader buildHeader(
             XRouterRequest request, int version, int size, int commandId) {
@@ -264,8 +279,8 @@ public class XRouterPacketManager {
         for (Object param : params) {
             if (param instanceof Boolean) {
                 size += 4;
-            } else if (param instanceof String) {
-                size += ((String) param).length() + 1;
+            } else if (param instanceof String text) {
+                size += text.length() + 1;
             } else if (param instanceof Integer) {
                 size += 4;
             } else {

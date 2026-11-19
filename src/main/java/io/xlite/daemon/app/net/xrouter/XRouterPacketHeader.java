@@ -26,18 +26,36 @@ public class XRouterPacketHeader {
 
     public XRouterPacketHeader(ByteBuffer in) {
         RawHeader raw = readRawHeader(in);
-        compactSizeBytes = raw.compactSizeBytes();
+        // Copied: the prefix is at most eight bytes, and storing the reader's array would tie
+        // this header's state to a buffer it does not own.
+        compactSizeBytes = raw.compactSizeBytes.clone();
 
-        int cursor = readFixedFields(raw.rawHeader(), raw.cursor());
-        cursor = readIdentity(raw.rawHeader(), cursor);
+        int cursor = readFixedFields(raw.rawHeader, raw.cursor);
+        cursor = readIdentity(raw.rawHeader, cursor);
 
         headerLength = cursor;
         LOGGER.finer("[xrouter] XRouter header read complete, at position: " + cursor);
         // should have read 157 bytes at this point (excluding compact size)
     }
 
-    /** The header bytes as read, the compact-size prefix, and where the fields start. */
-    private record RawHeader(byte[] rawHeader, byte[] compactSizeBytes, int cursor) {}
+    /**
+     * The header bytes as read, the compact-size prefix, and where the fields start.
+     *
+     * <p>A class rather than a record: a record's accessors would hand out the two byte arrays
+     * unsafely, and copying them on every read would allocate twice per packet for data that is
+     * only walked once, immediately, by the constructor that receives it.
+     */
+    private static final class RawHeader {
+        final byte[] rawHeader;
+        final byte[] compactSizeBytes;
+        final int cursor;
+
+        RawHeader(byte[] rawHeader, byte[] compactSizeBytes, int cursor) {
+            this.rawHeader = rawHeader;
+            this.compactSizeBytes = compactSizeBytes;
+            this.cursor = cursor;
+        }
+    }
 
     private static RawHeader readRawHeader(ByteBuffer in) {
         byte compactSize = in.get();

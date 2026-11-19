@@ -531,20 +531,14 @@ public class BlocknetPeerGroup {
         String reply = (String) message.getParsedData().get("reply");
 
         switch (XRouterCommandUtils.commandIdToString(originalCommand)) {
-            case "xrGetConfig":
-                applyXRouterConfig(peer, activeBlocknetNetwork, reply);
-                return;
-            case "xrGetBlockCount":
-                applyBlockCount(activeBlocknetNetwork, original, reply);
-                return;
-            case "xrService":
-                applyServiceReply(original, reply);
-                return;
-            default:
-                LOGGER.finer(
-                        "[xrouter] WARNING: Core received reply to unexpected packet type."
-                                + " This is probably not a bug. Original command: "
-                                + XRouterCommandUtils.commandIdToString(originalCommand));
+            case "xrGetConfig" -> applyXRouterConfig(peer, activeBlocknetNetwork, reply);
+            case "xrGetBlockCount" -> applyBlockCount(activeBlocknetNetwork, original, reply);
+            case "xrService" -> applyServiceReply(original, reply);
+            default ->
+                    LOGGER.finer(
+                            "[xrouter] WARNING: Core received reply to unexpected packet type."
+                                    + " This is probably not a bug. Original command: "
+                                    + XRouterCommandUtils.commandIdToString(originalCommand));
         }
     }
 
@@ -620,22 +614,20 @@ public class BlocknetPeerGroup {
         try {
             JSONObject replyJson = new JSONObject(reply);
             switch (originalCustomCmd) {
-                case "xrmgetutxos":
-                    applyUtxosReply(original, replyJson);
-                    return;
-                case "xrmgetbalance":
-                    LOGGER.finer("[xrouter] ERROR: xrmgetbalance is not implemented yet!");
-                    return;
-                case "xrmgetrawtransaction":
-                case "xrmgetrawmempool":
-                    return;
-                default:
+                case "xrmgetutxos" -> applyUtxosReply(original, replyJson);
+                case "xrmgetbalance" ->
+                        LOGGER.finer("[xrouter] ERROR: xrmgetbalance is not implemented yet!");
+                case "xrmgetrawtransaction", "xrmgetrawmempool" -> {
+                    // Nothing to do: the reply carries no state this node tracks.
+                }
+                default -> {
                     LOGGER.finer(
                             "[xrouter] ERROR: Received reply for command we don't recognize!"
                                     + " Original custom command: "
                                     + originalCustomCmd
                                     + ". Dumping reply.");
                     LOGGER.finer(reply);
+                }
             }
         } catch (RuntimeException e) {
             LOGGER.finer(
