@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.util.ConfigHelper;
 
 import org.junit.jupiter.api.AfterAll;
@@ -14,8 +15,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.file.Path;
@@ -56,7 +55,7 @@ class JSONRPCMasterServerTest {
 
     /** Holds a port the way an unrelated process would: listening, no reuse. */
     private static ServerSocket hold(int port) throws Exception {
-        return new ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"));
+        return new ServerSocket(port, 1, Loopback.V4);
     }
 
     /** A master configuration on disk, exactly as the installer or the GUI leaves it. */
@@ -94,7 +93,7 @@ class JSONRPCMasterServerTest {
                         recordedPort(),
                         "the bound port must be on disk before readiness is announced");
                 try (Socket probe = new Socket()) {
-                    probe.connect(new InetSocketAddress("127.0.0.1", server.port()), 2000);
+                    probe.connect(Loopback.socket(server.port()), 2000);
                     assertTrue(probe.isConnected(), "the reported port must accept connections");
                 }
             } finally {

@@ -9,16 +9,18 @@ import java.util.Map;
 class XBridgeConfParserTest {
 
     private static final String SAMPLE =
-            "# top comment\n"
-                    + "[LTC]\n"
-                    + "Title=Litecoin\n"
-                    + "  AddressPrefix = 48  \n"
-                    + "FeePerByte=10\n"
-                    + "; ini-style comment\n"
-                    + "\n"
-                    + "[BLOCK]\n"
-                    + "Title=Blocknet\n"
-                    + "AddressPrefix=26\n";
+            """
+            # top comment
+            [LTC]
+            Title=Litecoin
+              AddressPrefix = 48\s\s
+            FeePerByte=10
+            ; ini-style comment
+
+            [BLOCK]
+            Title=Blocknet
+            AddressPrefix=26
+            """;
 
     @Test
     void testSectionsAndKeysParsed() {

@@ -113,7 +113,7 @@ class TxWireTxidTest {
 
         // What a stripped-and-rehashed parse produces: different, and wrong.
         Transaction parsed = new Transaction(params, TxTimeField.stripNTime(wire));
-        String bitcoinjTxid = parsed.getHashAsString();
+        String bitcoinjTxid = parsed.getTxId().toString();
         assertNotEquals(
                 chainTxid, bitcoinjTxid, "the two must differ for this test to be meaningful");
 
@@ -132,7 +132,7 @@ class TxWireTxidTest {
         Transaction parsed = new Transaction(params, wire);
 
         assertEquals(
-                parsed.getHashAsString(),
+                parsed.getTxId().toString(),
                 TxWire.txidForDecoded(CoinTicker.LITECOIN, wire, parsed),
                 "a coin with no time field must keep the bitcoinj identifier");
     }

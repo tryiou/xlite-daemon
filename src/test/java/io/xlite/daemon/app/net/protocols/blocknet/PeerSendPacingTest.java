@@ -14,6 +14,7 @@ import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.testing.CoinFixture;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.testing.TestHelper;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
@@ -25,7 +26,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -60,11 +60,7 @@ class PeerSendPacingTest extends TestHelper {
 
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(
-                    parameters,
-                    null,
-                    new PeerAddress(parameters, new InetSocketAddress("127.0.0.1", 41412)),
-                    null);
+            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
 
         void attach(MessageWriteTarget target) {
@@ -145,7 +141,7 @@ class PeerSendPacingTest extends TestHelper {
                                     keys.getBaseECKey(),
                                     keys.getPublicKey()),
                             "BLOCK");
-            peer.sendMessage(message);
+            Futures.getUnchecked(peer.sendMessage(message));
         }
 
         assertEquals(3, target.writtenAt.size(), "every packet must reach the wire");
@@ -188,14 +184,15 @@ class PeerSendPacingTest extends TestHelper {
         KeyHandler keys = coin.getKeyHandler();
         XRouterPacketManager packets = coin.getXRouterPacketManager();
         for (int i = 0; i < 3; i++) {
-            peer.sendMessage(
-                    packets.getXrGetBlockCount(
-                            new XRouterPacketManager.XRouterRequest(
-                                    peer,
-                                    UUID.randomUUID().toString(),
-                                    keys.getBaseECKey(),
-                                    keys.getPublicKey()),
-                            "BLOCK"));
+            Futures.getUnchecked(
+                    peer.sendMessage(
+                            packets.getXrGetBlockCount(
+                                    new XRouterPacketManager.XRouterRequest(
+                                            peer,
+                                            UUID.randomUUID().toString(),
+                                            keys.getBaseECKey(),
+                                            keys.getPublicKey()),
+                                    "BLOCK")));
         }
 
         long span = target.writtenAt.get(target.writtenAt.size() - 1) - target.writtenAt.get(0);

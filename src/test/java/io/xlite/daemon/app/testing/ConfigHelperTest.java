@@ -154,20 +154,22 @@ class ConfigHelperTest extends TestHelper {
     @Test
     void testLoadConfigFromFile() {
         String configContent =
-                "{\n"
-                        + "    \"rpcEnabled\": true,\n"
-                        + "    \"rpcUsername\": \"testuser\",\n"
-                        + "    \"rpcPassword\": \"testpass\",\n"
-                        + "    \"rpcPort\": 9000,\n"
-                        + "    \"addressCount\": 25\n"
-                        + "}";
+                """
+                {
+                    "rpcEnabled": true,
+                    "rpcUsername": "testuser",
+                    "rpcPassword": "testpass",
+                    "rpcPort": 9000,
+                    "addressCount": 25
+                }
+                """;
 
         String localDataDir = ConfigHelper.getLocalDataDirectory();
         File settingsDir = new File(localDataDir, "settings");
         File configFile = new File(settingsDir, "config-test.json");
 
         try {
-            Files.write(configFile.toPath(), configContent.getBytes());
+            Files.write(configFile.toPath(), configContent.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
             fail("Failed to write config file", e);
         }

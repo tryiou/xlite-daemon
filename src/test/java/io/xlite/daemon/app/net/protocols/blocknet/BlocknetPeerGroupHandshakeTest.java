@@ -17,6 +17,7 @@ import io.xlite.daemon.app.net.xrouter.XRouterCommandUtils;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacer;
 import io.xlite.daemon.app.testing.CoinFixture;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.testing.TestHelper;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
@@ -28,7 +29,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
-import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -46,11 +46,7 @@ class BlocknetPeerGroupHandshakeTest extends TestHelper {
     /** A connection with no socket behind it: the handshake is decided before any bytes move. */
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(
-                    parameters,
-                    null,
-                    new PeerAddress(parameters, new InetSocketAddress("127.0.0.1", 41412)),
-                    null);
+            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
 
         void attach(MessageWriteTarget target) {

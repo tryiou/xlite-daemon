@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ThreadLocalRandom;
@@ -47,26 +48,30 @@ class CoinConfigSourceRemoteTest {
                     + "{\"blockchain\":\"Particl\",\"ticker\":\"PART\",\"ver_id\":\"part--v1\",\"xbridge_conf\":\"part--v1.conf\"}]");
         stub.bodies.put(
                 BASE + "/xbridge-confs/litecoin--v0.21.1.conf",
-                "[LTC]\n"
-                        + "Title=Litecoin\n"
-                        + "AddressPrefix=48\n"
-                        + "ScriptPrefix=50\n"
-                        + "SecretPrefix=176\n"
-                        + "COIN=100000000\n"
-                        + "FeePerByte=10\n"
-                        + "MinTxFee=5000\n"
-                        + "Port=9332\n");
+                """
+                [LTC]
+                Title=Litecoin
+                AddressPrefix=48
+                ScriptPrefix=50
+                SecretPrefix=176
+                COIN=100000000
+                FeePerByte=10
+                MinTxFee=5000
+                Port=9332
+                """);
         stub.bodies.put(
                 BASE + "/xbridge-confs/doge--v1.conf",
-                "[DOGE]\n"
-                        + "Title=Dogecoin\n"
-                        + "AddressPrefix=30\n"
-                        + "ScriptPrefix=22\n"
-                        + "SecretPrefix=158\n"
-                        + "COIN=100000000\n"
-                        + "FeePerByte=10\n"
-                        + "MinTxFee=1000\n"
-                        + "Port=22555\n");
+                """
+                [DOGE]
+                Title=Dogecoin
+                AddressPrefix=30
+                ScriptPrefix=22
+                SecretPrefix=158
+                COIN=100000000
+                FeePerByte=10
+                MinTxFee=1000
+                Port=22555
+                """);
         return stub;
     }
 
@@ -111,27 +116,31 @@ class CoinConfigSourceRemoteTest {
     // --- cache / compare / parallel ---
 
     private static final String LTC_CONF_V1 =
-            "[LTC]\n"
-                    + "Title=Litecoin\n"
-                    + "AddressPrefix=48\n"
-                    + "ScriptPrefix=50\n"
-                    + "SecretPrefix=176\n"
-                    + "COIN=100000000\n"
-                    + "FeePerByte=10\n"
-                    + "MinTxFee=5000\n"
-                    + "Port=9332\n"
-                    + "TxVersion=2\n";
+            """
+            [LTC]
+            Title=Litecoin
+            AddressPrefix=48
+            ScriptPrefix=50
+            SecretPrefix=176
+            COIN=100000000
+            FeePerByte=10
+            MinTxFee=5000
+            Port=9332
+            TxVersion=2
+            """;
     private static final String DOGE_CONF =
-            "[DOGE]\n"
-                    + "Title=Dogecoin\n"
-                    + "AddressPrefix=30\n"
-                    + "ScriptPrefix=22\n"
-                    + "SecretPrefix=158\n"
-                    + "COIN=100000000\n"
-                    + "FeePerByte=10\n"
-                    + "MinTxFee=1000\n"
-                    + "Port=22555\n"
-                    + "TxVersion=1\n";
+            """
+            [DOGE]
+            Title=Dogecoin
+            AddressPrefix=30
+            ScriptPrefix=22
+            SecretPrefix=158
+            COIN=100000000
+            FeePerByte=10
+            MinTxFee=1000
+            Port=22555
+            TxVersion=1
+            """;
 
     private static String manifestOf(String... entries) {
         return "[" + String.join(",", entries) + "]";
@@ -251,9 +260,9 @@ class CoinConfigSourceRemoteTest {
         List<String> entries = new ArrayList<>();
         final Map<String, String> confBodies = new LinkedHashMap<>();
         for (String t : tickers) {
-            entries.add(manifestEntry("Chain" + t, t, "v1", t.toLowerCase() + ".conf"));
+            entries.add(manifestEntry("Chain" + t, t, "v1", t.toLowerCase(Locale.ROOT) + ".conf"));
             confBodies.put(
-                    BASE + "/xbridge-confs/" + t.toLowerCase() + ".conf",
+                    BASE + "/xbridge-confs/" + t.toLowerCase(Locale.ROOT) + ".conf",
                     "[" + t + "]\nTitle=" + t + "\n");
         }
         String manifest = manifestOf(entries.toArray(new String[0]));

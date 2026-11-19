@@ -16,6 +16,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -53,7 +54,7 @@ class CoinTransactionsTest {
         e.put("DustAmount", "0");
         e.put("TxVersion", Integer.toString(txVersion));
         e.put("CreateTxMethod", "BTC");
-        return new CoinConfig(ticker, ticker, ticker.toLowerCase() + "--test", e);
+        return new CoinConfig(ticker, ticker, ticker.toLowerCase(Locale.ROOT) + "--test", e);
     }
 
     private static NetworkParameters paramsFor(String ticker) {

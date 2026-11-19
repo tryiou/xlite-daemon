@@ -13,6 +13,7 @@ import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.protocols.blocknet.messages.ServiceNodeMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacer;
 import io.xlite.daemon.app.testing.CoinFixture;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.testing.TestHelper;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -40,11 +40,7 @@ class PeerServiceNodeAssociationTest extends TestHelper {
     /** A real peer, since the association is peer state. */
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(
-                    parameters,
-                    null,
-                    new PeerAddress(parameters, new InetSocketAddress("127.0.0.1", 41412)),
-                    null);
+            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
     }
 

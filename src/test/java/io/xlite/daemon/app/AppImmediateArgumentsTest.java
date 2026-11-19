@@ -13,6 +13,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -56,7 +57,9 @@ class AppImmediateArgumentsTest {
 
     private Result run(String argument) throws Exception {
         String executable =
-                System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java";
+                System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("win")
+                        ? "java.exe"
+                        : "java";
         File java = new File(new File(System.getProperty("java.home"), "bin"), executable);
         String classpath =
                 System.getProperty(

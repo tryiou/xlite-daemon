@@ -79,8 +79,8 @@ class SendTransactionMethodTest {
     private static JsonArray params(Object... values) {
         JsonArray array = new JsonArray();
         for (Object value : values) {
-            if (value instanceof Number) {
-                array.add(new JsonPrimitive((Number) value));
+            if (value instanceof Number number) {
+                array.add(new JsonPrimitive(number));
             } else {
                 array.add(value.toString());
             }

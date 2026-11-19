@@ -5,10 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.Test;
 
-import java.net.InetAddress;
 import java.net.ServerSocket;
 
 public class JSONRPCServerPortGateTest {
@@ -28,7 +28,7 @@ public class JSONRPCServerPortGateTest {
     @Test
     public void testPortBindable_FalseWhileHeld() throws Exception {
         int port = freePort();
-        try (ServerSocket holder = new ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket holder = new ServerSocket(port, 1, Loopback.V4)) {
             // A plain listener without SO_REUSEADDR must make the gated
             // probe report the port as not bindable.
             assertFalse(JSONRPCServer.portBindable("127.0.0.1", port));
@@ -39,7 +39,7 @@ public class JSONRPCServerPortGateTest {
     @Test
     public void testAwaitPortBindable_TimesOutWhileHeld() throws Exception {
         int port = freePort();
-        try (ServerSocket holder = new ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket holder = new ServerSocket(port, 1, Loopback.V4)) {
             long t0 = System.currentTimeMillis();
             assertFalse(JSONRPCServer.awaitPortBindable("127.0.0.1", port, 400));
             assertTrue(System.currentTimeMillis() - t0 >= 350);
@@ -49,7 +49,7 @@ public class JSONRPCServerPortGateTest {
     @Test
     public void testAwaitPortBindable_ReturnsOnceReleased() throws Exception {
         int port = freePort();
-        try (ServerSocket holder = new ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"))) {
+        try (ServerSocket holder = new ServerSocket(port, 1, Loopback.V4)) {
             // Release after a short delay.
             new Thread(
                             () -> {

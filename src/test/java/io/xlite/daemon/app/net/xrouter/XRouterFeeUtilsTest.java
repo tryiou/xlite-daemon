@@ -70,12 +70,16 @@ class XRouterFeeUtilsTest {
         assertEquals(
                 0.01,
                 feeFor(
-                        "[Main]\n"
-                                + "host=sn.example.org\n\n"
-                                + "[xrGetBlockCount]\n"
-                                + "fee=0.001\n\n"
-                                + "[BLOCK]\n"
-                                + "fee=0.01\n",
+                        """
+                        [Main]
+                        host=sn.example.org
+
+                        [xrGetBlockCount]
+                        fee=0.001
+
+                        [BLOCK]
+                        fee=0.01
+                        """,
                         "xrGetBlockCount",
                         "BLOCK"));
     }
@@ -85,14 +89,19 @@ class XRouterFeeUtilsTest {
         assertEquals(
                 0.05,
                 feeFor(
-                        "[Main]\n"
-                                + "host=sn.example.org\n\n"
-                                + "[xrGetBlockCount]\n"
-                                + "fee=0.001\n\n"
-                                + "[BLOCK]\n"
-                                + "fee=0.01\n\n"
-                                + "[BLOCK::xrGetBlockCount]\n"
-                                + "fee=0.05\n",
+                        """
+                        [Main]
+                        host=sn.example.org
+
+                        [xrGetBlockCount]
+                        fee=0.001
+
+                        [BLOCK]
+                        fee=0.01
+
+                        [BLOCK::xrGetBlockCount]
+                        fee=0.05
+                        """,
                         "xrGetBlockCount",
                         "BLOCK"));
     }
@@ -132,10 +141,13 @@ class XRouterFeeUtilsTest {
                 XRouterFeeUtils.getXRouterFeeTx(
                         peerWith(
                                 parsed(
-                                        "[Main]\n"
-                                                + "host=sn.example.org\n\n"
-                                                + "[xrGetBlockCount]\n"
-                                                + "fee=0\n")),
+                                        """
+                                        [Main]
+                                        host=sn.example.org
+
+                                        [xrGetBlockCount]
+                                        fee=0
+                                        """)),
                         "xrGetBlockCount",
                         "BLOCK"));
     }

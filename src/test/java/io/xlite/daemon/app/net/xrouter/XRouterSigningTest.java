@@ -15,6 +15,7 @@ import io.xlite.daemon.app.net.discovery.ServiceNodePing;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetNetworkParameters;
 import io.xlite.daemon.app.net.protocols.blocknet.BlocknetPeer;
 import io.xlite.daemon.app.testing.CoinFixture;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.testing.TestHelper;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
@@ -28,7 +29,6 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.math.BigInteger;
-import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -78,11 +78,7 @@ class XRouterSigningTest extends TestHelper {
      */
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(
-                    parameters,
-                    null,
-                    new PeerAddress(parameters, new InetSocketAddress("127.0.0.1", 41412)),
-                    null);
+            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
 
         void attach(MessageWriteTarget target) {
@@ -273,7 +269,7 @@ class XRouterSigningTest extends TestHelper {
                                 keys.getBaseECKey(),
                                 keys.getPublicKey()),
                         "BLOCK");
-        peer.sendMessage(message);
+        Futures.getUnchecked(peer.sendMessage(message));
 
         assertEquals(1, target.writes.size(), "the request must be written once");
         byte[] wire = target.writes.get(0);

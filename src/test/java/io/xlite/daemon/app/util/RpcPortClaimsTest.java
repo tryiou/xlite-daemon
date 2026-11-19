@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -38,7 +39,7 @@ class RpcPortClaimsTest {
         e.put("TxVersion", "1");
         e.put("CreateTxMethod", "BTC");
         e.put("Title", ticker);
-        return new CoinConfig(ticker, ticker, ticker.toLowerCase() + "--test", e);
+        return new CoinConfig(ticker, ticker, ticker.toLowerCase(Locale.ROOT) + "--test", e);
     }
 
     @Test

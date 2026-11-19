@@ -3,6 +3,7 @@ package io.xlite.daemon.app.testing;
 import io.xlite.daemon.app.coinconfig.CoinConfig;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -94,6 +95,7 @@ public final class CoinFixture {
         entries.put("TxVersion", Integer.toString(txVersion));
         entries.put("TxWithTimeField", Boolean.toString(timeField));
         entries.put("CreateTxMethod", createTxMethod);
-        return new CoinConfig(ticker, blockchain, ticker.toLowerCase() + "--test", entries);
+        return new CoinConfig(
+                ticker, blockchain, ticker.toLowerCase(Locale.ROOT) + "--test", entries);
     }
 }

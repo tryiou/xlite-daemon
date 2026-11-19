@@ -73,19 +73,31 @@ commands:
 |---|---|---|
 | Spotless | process-sources | google-java-format AOSP |
 | Checkstyle | validate | semantic rules, severity error |
-| Error Prone | compile | findings fail the build, except the four checks demoted in `pom.xml` |
+| Error Prone | compile | every finding fails the build |
+| maven-dependency-plugin | process-classes | `analyze` fails on an unused declaration or an undeclared use |
 | SpotBugs | process-classes | Max effort, Medium threshold, fail on error |
 | JUnit 5 | test | all tests |
 
-`./mvnw test` fails on formatting, Checkstyle, Error Prone, SpotBugs, or test
-failures. Checkstyle rules not visible from the code — the ones a reviewer used
-to have to remember — are `noPrintStackTrace`, `noSystemOutOutsideConsole`,
+`./mvnw test` fails on formatting, Checkstyle, any compiler warning, dependency
+drift, SpotBugs, or test failures. `-Werror` is on, so `src/main` and `src/test`
+are held to the same standard: there is no per-check demotion list, and a check
+that is enabled by default fails the build rather than advising. `SystemConsoleNull`
+is the one check switched off, because it is only true from JDK 22 onward and
+this project compiles with release 21.
+
+Checkstyle rules not visible from the code — the ones a reviewer used to have to
+remember — are `noPrintStackTrace`, `noSystemOutOutsideConsole`,
 `loggerIsGlobal` and `noUnderscoreOutsideTests`. Each has a suppression next to
 it in `config/checkstyle/checkstyle.xml` naming the files it covers.
 
 Dead code is part of the compile gate: `UnusedMethod`, `UnusedVariable`,
-`UnusedNestedClass`, `UnusedException` and `UnnecessaryAssignment` are errors,
-not the warnings Error Prone defaults them to.
+`UnusedNestedClass`, `UnusedException` and `UnnecessaryAssignment` are enabled
+explicitly, because Error Prone ships them off rather than merely quiet.
+
+The two SLF4J artifacts are the only named exception in the dependency gate.
+They are declared for the runtime, not for this module's bytecode: bitcoinj
+binds a logger through `LoggerFactory`, and the shade plugin deliberately keeps
+`slf4j-api` out of the fat jar.
 
 ## Style
 
@@ -137,10 +149,10 @@ fixtures live in `testing/`.
 |---|---|---|
 | bitcoinj-core | 0.15.10 | keys, addresses, transactions |
 | Gson | 2.13.2 | JSON |
-| Netty | 4.2.7.Final | HTTP servers |
+| Netty | 4.2.7.Final | HTTP servers and the HTTP client |
 | Guava | 28.2-android | collections and utilities |
 | Orchid | 1.2.1 | Base64 and Hex |
-| httpclient | 4.5.14 | HTTP client |
+| slf4j-api / slf4j-nop | 1.7.36 | runtime binding bitcoinj loads reflectively |
 | org.json | 20250517 | config files |
 | java-dotenv | 5.2.2 | `.env` |
 | JUnit Jupiter | 5.11.3 | tests |
@@ -155,6 +167,10 @@ fixtures live in `testing/`.
   JUnit parallel execution: the config root is mutable static state.
 - Tests do not start discovery. A coin that finds no discovered provider waits
   for one instead of dialling a fixed host, so the suite stays off the network.
+- A socket listener that must hold or probe a port uses
+  `testing.Loopback.V4` / `Loopback.socket(port)`, not `127.0.0.1` or
+  `InetAddress.getLoopbackAddress()`: the former is what the daemon resolves,
+  and the latter can return `::1`, which leaves the IPv4 port free.
 - Surefire attaches the ByteBuddy agent required by Mockito.
 
 ## Gotchas

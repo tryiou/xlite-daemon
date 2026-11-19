@@ -13,7 +13,10 @@ import org.bitcoinj.core.Address;
 import org.bitcoinj.core.AddressFormatException;
 import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.script.Script;
 import org.junit.jupiter.api.Test;
+
+import java.util.Locale;
 
 /** CashAddr decoding, against the vectors published in the format specification. */
 class CashAddressTest {
@@ -54,7 +57,7 @@ class CashAddressTest {
     void decodesSpecificationP2shVector() {
         LegacyAddress decoded = legacy("bitcoincash:ppm2qsznhks23z7629mms6s4cwef74vcwvn0h829pq");
         assertEquals("3CWFddi6m4ndiGyKqzYvsFYagqDLPVMTzC", decoded.toBase58());
-        assertEquals(true, decoded.isP2SHAddress());
+        assertEquals(Script.ScriptType.P2SH, decoded.getOutputScriptType());
     }
 
     /**
@@ -68,7 +71,7 @@ class CashAddressTest {
 
         assertEquals(
                 legacyAddress, legacy("qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a").toBase58());
-        assertEquals(legacyAddress, legacy(canonical.toUpperCase()).toBase58());
+        assertEquals(legacyAddress, legacy(canonical.toUpperCase(Locale.ROOT)).toBase58());
     }
 
     /** A checksum that does not verify is not an address. */

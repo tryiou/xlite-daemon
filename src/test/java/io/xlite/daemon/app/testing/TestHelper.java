@@ -18,6 +18,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public abstract class TestHelper {
             if (is == null) {
                 throw new IOException("Could not find test_config.json in classpath");
             }
-            InputStreamReader reader = new InputStreamReader(is);
+            InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8);
             testConfig = GSON.fromJson(reader, JsonObject.class);
         }
     }
@@ -112,7 +113,7 @@ public abstract class TestHelper {
         return testConfig.getAsJsonObject("test_parameters").get("mnemonic").getAsString();
     }
 
-    protected static ArrayList<String> getExpectedAddresses() {
+    protected static List<String> getExpectedAddresses() {
         List<String> list =
                 GSON.fromJson(
                         testConfig.get("expected_addresses"),
@@ -218,7 +219,7 @@ public abstract class TestHelper {
      * @param list The list to check for duplicates
      * @return True if no duplicates
      */
-    protected static boolean noDups(ArrayList<String> list) {
+    protected static boolean noDups(List<String> list) {
         HashSet<String> set = new HashSet<>(list);
         return list.size() == set.size();
     }

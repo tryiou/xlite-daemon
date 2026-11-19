@@ -42,7 +42,7 @@ class CoinInstanceTest extends TestHelper {
             assertTrue(noDups(actual));
 
             List<String> expected = getExpectedAddresses();
-            assertTrue(noDups(new ArrayList<>(expected)));
+            assertTrue(noDups(expected));
             for (int i = 0; i < expected.size(); i++) {
                 assertEquals(expected.get(i), actual.get(i));
             }
@@ -81,7 +81,7 @@ class CoinInstanceTest extends TestHelper {
             assertTrue(noDups(actual));
 
             List<String> expected = getExpectedAddresses();
-            assertTrue(noDups(new ArrayList<>(expected)));
+            assertTrue(noDups(expected));
             for (int i = 0; i < expected.size(); i++) {
                 assertEquals(expected.get(i), actual.get(i));
             }
@@ -123,7 +123,7 @@ class CoinInstanceTest extends TestHelper {
             assertTrue(noDups(actual));
 
             List<String> expected = getExpectedAddresses();
-            assertTrue(noDups(new ArrayList<>(expected)));
+            assertTrue(noDups(expected));
             for (int i = 0; i < expected.size(); i++) {
                 assertEquals(expected.get(i), actual.get(i));
             }
@@ -162,7 +162,7 @@ class CoinInstanceTest extends TestHelper {
             assertTrue(noDups(actual));
 
             List<String> expected = getExpectedAddresses();
-            assertTrue(noDups(new ArrayList<>(expected)));
+            assertTrue(noDups(expected));
             for (int i = 0; i < idx; i++) {
                 assertEquals(expected.get(i), actual.get(i));
             }

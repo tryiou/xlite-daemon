@@ -15,10 +15,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
@@ -371,7 +370,8 @@ public class KeyHandlerTest {
 
             // V1 format: two lines — Base64(salt) then Base64(ciphertext).
             Base64.Encoder encoder = Base64.getEncoder();
-            try (BufferedWriter writer = new BufferedWriter(new FileWriter(testKeyFile))) {
+            try (BufferedWriter writer =
+                    Files.newBufferedWriter(testKeyFile.toPath(), StandardCharsets.UTF_8)) {
                 writer.write(encoder.encodeToString(salt));
                 writer.newLine();
                 writer.write(encoder.encodeToString(encrypted));
@@ -389,7 +389,8 @@ public class KeyHandlerTest {
         if (!testKeyFile.exists()) {
             return new String[0];
         }
-        try (BufferedReader reader = new BufferedReader(new FileReader(testKeyFile))) {
+        try (BufferedReader reader =
+                Files.newBufferedReader(testKeyFile.toPath(), StandardCharsets.UTF_8)) {
             return reader.lines().toArray(String[]::new);
         }
     }

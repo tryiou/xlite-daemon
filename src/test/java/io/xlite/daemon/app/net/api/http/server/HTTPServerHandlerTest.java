@@ -270,7 +270,7 @@ class HTTPServerHandlerTest {
         FullHttpResponse response = post("{\"method\":\"help\",\"params\":[]}");
         String text = envelopeOf(response).get("result").getAsString();
         Set<String> listed = new TreeSet<>();
-        for (String line : text.split("\n")) {
+        for (String line : text.lines().toList()) {
             String trimmed = line.trim();
             if (trimmed.isEmpty() || trimmed.startsWith("=====")) {
                 continue;
@@ -451,10 +451,11 @@ class HTTPServerHandlerTest {
         for (String body : mutants()) {
             FullHttpResponse response = post(body);
             assertWellFormedEnvelope(response, body);
+            HttpResponseStatus status = response.status();
             assertTrue(
-                    response.status() == HttpResponseStatus.OK
-                            || response.status() == HttpResponseStatus.BAD_REQUEST,
-                    "unexpected status " + response.status() + " for: " + body);
+                    status.equals(HttpResponseStatus.OK)
+                            || status.equals(HttpResponseStatus.BAD_REQUEST),
+                    "unexpected status " + status + " for: " + body);
         }
         assertWellFormedEnvelope(
                 post(HttpMethod.GET, "/", "{\"method\":\"ping\",\"params\":[]}"), "GET /");

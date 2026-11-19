@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -45,7 +46,7 @@ class CoinConfigDivisorTest {
         e.put("TxVersion", "1");
         e.put("CreateTxMethod", "BTC");
         e.put("Title", blockchain);
-        return new CoinConfig(ticker, blockchain, ticker.toLowerCase() + "--test", e);
+        return new CoinConfig(ticker, blockchain, ticker.toLowerCase(Locale.ROOT) + "--test", e);
     }
 
     @Test

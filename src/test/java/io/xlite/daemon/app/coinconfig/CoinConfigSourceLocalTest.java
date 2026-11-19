@@ -64,29 +64,33 @@ class CoinConfigSourceLocalTest {
                     + "{\"blockchain\":\"Blocknet\",\"ticker\":\"BLOCK\",\"xbridge_conf\":\"block.conf\"}]");
         Files.writeString(
                 dir.resolve("xbridge-confs").resolve("ltc.conf"),
-                "[LTC]\n"
-                        + "Title=Litecoin\n"
-                        + "AddressPrefix=48\n"
-                        + "ScriptPrefix=50\n"
-                        + "SecretPrefix=176\n"
-                        + "COIN=100000000\n"
-                        + "FeePerByte=10\n"
-                        + "MinTxFee=5000\n"
-                        + "Port=9332\n"
-                        + "DustAmount=0\n"
-                        + "TxVersion=1\n");
+                """
+                [LTC]
+                Title=Litecoin
+                AddressPrefix=48
+                ScriptPrefix=50
+                SecretPrefix=176
+                COIN=100000000
+                FeePerByte=10
+                MinTxFee=5000
+                Port=9332
+                DustAmount=0
+                TxVersion=1
+                """);
         Files.writeString(
                 dir.resolve("xbridge-confs").resolve("block.conf"),
-                "[BLOCK]\n"
-                        + "Title=Blocknet\n"
-                        + "AddressPrefix=26\n"
-                        + "ScriptPrefix=28\n"
-                        + "SecretPrefix=154\n"
-                        + "COIN=100000000\n"
-                        + "FeePerByte=20\n"
-                        + "MinTxFee=10000\n"
-                        + "Port=41414\n"
-                        + "TxVersion=1\n");
+                """
+                [BLOCK]
+                Title=Blocknet
+                AddressPrefix=26
+                ScriptPrefix=28
+                SecretPrefix=154
+                COIN=100000000
+                FeePerByte=20
+                MinTxFee=10000
+                Port=41414
+                TxVersion=1
+                """);
         Map<String, CoinConfig> all = new CoinConfigSource(dir.toString()).loadAll();
         assertEquals(2, all.size());
         assertTrue(all.containsKey("LTC"));
@@ -154,15 +158,17 @@ class CoinConfigSourceLocalTest {
                         + "\"xbridge_conf\":\"doge.conf\"}]}");
         Files.writeString(
                 dir.resolve("xbridge-confs").resolve("doge.conf"),
-                "[DOGE]\n"
-                        + "AddressPrefix=30\n"
-                        + "FeePerByte=1\n"
-                        + "MinTxFee=2\n"
-                        + "COIN=3\n"
-                        + "Port=4\n"
-                        + "ScriptPrefix=22\n"
-                        + "SecretPrefix=158\n"
-                        + "TxVersion=1\n");
+                """
+                [DOGE]
+                AddressPrefix=30
+                FeePerByte=1
+                MinTxFee=2
+                COIN=3
+                Port=4
+                ScriptPrefix=22
+                SecretPrefix=158
+                TxVersion=1
+                """);
         Map<String, CoinConfig> all = new CoinConfigSource(dir.toString()).loadAll();
         assertEquals(30, all.get("DOGE").addressPrefix());
     }

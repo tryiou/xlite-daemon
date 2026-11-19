@@ -119,7 +119,7 @@ class HTTPServerHandlerSignTest {
     }
 
     private static String hex(byte[] bytes) {
-        return new String(Hex.encode(bytes));
+        return new String(Hex.encode(bytes), StandardCharsets.US_ASCII);
     }
 
     private static byte[] bytes(String hex) {

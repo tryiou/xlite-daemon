@@ -2,7 +2,6 @@ package io.xlite.daemon.app.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.coinconfig.CoinConfig;
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
@@ -15,6 +14,7 @@ import io.xlite.daemon.app.util.UTXO;
 import org.bitcoinj.core.AddressFormatException;
 import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.script.Script;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -151,7 +151,9 @@ class WalletHelperSendTest {
             hash[i] = (byte) (i * 7 + 3);
         }
         String p2sh = LegacyAddress.fromScriptHash(params, hash).toBase58();
-        assertTrue(LegacyAddress.fromBase58(params, p2sh).isP2SHAddress());
+        assertEquals(
+                Script.ScriptType.P2SH,
+                LegacyAddress.fromBase58(params, p2sh).getOutputScriptType());
         UTXO out = WalletHelper.createTransactionOutput(ticker, p2sh, 0.001, params);
         assertEquals(p2sh, out.getAddress());
         assertEquals(100_000L, out.getValue());

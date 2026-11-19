@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -62,7 +63,7 @@ class WalletHelperNTimeTest {
         CoinConfigRegistry.resetForTest();
     }
 
-    private static ArrayList<UTXO> selected() {
+    private static List<UTXO> selected() {
         return new ArrayList<>();
     }
 
@@ -160,8 +161,8 @@ class WalletHelperNTimeTest {
         return tx;
     }
 
-    private static ArrayList<UTXO> utxos(long... values) {
-        ArrayList<UTXO> list = new ArrayList<>();
+    private static List<UTXO> utxos(long... values) {
+        List<UTXO> list = new ArrayList<>();
         for (int i = 0; i < values.length; i++) {
             list.add(
                     new UTXO(

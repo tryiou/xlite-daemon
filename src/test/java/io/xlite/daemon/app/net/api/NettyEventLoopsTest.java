@@ -11,13 +11,13 @@ import static org.mockito.Mockito.mock;
 import io.netty.channel.EventLoopGroup;
 import io.netty.util.concurrent.Future;
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.MethodOrderer;
 import org.junit.jupiter.api.Order;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 
-import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
@@ -75,7 +75,7 @@ public class NettyEventLoopsTest {
                     "retiring one listener must not retire the shared group");
             // The sibling must still accept connections on its own socket.
             try (Socket probe = new Socket()) {
-                probe.connect(new InetSocketAddress("127.0.0.1", sibling.port()), 2000);
+                probe.connect(Loopback.socket(sibling.port()), 2000);
                 assertTrue(probe.isConnected());
             }
         } finally {

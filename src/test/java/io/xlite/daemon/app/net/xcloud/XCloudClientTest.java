@@ -22,6 +22,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -204,7 +205,9 @@ class XCloudClientTest {
 
         private void handle(Socket socket) throws IOException {
             String request = readRequest(socket.getInputStream());
-            String path = request.lines().findFirst().orElse("").split(" ")[1];
+            String requestLine = request.lines().findFirst().orElse("");
+            String[] parts = requestLine.split(" ", 3);
+            String path = parts.length > 1 ? parts[1] : "";
             String body = "";
             int split = request.indexOf("\r\n\r\n");
             if (split >= 0) {
@@ -241,8 +244,8 @@ class XCloudClientTest {
         }
 
         private static int contentLength(String request) {
-            for (String line : request.split("\r\n")) {
-                if (line.toLowerCase().startsWith("content-length:")) {
+            for (String line : request.lines().toList()) {
+                if (line.toLowerCase(Locale.ROOT).startsWith("content-length:")) {
                     return Integer.parseInt(line.substring(line.indexOf(':') + 1).trim());
                 }
             }

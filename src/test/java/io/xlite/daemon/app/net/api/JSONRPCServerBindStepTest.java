@@ -4,11 +4,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
 
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.Test;
 
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 
@@ -26,7 +25,7 @@ public class JSONRPCServerBindStepTest {
 
     /** Holds a port the way an unrelated process would: listening, no reuse. */
     private static ServerSocket hold(int port) throws Exception {
-        return new ServerSocket(port, 1, InetAddress.getByName("127.0.0.1"));
+        return new ServerSocket(port, 1, Loopback.V4);
     }
 
     @Test
@@ -40,7 +39,7 @@ public class JSONRPCServerBindStepTest {
             assertTrue(server.port() > held && server.port() <= held + 3);
             // The listener must actually be reachable on the reported port.
             try (Socket probe = new Socket()) {
-                probe.connect(new InetSocketAddress("127.0.0.1", server.port()), 2000);
+                probe.connect(Loopback.socket(server.port()), 2000);
                 assertTrue(probe.isConnected());
             }
         } finally {

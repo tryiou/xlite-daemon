@@ -23,29 +23,33 @@ class CoinConfigRegistryFallbackTest {
             "[{\"blockchain\":\"Litecoin\",\"ticker\":\"LTC\",\"ver_id\":\"litecoin--v1\",\"xbridge_conf\":\"litecoin--v1.conf\"},"
                 + "{\"blockchain\":\"Dogecoin\",\"ticker\":\"DOGE\",\"ver_id\":\"doge--v1\",\"xbridge_conf\":\"doge--v1.conf\"}]";
     private static final String LTC_CONF =
-            "[LTC]\n"
-                    + "Title=Litecoin\n"
-                    + "AddressPrefix=48\n"
-                    + "ScriptPrefix=50\n"
-                    + "SecretPrefix=176\n"
-                    + "COIN=100000000\n"
-                    + "FeePerByte=10\n"
-                    + "MinTxFee=5000\n"
-                    + "Port=9332\n"
-                    + "DustAmount=5460\n"
-                    + "TxVersion=2\n";
+            """
+            [LTC]
+            Title=Litecoin
+            AddressPrefix=48
+            ScriptPrefix=50
+            SecretPrefix=176
+            COIN=100000000
+            FeePerByte=10
+            MinTxFee=5000
+            Port=9332
+            DustAmount=5460
+            TxVersion=2
+            """;
     private static final String DOGE_CONF =
-            "[DOGE]\n"
-                    + "Title=Dogecoin\n"
-                    + "AddressPrefix=30\n"
-                    + "ScriptPrefix=22\n"
-                    + "SecretPrefix=158\n"
-                    + "COIN=100000000\n"
-                    + "FeePerByte=10\n"
-                    + "MinTxFee=1000\n"
-                    + "Port=22555\n"
-                    + "DustAmount=1000000\n"
-                    + "TxVersion=1\n";
+            """
+            [DOGE]
+            Title=Dogecoin
+            AddressPrefix=30
+            ScriptPrefix=22
+            SecretPrefix=158
+            COIN=100000000
+            FeePerByte=10
+            MinTxFee=1000
+            Port=22555
+            DustAmount=1000000
+            TxVersion=1
+            """;
 
     @BeforeEach
     void reset() {
