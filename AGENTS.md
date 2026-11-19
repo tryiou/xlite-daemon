@@ -79,25 +79,17 @@ commands:
 | JUnit 5 | test | all tests |
 
 `./mvnw test` fails on formatting, Checkstyle, any compiler warning, dependency
-drift, SpotBugs, or test failures. `-Werror` is on, so `src/main` and `src/test`
-are held to the same standard: there is no per-check demotion list, and a check
-that is enabled by default fails the build rather than advising. `SystemConsoleNull`
-is the one check switched off, because it is only true from JDK 22 onward and
-this project compiles with release 21.
+drift, SpotBugs, or a failing test. `-Werror` covers `src/main` and `src/test`
+alike; there is no per-check demotion list. `SystemConsoleNull` is off because it
+is only true from JDK 22 and this project releases 21.
 
-Checkstyle rules not visible from the code — the ones a reviewer used to have to
-remember — are `noPrintStackTrace`, `noSystemOutOutsideConsole`,
-`loggerIsGlobal` and `noUnderscoreOutsideTests`. Each has a suppression next to
-it in `config/checkstyle/checkstyle.xml` naming the files it covers.
+Checkstyle also enforces four rules the code does not show: `noPrintStackTrace`,
+`noSystemOutOutsideConsole`, `loggerIsGlobal`, `noUnderscoreOutsideTests`. Each
+suppression names its files in `config/checkstyle/checkstyle.xml`.
 
-Dead code is part of the compile gate: `UnusedMethod`, `UnusedVariable`,
-`UnusedNestedClass`, `UnusedException` and `UnnecessaryAssignment` are enabled
-explicitly, because Error Prone ships them off rather than merely quiet.
-
-The two SLF4J artifacts are the only named exception in the dependency gate.
-They are declared for the runtime, not for this module's bytecode: bitcoinj
-binds a logger through `LoggerFactory`, and the shade plugin deliberately keeps
-`slf4j-api` out of the fat jar.
+The five dead-code checks are enabled explicitly: Error Prone ships them off,
+not merely quiet. The two SLF4J artifacts are the only dependency-gate exception
+— bitcoinj binds them reflectively, and shade keeps `slf4j-api` out of the jar.
 
 ## Style
 

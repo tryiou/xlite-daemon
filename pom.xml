@@ -224,22 +224,12 @@
                  module exports below, which is why <fork> is on. -->
             <arg>-XDcompilePolicy=simple</arg>
             <arg>-XDshould-stop.ifError=FLOW</arg>
-            <!-- Every warning is a build failure: Error Prone's findings and
-                 javac's own -Xlint ones alike, in src/main and src/test. There
-                 is no per-check demotion list, so a new check arrives enforced
-                 rather than advisory.
-
-                 SystemConsoleNull is switched off rather than demoted: it is
-                 only true from JDK 22 onward, and this project compiles with
-                 release 21, where System.console() really can be null, so the
-                 null check it flags is required code.
-
-                 The five dead-code checks are enabled explicitly because Error
-                 Prone ships them disabled, not merely quiet: no severity flag
-                 means no check, so -Werror alone would not bring them back.
-                 This module is not a library, nothing loads its members
-                 reflectively, and an unused member is dead code rather than an
-                 API we promise to keep. -->
+            <!-- -Werror: every Error Prone and javac -Xlint warning fails the
+                 build, in src/main and src/test alike. No demotion list.
+                 SystemConsoleNull is off because it is only true from JDK 22
+                 and this project releases 21. The five dead-code checks must be
+                 named: Error Prone ships them disabled, so -Werror alone would
+                 not enable them. -->
             <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:UnusedMethod:ERROR -Xep:UnusedVariable:ERROR -Xep:UnusedNestedClass:ERROR -Xep:UnusedException:ERROR -Xep:UnnecessaryAssignment:ERROR</arg>
             <arg>-Werror</arg>
             <arg>-Xlint:unchecked</arg>

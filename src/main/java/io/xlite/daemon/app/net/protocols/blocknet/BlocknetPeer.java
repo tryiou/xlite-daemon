@@ -324,13 +324,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         };
     }
 
-    /**
-     * Sends a message whose failure the protocol does not act on.
-     *
-     * <p>A write that fails asynchronously is logged rather than dropped: the future returned by
-     * {@link #sendMessage(Message)} completes exceptionally on a failed write, and ignoring it
-     * would hide the reason a handshake or a block request went unanswered.
-     */
+    /** Sends a message whose failure the protocol does not act on; the failure is logged. */
     private void sendBestEffort(Message message) {
         Futures.addCallback(
                 sendMessage(message),
@@ -436,7 +430,6 @@ public class BlocknetPeer extends PeerSocketHandler {
         finishPendingFilteredBlock(message);
         requireHandshakeComplete(message);
         dispatchMessage(message);
-        // TODO process other message types
     }
 
     /** Runs the pre-message listeners, stopping at the first that consumes the message. */

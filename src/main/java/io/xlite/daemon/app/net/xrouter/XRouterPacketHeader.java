@@ -38,13 +38,7 @@ public class XRouterPacketHeader {
         // should have read 157 bytes at this point (excluding compact size)
     }
 
-    /**
-     * The header bytes as read, the compact-size prefix, and where the fields start.
-     *
-     * <p>A class rather than a record: a record's accessors would hand out the two byte arrays
-     * unsafely, and copying them on every read would allocate twice per packet for data that is
-     * only walked once, immediately, by the constructor that receives it.
-     */
+    /** Fields start here. A class, not a record: a record accessor would leak the arrays. */
     private static final class RawHeader {
         final byte[] rawHeader;
         final byte[] compactSizeBytes;

@@ -5,7 +5,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.subgraph.orchid.encoders.Hex;
-// import com.subgraph.orchid.encoders.Hex;
 
 import io.xlite.daemon.app.Version;
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
@@ -535,56 +534,6 @@ public final class CoinInstance {
         startHistoryEngine();
         startRpcIfConfigured();
         initXRouterSigning();
-
-        // Blocknet Network / XRouter not used (Dec 10)
-        //		if (isBlocknetNetwork() && hasXRouter()) {
-        //			XRouterMessageSerializer xRouterMessageSerializer =
-        // (getBlocknetNetworkParameters()).getXRouterMessageSerializer(false);
-        //			xRouterPacketManager = new XRouterPacketManager(xRouterMessageSerializer,
-        // blocknetNetworkParameters);
-        //			LOGGER.fine("[coin] This network is a Blocknet network and supports XRouter. Our packet
-        // version is " + Integer.toString(XRouterPacketManager.getXRouterPacketVersion(), 16));
-        //		} else {
-        //			LOGGER.fine("[coin] WARNING: This network (" +
-        // CoinTickerUtils.tickerToString(getTicker()) + ") does not support XRouter.");
-        //		}
-        //
-        //		if (isBlocknetNetwork()) {
-        //			String userHome = ConfigHelper.getLocalDataDirectory();
-        //			Preconditions.checkNotNull(userHome);
-        //
-        //			File spvDat = new File(userHome,"spv-" + CoinTickerUtils.tickerToString(getTicker()) +
-        // ".dat");
-        //			try {
-        //				chain = new BlockChain(networkParameters, getWallet(), new
-        // SPVBlockStore(networkParameters, spvDat));
-        //			} catch (BlockStoreException e) {
-        //				try {
-        //					chain = new BlockChain(networkParameters, getWallet(), new
-        // SPVBlockStore(networkParameters, spvDat));
-        //				} catch (BlockStoreException ex) {
-        //					LOGGER.warning("Error while initializing blockchain object!");
-        //					ex.printStackTrace();
-        //					return false;
-        //				}
-        //			}
-        //
-        //			LOGGER.info("[coin] Connecting to the (" + getTicker().toString() + ") network.");
-        //
-        //			if (getAddressKeyPairs().size() == 0) {
-        //				LOGGER.fine("[peer] Have no addresses. Generating forward addresses.");
-        //
-        //				generateForwardAddresses(true);
-        //			}
-        //
-        //			AddressBalance blockProofAddress = getAddressKeyPairs().get(0);
-        //
-        //			keyHandler = new KeyHandler(blockProofAddress.getPrivateKey().getKey());
-        //
-        //			blocknetPeerGroup = new BlocknetPeerGroup(this, (BlocknetNetworkParameters)
-        // blocknetNetworkParameters, chain);
-        //			connectToBlocknetNetwork();
-        //		}
 
         return null;
     }

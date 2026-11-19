@@ -89,8 +89,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
 
     @Override
     public BlocknetPacketHeader deserializeHeader(ByteBuffer in) throws ProtocolException {
-        // in.position(0);
-        // seekPastMagicBytes(in);
+        // The caller has already consumed the magic: the header starts at the command byte.
         return new BlocknetPacketHeader(in);
     }
 
@@ -225,7 +224,6 @@ public final class BlocknetSerializer extends BitcoinSerializer {
 
     @Override
     public Message deserialize(ByteBuffer in) throws ProtocolException {
-        // in.position(0);
         seekPastMagicBytes(in);
         BlocknetPacketHeader header = new BlocknetPacketHeader(in);
 

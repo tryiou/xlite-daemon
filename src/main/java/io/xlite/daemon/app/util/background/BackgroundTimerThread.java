@@ -25,9 +25,6 @@ public class BackgroundTimerThread implements Runnable {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    public static final boolean HTTP_BLOCK_COUNT_UPDATES = true;
-    public static final boolean HTTP_BALANCE_UPDATES = true;
-
     private static final int KEEPALIVE_INTERVAL = 10000;
 
     private BlocknetPeerGroup blocknetPeerGroup;
@@ -186,7 +183,7 @@ public class BackgroundTimerThread implements Runnable {
         lastKeepAliveTime = System.currentTimeMillis();
     }
 
-    /** Dormant XRouter-over-p2p keepalive; it only runs when heights are not polled. */
+    /** Asks each connected node for the heights it serves, every keepalive interval. */
     private void sendXRouterKeepAlive() {
         for (BlocknetPeer blocknetPeer : blocknetPeerGroup.getConnectedPeers()) {
             XRouterConfiguration xRouterConfiguration = blocknetPeer.getxRouterConfiguration();

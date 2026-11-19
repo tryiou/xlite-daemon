@@ -49,8 +49,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -112,8 +110,6 @@ public class BlocknetPeerGroup {
 
     private final Runnable onServiceNodePing;
 
-    private ExecutorService threadPool;
-
     private AtomicInteger activeConnectionCount;
 
     /**
@@ -174,13 +170,7 @@ public class BlocknetPeerGroup {
         return result;
     }
 
-    /**
-     * Builds a peer from the constructor-supplied network parameters and chain.
-     *
-     * <p>Deliberately not {@code @GuardedBy("lock")}: it reads only fields fixed by the
-     * constructor, so both {@link #startConnections()} and the reconnect tick may call it. The lock
-     * in those callers guards the peer collections, not this construction.
-     */
+    /** Not {@code @GuardedBy("lock")}: reads only constructor-fixed fields. */
     private BlocknetPeer createPeer(
             BlocknetParameters blocknetNetworkParameters,
             BlockChain chain,
@@ -257,21 +247,6 @@ public class BlocknetPeerGroup {
         }
     }
 
-    // Dormant path: start() is unreachable today (its only call site is
-    // commented out in CoinInstance). If ever revived, this must NOT
-    // submit a second BackgroundTimerThread — ConsoleMenu already runs
-    // the sole timer anchor; a duplicate would double-keepalive and
-    // double-schedule log rotation. Daemon factory keeps it from becoming
-    // an unplanned liveness anchor.
-    private void startBackgroundThreads() {
-        threadPool =
-                Executors.newSingleThreadExecutor(r -> {
-                    Thread t = new Thread(r, "blocknet-peer-group-bg");
-                    t.setDaemon(true);
-                    return t;
-                });
-    }
-
     private ListenableFuture<Void> startAsync() {
         executorStartupLatch.countDown();
 
@@ -280,7 +255,6 @@ public class BlocknetPeerGroup {
                 clientManager.startAsync();
                 clientManager.awaitRunning();
                 startConnections();
-                startBackgroundThreads();
                 scheduleReconnects();
             } catch (Throwable e) {
                 LOGGER.log(Level.WARNING, "[blocknet] Error starting connections", e);
@@ -306,9 +280,6 @@ public class BlocknetPeerGroup {
         } finally {
             if (reconnectTask != null) {
                 reconnectTask.cancel(false);
-            }
-            if (threadPool != null) {
-                threadPool.shutdownNow();
             }
         }
     }

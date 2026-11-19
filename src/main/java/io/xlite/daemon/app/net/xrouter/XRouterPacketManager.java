@@ -167,12 +167,7 @@ public class XRouterPacketManager {
         return new XRouterMessage(request.peer(), new XRouterPacketHeader(signed), body);
     }
 
-    /**
-     * The header, its compact-size prefix length, and where its signature belongs.
-     *
-     * <p>A class rather than a record: the record's accessor would hand out the header array, and
-     * copying it on every access would allocate per packet for data the caller walks once.
-     */
+    /** Signature offset in the header. A class, not a record: a record accessor would leak it. */
     private static final class PacketHeader {
         final byte[] bytes;
         final int compactSizeBytes;
