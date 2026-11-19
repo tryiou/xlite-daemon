@@ -53,11 +53,6 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     public interface Sink {
         List<AddressBalance> addresses();
 
-        /** Tracked addresses that are not derived from the HD account. */
-        default Set<String> importedAddresses() {
-            return Set.of();
-        }
-
         void publish(List<Transaction> rows);
 
         void onTip(int height);

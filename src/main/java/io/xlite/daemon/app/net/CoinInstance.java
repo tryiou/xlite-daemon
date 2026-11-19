@@ -26,7 +26,6 @@ import io.xlite.daemon.app.net.xrouter.XRouterClient;
 import io.xlite.daemon.app.net.xrouter.XRouterMessage;
 import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.AddressBalance;
-import io.xlite.daemon.app.util.CloudTransaction;
 import io.xlite.daemon.app.util.ConfigHelper;
 import io.xlite.daemon.app.util.IssuedCountRecovery;
 import io.xlite.daemon.app.util.RpcPortClaims;
@@ -43,12 +42,9 @@ import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.Monetary;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.script.Script.ScriptType;
-import org.bitcoinj.utils.ListenerRegistration;
 import org.bitcoinj.utils.MonetaryFormat;
-import org.bitcoinj.utils.Threading;
 import org.bitcoinj.wallet.DeterministicSeed;
 import org.bitcoinj.wallet.Wallet;
-import org.json.JSONArray;
 
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -61,7 +57,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -100,8 +95,6 @@ public final class CoinInstance {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    private static final int MINIMUM_UTXO_UPDATE_INTERVAL = 500;
-
     /** The display name each supported mainnet uses in its startup line. */
     private static final Map<CoinTicker, String> MAINNET_NAMES =
             Map.ofEntries(
@@ -123,10 +116,7 @@ public final class CoinInstance {
     private static final int FORWARD_ADDRESS_COUNT = 0;
 
     private static final List<CoinInstance> COIN_INSTANCES = new CopyOnWriteArrayList<>();
-    private static volatile CoinInstance activeCurrency;
     private static CoinTicker activeBlocknetNetwork = null;
-    private static CopyOnWriteArrayList<ListenerRegistration<ActiveCoinChangedEventListener>>
-            activeCoinChangedListeners = new CopyOnWriteArrayList<>();
     private static ConcurrentHashMap<CoinTicker, AtomicInteger> blockCounts =
             new ConcurrentHashMap<>();
 
@@ -153,20 +143,8 @@ public final class CoinInstance {
     /** Whether the no-candidate line has been logged for the current run. */
     private volatile boolean noProviderLogged;
 
-    private final Set<String> importedAddresses = ConcurrentHashMap.newKeySet();
-
     private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
             new CopyOnWriteArrayList<>();
-    private final CopyOnWriteArrayList<CloudTransaction> transactionObservableList =
-            new CopyOnWriteArrayList<>();
-
-    /**
-     * Serializes the check-then-add in {@link #addCloudTransaction}: the list itself is
-     * copy-on-write, so its own monitor protects nothing and a concurrent duplicate could slip
-     * between the scan and the add.
-     */
-    private final Object cloudTransactionLock = new Object();
-
     private BlocknetPeerGroup blocknetPeerGroup;
 
     /**
@@ -186,7 +164,6 @@ public final class CoinInstance {
     // Volatile: written by reloadconfig on a Netty event-loop thread and
     // read by lifecycle code (deinit) on other threads.
     private volatile JSONRPCServer coinRPCServer = null;
-    private volatile long lastUtxoUpdate = 0;
     private volatile int generatedAddressCount;
 
     /**
@@ -202,10 +179,6 @@ public final class CoinInstance {
         this.configHelper = configHelper;
 
         addBlockCount(ticker, 0);
-
-        if (isBlocknetNetwork()) {
-            setActiveCurrency(this);
-        }
     }
 
     /**
@@ -243,17 +216,6 @@ public final class CoinInstance {
         return getTicker() == CoinTicker.BLOCKNET;
     }
 
-    public static void setActiveCurrency(CoinInstance newActiveCurrency) {
-        activeCurrency = newActiveCurrency;
-
-        for (ListenerRegistration<ActiveCoinChangedEventListener> registration :
-                activeCoinChangedListeners) {
-            if (registration.executor == Threading.SAME_THREAD) {
-                registration.listener.onActiveCoinChanged(activeCurrency);
-            }
-        }
-    }
-
     public XRouterPacketManager getXRouterPacketManager() {
         return xRouterPacketManager;
     }
@@ -271,14 +233,6 @@ public final class CoinInstance {
     /** Test seam: caches the packet client, exactly as {@link ChainClients} does on first use. */
     public void cacheXRouterClient(XRouterClient client) {
         xRouterClient = client;
-    }
-
-    public static void addActiveCoinChangedListener(ActiveCoinChangedEventListener listener) {
-        activeCoinChangedListeners.add(new ListenerRegistration<>(listener, Threading.SAME_THREAD));
-    }
-
-    public static CoinInstance getActiveCurrency() {
-        return activeCurrency;
     }
 
     /**
@@ -333,7 +287,6 @@ public final class CoinInstance {
 
         if (addrExists == null) {
             addressKeyPairs.add(addressKeyPair);
-            importedAddresses.add(addressKeyPair.getAddress().toBase58());
             syncHistoryAddresses();
         }
     }
@@ -1020,26 +973,6 @@ public final class CoinInstance {
         return wallet.getWatchingKey().serializePubB58(networkParameters);
     }
 
-    /**
-     * The derivation window every xpub query must use.
-     *
-     * <p>It covers every receive address the wallet has issued, plus the next one, so an address
-     * handed out can be paid at any time without falling outside the index's scan.
-     */
-    public int getXpubGap() {
-        return Math.max(1, configHelper.getAddressCount() + 1);
-    }
-
-    /** Tracked addresses that are not derived from the HD account: imported keys. */
-    public Set<String> getImportedAddresses() {
-        return Set.copyOf(importedAddresses);
-    }
-
-    public String getMnemonic() {
-        return Joiner.on(" ")
-                .join(Objects.requireNonNull(getWallet().getKeyChainSeed().getMnemonicCode()));
-    }
-
     public double getAllBalances() {
         double balance = 0;
 
@@ -1050,66 +983,6 @@ public final class CoinInstance {
         return balance;
     }
 
-    /**
-     * Plain-amount rendering for a value held in base units of {@code coinFactor}.
-     *
-     * <p>The divisor comes from the {@link Monetary}'s {@code smallestUnitExponent()}, not from the
-     * format. bitcoinj's {@code Coin.smallestUnitExponent()} is the constant 8, so passing {@code
-     * Coin.valueOf(...)} to a 6-decimal coin's format renders it 100x small no matter what the
-     * format is configured with -- {@code minDecimals} only controls how many trailing digits are
-     * shown.
-     */
-    // Package-private for tests: the 6-decimal rendering is the whole point of
-    // this change and must be pinned against the real implementation, not a
-    // copy of it.
-    static String formatBaseUnits(long baseUnits, long coinFactor) {
-        final int decimals = Sats.decimalPlaces(coinFactor);
-        Monetary amount =
-                new Monetary() {
-                    @Override
-                    public int smallestUnitExponent() {
-                        return decimals;
-                    }
-
-                    @Override
-                    public long getValue() {
-                        return baseUnits;
-                    }
-
-                    @Override
-                    public int signum() {
-                        return Long.signum(baseUnits);
-                    }
-                };
-        return MonetaryFormat.BTC
-                .withLocale(Locale.ROOT)
-                .minDecimals(decimals)
-                .repeatOptionalDecimals(1, 0)
-                .noCode()
-                .format(amount)
-                .toString();
-    }
-
-    public String getAllBalancesFormatted() {
-        // Plain amount at the coin's own decimal places. Replacing
-        // BtcFormat.COIN_SCALE, a fixed two-decimal format that truncated
-        // every balance -- 100000 base units as "0.00" -- and used the
-        // locale's decimal mark.
-        long coinFactor =
-                CoinConfigRegistry.get(CoinTickerUtils.tickerToString(getTicker())).coinFactor();
-        return formatBaseUnits(Sats.fromWholeCoins(getAllBalances(), coinFactor), coinFactor);
-    }
-
-    public void sendXrGetTransaction(BlocknetPeer blocknetPeer, String txid) {
-        String currentCurrency = CoinTickerUtils.tickerToString(getTicker());
-
-        HashMap<String, Object> body = new HashMap<>();
-        body.put("currency", currentCurrency);
-        body.put("txid", txid);
-
-        getInstance(activeBlocknetNetwork).sendXrMessage(blocknetPeer, "xrGetTransaction", body);
-    }
-
     public void sendXrGetBlockCount(BlocknetPeer blocknetPeer) {
         String currentCurrency = CoinTickerUtils.tickerToString(getTicker());
 
@@ -1117,26 +990,6 @@ public final class CoinInstance {
         body.put("currency", currentCurrency);
 
         getInstance(activeBlocknetNetwork).sendXrMessage(blocknetPeer, "xrGetBlockCount", body);
-    }
-
-    public void sendXrGetUtxos(BlocknetPeer blocknetPeer) {
-        if (System.currentTimeMillis() - lastUtxoUpdate < MINIMUM_UTXO_UPDATE_INTERVAL) {
-            LOGGER.fine(
-                    "[coin] Aborting UTXO checking as the list was updated less than 1 second"
-                            + " ago.");
-            return;
-        }
-
-        String currentCurrency = CoinTickerUtils.tickerToString(getTicker());
-
-        HashMap<String, Object> body = new HashMap<>();
-        body.put("currency", currentCurrency);
-        body.put("command", "xrmgetutxos");
-        body.put(
-                "params",
-                getInstance(CoinTickerUtils.stringToTicker(currentCurrency)).getUTXOParams());
-
-        getInstance(activeBlocknetNetwork).sendXrMessage(blocknetPeer, "xrService", body);
     }
 
     public String sendXrMessage(
@@ -1334,20 +1187,6 @@ public final class CoinInstance {
         return Math.max(0, tip - tx.getBlockheight() + 1);
     }
 
-    public List<String> getUTXOParams() {
-        List<String> params = new ArrayList<>();
-        params.add(CoinTickerUtils.tickerToString(getTicker()));
-
-        JSONArray utxoAddresses = new JSONArray();
-        for (AddressBalance addressBalance : getAddressKeyPairs()) {
-            utxoAddresses.put(addressBalance.getAddress().toBase58());
-        }
-
-        params.add(utxoAddresses.toString());
-
-        return params;
-    }
-
     public AddressBalance getAddressBalance(String address) {
         Address parsed = parseAddress(address);
         if (!(parsed instanceof LegacyAddress)) {
@@ -1387,25 +1226,6 @@ public final class CoinInstance {
         // switch or a rollback), and pre-first-poll zeros poisoned
         // confirmation math.
         blockCounts.computeIfAbsent(ticker, k -> new AtomicInteger(0)).set(blockCount);
-    }
-
-    public void addCloudTransaction(CloudTransaction cloudTransaction) {
-        synchronized (cloudTransactionLock) {
-            if (transactionObservableList.isEmpty()) {
-                transactionObservableList.add(cloudTransaction);
-                return;
-            }
-
-            CloudTransaction tx =
-                    transactionObservableList.stream()
-                            .filter(e -> e.getTxHash().equals(cloudTransaction.getTxHash()))
-                            .findAny()
-                            .orElse(null);
-
-            if (tx == null) {
-                transactionObservableList.add(cloudTransaction);
-            }
-        }
     }
 
     public void processUtxos(List<UTXO> utxoList) {
@@ -1450,7 +1270,6 @@ public final class CoinInstance {
             boolean isNewUtxo = addressBalance.addUtxo(utxo);
             if (isNewUtxo) {
                 added++;
-                addCloudTransaction(new CloudTransaction(utxo));
                 LOGGER.finer(
                         "[utxo-parser] Added new UTXO, address: "
                                 + utxo.getAddress()
@@ -1465,17 +1284,6 @@ public final class CoinInstance {
                         + added
                         + ", skipped="
                         + skipped);
-        setLastUtxoUpdate(System.currentTimeMillis());
-    }
-
-    public void processHistoryTxs(List<Transaction> transactions) {
-        for (Transaction tx : transactions) {
-            transactionList.put(tx.uid(), tx);
-        }
-    }
-
-    private void setLastUtxoUpdate(long newUtxoTime) {
-        lastUtxoUpdate = newUtxoTime;
     }
 
     public void reloadConfig() {
@@ -1564,18 +1372,6 @@ public final class CoinInstance {
 
     public List<AddressBalance> getAddressKeyPairs() {
         return Collections.unmodifiableList(addressKeyPairs);
-    }
-
-    public List<CloudTransaction> getTransactionList() {
-        return Collections.unmodifiableList(transactionObservableList);
-    }
-
-    public static AtomicInteger getBlockCount(CoinTicker ticker) {
-        return blockCounts.putIfAbsent(ticker, new AtomicInteger(0));
-    }
-
-    public static ConcurrentHashMap<CoinTicker, AtomicInteger> getBlockCounts() {
-        return blockCounts;
     }
 
     public int getRPCPort() {
@@ -1700,10 +1496,6 @@ public final class CoinInstance {
 
     public static void setAddressDiscoveryEnabled(boolean enabled) {
         addressDiscoveryEnabled = enabled;
-    }
-
-    public static boolean isAddressDiscoveryEnabled() {
-        return addressDiscoveryEnabled;
     }
 
     /**

@@ -52,7 +52,6 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
@@ -108,8 +107,6 @@ public class BlocknetPeerGroup {
 
     private final Runnable onServiceNodePing;
 
-    private AtomicInteger activeConnectionCount;
-
     /**
      * Builds a peer group over the built-in seeds and/or the supplied discovery peers.
      *
@@ -149,8 +146,6 @@ public class BlocknetPeerGroup {
         executor = createPrivateExecutor();
 
         clientManager.setConnectTimeoutMillis(1000);
-
-        activeConnectionCount = new AtomicInteger(0);
     }
 
     private CountDownLatch executorStartupLatch = new CountDownLatch(1);
@@ -533,13 +528,6 @@ public class BlocknetPeerGroup {
         if (replyJson.has("plugins")) {
             peer.parsePlugins(replyJson.getJSONObject("plugins"));
         }
-
-        if (peer.getPluginConfig("xrmgetutxos") == null) {
-            LOGGER.finer(
-                    "[xrouter] ERROR: Node missing required configuration..."
-                            + " Falling back to HTTP if no available nodes. ");
-            peer.setHasRequiredPlugins(false);
-        }
     }
 
     private static void markConfigReceived(BlocknetPeer peer, CoinInstance activeBlocknetNetwork) {
@@ -699,7 +687,6 @@ public class BlocknetPeerGroup {
                     });
 
             peer.getBlocknetSeed().resetCounters();
-            setActiveConnectionCount(peers.size());
         } finally {
             lock.unlock();
         }
@@ -725,8 +712,6 @@ public class BlocknetPeerGroup {
             blocknetSeed.setActivePeer(false);
 
             LOGGER.finer("[blocknet-peer-group] Peer died: " + blocknetSeed.getAddress());
-
-            setActiveConnectionCount(peers.size());
         } finally {
             lock.unlock();
         }
@@ -782,18 +767,6 @@ public class BlocknetPeerGroup {
     private void scheduleReconnects() {
         reconnectTask =
                 executor.scheduleWithFixedDelay(attemptReconnects(false), 0, 60, TimeUnit.SECONDS);
-    }
-
-    private void setActiveConnectionCount(int connectionCount) {
-        activeConnectionCount.set(connectionCount);
-    }
-
-    public AtomicInteger getActiveConnectionProperty() {
-        return activeConnectionCount;
-    }
-
-    public int getActiveConnectionCount() {
-        return activeConnectionCount.get();
     }
 
     public ServiceNodeRegistry getServiceNodeRegistry() {

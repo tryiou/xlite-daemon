@@ -7,8 +7,6 @@ import java.util.List;
 /** The chain commands one Blocknet peer serves, as the wallet calls them. */
 public interface XRouterCommands {
 
-    String getConfig(BlocknetPeer peer) throws XRouterException;
-
     String getBlockCount(BlocknetPeer peer, String currency) throws XRouterException;
 
     String getBlockHash(BlocknetPeer peer, String currency, String blockIndex)

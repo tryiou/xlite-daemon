@@ -108,33 +108,11 @@ class SatsDivisorCallSiteTest {
     }
 
     @Test
-    @DisplayName("the exact decimal rendering is lossless for both factors")
-    void testWholeCoinStringIsExact() {
-        assertEquals("0.1", Sats.toWholeCoinsString(100_000L, SIX_DECIMAL));
-        assertEquals("0.001", Sats.toWholeCoinsString(100_000L, EIGHT_DECIMAL));
-        assertEquals("123.456789", Sats.toWholeCoinsString(123_456_789L, SIX_DECIMAL));
-        assertEquals("1.23456789", Sats.toWholeCoinsString(123_456_789L, EIGHT_DECIMAL));
-        assertEquals("0", Sats.toWholeCoinsString(0L, SIX_DECIMAL));
-    }
-
-    @Test
     @DisplayName("decimal places follow the coin's own factor")
     void testDecimalPlacesFollowFactor() {
         assertEquals(6, Sats.decimalPlaces(SIX_DECIMAL));
         assertEquals(8, Sats.decimalPlaces(EIGHT_DECIMAL));
         assertEquals(0, Sats.decimalPlaces(1L));
-    }
-
-    @Test
-    @DisplayName("CloudTransaction renders a base-unit amount at the coin's own decimals")
-    void testCloudTransactionRenderingHonorsCoinFactor() {
-        // BtcFormat.COIN_SCALE rendered 100000 base units as "0.00".
-        assertEquals("0.1", CloudTransaction.formatForTicker(100_000L, "PIVX"));
-        assertEquals("0.001", CloudTransaction.formatForTicker(100_000L, "BTC"));
-        assertNotEquals(
-                CloudTransaction.formatForTicker(100_000L, "PIVX"),
-                CloudTransaction.formatForTicker(100_000L, "BTC"),
-                "the factor must come from the ticker, not a constant");
     }
 
     @Test

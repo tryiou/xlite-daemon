@@ -11,33 +11,22 @@ import org.bitcoinj.core.LegacyAddress;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 public class AddressBalance {
-    private LegacyAddress address;
-    private DumpedPrivateKey privateKey;
-    private final AtomicReference<String> addrProp;
+    private final LegacyAddress address;
+    private final DumpedPrivateKey privateKey;
     private final AtomicDouble balanceProp;
     private final CopyOnWriteArrayList<UTXO> utxos = new CopyOnWriteArrayList<>();
 
     public AddressBalance(LegacyAddress address, DumpedPrivateKey privateKey) {
         this.address = address;
         this.privateKey = privateKey;
-        this.addrProp = new AtomicReference<>(address.toBase58());
         this.balanceProp = new AtomicDouble(0);
     }
 
     public LegacyAddress getAddress() {
         return address;
-    }
-
-    public String getAddrProp() {
-        return addrProperty().get();
-    }
-
-    private AtomicReference<String> addrProperty() {
-        return addrProp;
     }
 
     public double getBalanceProp() {
@@ -54,10 +43,6 @@ public class AddressBalance {
 
     public DumpedPrivateKey getPrivateKey() {
         return privateKey;
-    }
-
-    public void clearPrivateKey() {
-        privateKey = null;
     }
 
     public void clearUtxos() {

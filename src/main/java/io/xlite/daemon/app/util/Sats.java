@@ -1,10 +1,8 @@
 package io.xlite.daemon.app.util;
 
-import java.math.BigDecimal;
-
 /**
  * Conversion between whole coins and integer base units, and the decimal places a coin's COIN
- * factor implies. Single choke point so every path (ingest, send, fees, balance, display) converts
+ * factor implies. Single choke point so every path (ingest, send, fees, balance) converts
  * identically and in one direction.
  *
  * <p>The divisor is always the coin's own BCF COIN factor (base units per whole coin: 100000000 for
@@ -32,20 +30,6 @@ public final class Sats {
      */
     public static double toWholeCoins(long baseUnits, long coinFactor) {
         return baseUnits / (double) coinFactor;
-    }
-
-    /**
-     * Whole coins from base units as an exact decimal string, for display.
-     *
-     * <p>Exact because the factor is a power of ten (enforced at config load), so the division
-     * terminates and no rounding mode is needed -- unlike routing a double through {@link
-     * BigDecimal#divide(BigDecimal)}, which throws on a non-terminating expansion.
-     */
-    public static String toWholeCoinsString(long baseUnits, long coinFactor) {
-        return BigDecimal.valueOf(baseUnits)
-                .divide(BigDecimal.valueOf(coinFactor))
-                .stripTrailingZeros()
-                .toPlainString();
     }
 
     /**

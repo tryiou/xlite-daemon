@@ -139,17 +139,6 @@
     </Match>
 
     <!-- ============================================================
-         Observable properties
-         ============================================================ -->
-
-    <!-- AtomicReference/AtomicDouble are the observable itself: the UI binds to
-         them and mutation through the reference is the contract. -->
-    <Match>
-        <Class name="io.xlite.daemon.app.util.CloudTransaction"/>
-        <Bug pattern="EI_EXPOSE_REP"/>
-    </Match>
-
-    <!-- ============================================================
          Process termination
          ============================================================ -->
 

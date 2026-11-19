@@ -12,7 +12,7 @@ import java.util.UUID;
  * <p>A call is built and signed by {@link XRouterPacketManager}, sent over the peer connection, and
  * answered by {@link XRouterCall}. A peer serves a service call only after it has answered {@code
  * xrGetConfig}: the packet builder reads the plugin's declared parameters from that configuration,
- * so {@link #getConfig} is the gate and {@link #service} refuses a peer that has not passed it.
+ * so {@link #service} refuses a peer that has not passed that gate.
  */
 public final class XRouterClient implements XRouterCommands {
 
@@ -22,12 +22,6 @@ public final class XRouterClient implements XRouterCommands {
     public XRouterClient(KeyHandler keys, XRouterPacketManager packetManager) {
         this.keys = keys;
         this.packetManager = packetManager;
-    }
-
-    /** The peer's own configuration; every service call depends on this having answered. */
-    @Override
-    public String getConfig(BlocknetPeer peer) throws XRouterException {
-        return call(peer, packetManager.getXrGetConfig(request(peer), "self"));
     }
 
     @Override

@@ -1,14 +1,12 @@
 package io.xlite.daemon.app.net;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.coinconfig.CoinConfig;
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
 import io.xlite.daemon.app.coinconfig.CompiledCoinSupplement;
 import io.xlite.daemon.app.coinconfig.ConfigurableNetworkParameters;
-import io.xlite.daemon.app.util.Sats;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -96,19 +94,6 @@ class CoinInstanceDivisorTest {
     }
 
     @Test
-    @DisplayName("a base-unit amount renders at the coin's own decimal places")
-    void testBaseUnitRenderingHonorsCoinFactor() {
-        // 100000 base units: 0.1 of a 6-decimal coin, 0.001 of an 8-decimal
-        // one. Rendered through the same helper the balance path uses.
-        assertEquals("0.100000", CoinInstance.formatBaseUnits(100_000L, SIX_DECIMAL));
-        assertEquals("0.00100000", CoinInstance.formatBaseUnits(100_000L, EIGHT_DECIMAL));
-        assertNotEquals(
-                CoinInstance.formatBaseUnits(100_000L, SIX_DECIMAL),
-                CoinInstance.formatBaseUnits(100_000L, EIGHT_DECIMAL),
-                "the two factors must not render identically");
-    }
-
-    @Test
     @DisplayName("the naive rendering is what this change exists to prevent")
     void testCoinValuedRenderingWouldBeWrongForSixDecimals() {
         // Guards the specific mistake: handing a 6-decimal amount to a format
@@ -123,12 +108,5 @@ class CoinInstanceDivisorTest {
         assertTrue(
                 naive.startsWith("0.001"),
                 "bitcoinj's Coin exponent is fixed at 8, so this is 100x small: " + naive);
-    }
-
-    @Test
-    @DisplayName("a six-decimal coin's whole-coin string is exact")
-    void testWholeCoinStringExactForBothFactors() {
-        assertEquals("0.1", Sats.toWholeCoinsString(100_000L, SIX_DECIMAL));
-        assertEquals("0.001", Sats.toWholeCoinsString(100_000L, EIGHT_DECIMAL));
     }
 }

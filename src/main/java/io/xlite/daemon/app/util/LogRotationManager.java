@@ -155,15 +155,6 @@ public class LogRotationManager {
     }
 
     /**
-     * Gets the current retention period in days.
-     *
-     * @return Number of days logs are retained
-     */
-    public int getRetentionDays() {
-        return retentionDays;
-    }
-
-    /**
      * Checks if a file is a log file based on naming pattern.
      *
      * @param file File to check
@@ -260,10 +251,6 @@ public class LogRotationManager {
 
         public long getSize() {
             return size;
-        }
-
-        public long getLastModified() {
-            return lastModified;
         }
 
         @Override

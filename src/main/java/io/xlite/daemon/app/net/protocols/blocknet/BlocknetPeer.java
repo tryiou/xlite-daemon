@@ -57,7 +57,6 @@ public class BlocknetPeer extends PeerSocketHandler {
     private final ReentrantLock lock = Threading.lock("BlocknetPeer");
 
     private volatile boolean activePeer;
-    private volatile boolean hasRequiredPlugins;
 
     private volatile boolean pastConnectionSuccess;
 
@@ -778,16 +777,8 @@ public class BlocknetPeer extends PeerSocketHandler {
         return Collections.unmodifiableList(pluginConfigurations);
     }
 
-    public boolean isActivePeer() {
-        return activePeer;
-    }
-
     public boolean pastConnectionSuccess() {
         return pastConnectionSuccess;
-    }
-
-    public boolean hasRequiredPlugins() {
-        return hasRequiredPlugins;
     }
 
     public void setPastConnectionSuccess(boolean pastConnectionSuccess) {
@@ -800,10 +791,6 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     public void setxRouterConfiguration(XRouterConfiguration xRouterConfiguration) {
         this.xRouterConfiguration = xRouterConfiguration;
-    }
-
-    public void setHasRequiredPlugins(boolean hasRequiredPlugins) {
-        this.hasRequiredPlugins = hasRequiredPlugins;
     }
 
     /** The node that delivered this connection's ping, or null until one arrives. */

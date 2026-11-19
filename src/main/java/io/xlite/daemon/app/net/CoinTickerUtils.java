@@ -51,10 +51,6 @@ public final class CoinTickerUtils {
         return CoinTicker.coins().toArray(new CoinTicker[0]);
     }
 
-    public static boolean tickerExists(String string) {
-        return TICKERS_BY_NAME.containsKey(string);
-    }
-
     public static boolean isActiveTicker(CoinTicker ticker) {
         for (CoinTicker t : getActiveTickers()) {
             if (ticker == t) {

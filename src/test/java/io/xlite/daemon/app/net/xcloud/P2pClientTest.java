@@ -55,11 +55,6 @@ class P2pClientTest {
         }
 
         @Override
-        public String getConfig(BlocknetPeer peer) throws XRouterException {
-            return record("xrGetConfig", null, List.of());
-        }
-
-        @Override
         public String getBlockCount(BlocknetPeer peer, String currency) throws XRouterException {
             return record("xrGetBlockCount", currency, List.of());
         }

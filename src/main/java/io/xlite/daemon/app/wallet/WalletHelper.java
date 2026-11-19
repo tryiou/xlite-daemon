@@ -10,7 +10,6 @@ import io.xlite.daemon.app.net.CoinTicker;
 import io.xlite.daemon.app.net.CoinTickerUtils;
 import io.xlite.daemon.app.net.HasFeeParams;
 import io.xlite.daemon.app.util.AddressBalance;
-import io.xlite.daemon.app.util.CloudTransaction;
 import io.xlite.daemon.app.util.CoinTransactions;
 import io.xlite.daemon.app.util.ForkIdSigner;
 import io.xlite.daemon.app.util.Sats;
@@ -34,7 +33,6 @@ import org.bitcoinj.crypto.DeterministicKey;
 import org.bitcoinj.script.Script;
 import org.bitcoinj.wallet.Wallet;
 
-import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -446,21 +444,6 @@ public class WalletHelper {
         }
     }
 
-    public String formatAmount(double amount) {
-        DecimalFormat df = new DecimalFormat("#.########");
-        return df.format(amount);
-    }
-
-    public double getTotalBalance() {
-        double totalBalance = 0.0;
-
-        for (AddressBalance addressBalance : coin.getAddressKeyPairs()) {
-            totalBalance += addressBalance.getBalanceProp();
-        }
-
-        return totalBalance;
-    }
-
     public double getSpendBalance(double amount) {
         double totalBalance = 0.0;
         List<UTXO> utxos = coinSelector(amount);
@@ -517,10 +500,6 @@ public class WalletHelper {
         LegacyAddress address = LegacyAddress.fromPubKeyHash(params, key.getPubKeyHash());
 
         return new AddressBalance(address, privateKey);
-    }
-
-    public void addTransactionToWallet(Transaction transaction) {
-        coin.addCloudTransaction(new CloudTransaction(transaction));
     }
 
     /**
@@ -664,17 +643,6 @@ public class WalletHelper {
          *     must fail here rather than be signed against a guess
          */
         long resolve(List<UTXO> selected);
-    }
-
-    /**
-     * Builds and signs a one-recipient transaction, reporting the fee it commits to.
-     *
-     * @param nTimeResolver supplies the nTime to sign for time-field coins; must be non-null for
-     *     those coins, and is ignored for the rest
-     */
-    public static BuiltTransaction createTransactionSimpleWithFee(
-            CoinTicker coinTicker, String address, double amount, NTimeResolver nTimeResolver) {
-        return build(new BuildRequest(coinTicker, address, amount, nTimeResolver)).transaction();
     }
 
     /**

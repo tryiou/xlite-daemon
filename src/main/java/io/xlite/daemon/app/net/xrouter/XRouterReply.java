@@ -108,11 +108,6 @@ public final class XRouterReply {
         return parsed;
     }
 
-    /** The raw payload, exactly as the node sent it. */
-    public String raw() {
-        return raw;
-    }
-
     private void throwIfError() throws XRouterException {
         if (isError()) {
             throw new XRouterException(errorCode() + ": " + errorMessage());
