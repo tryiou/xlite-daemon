@@ -73,11 +73,19 @@ commands:
 |---|---|---|
 | Spotless | process-sources | google-java-format AOSP |
 | Checkstyle | validate | semantic rules, severity error |
-| Error Prone | compile | findings are warnings |
+| Error Prone | compile | findings fail the build, except the four checks demoted in `pom.xml` |
 | SpotBugs | process-classes | Max effort, Medium threshold, fail on error |
 | JUnit 5 | test | all tests |
 
-`./mvnw test` fails on formatting, Checkstyle, SpotBugs, or test failures.
+`./mvnw test` fails on formatting, Checkstyle, Error Prone, SpotBugs, or test
+failures. Checkstyle rules not visible from the code — the ones a reviewer used
+to have to remember — are `noPrintStackTrace`, `noSystemOutOutsideConsole`,
+`loggerIsGlobal` and `noUnderscoreOutsideTests`. Each has a suppression next to
+it in `config/checkstyle/checkstyle.xml` naming the files it covers.
+
+Dead code is part of the compile gate: `UnusedMethod`, `UnusedVariable`,
+`UnusedNestedClass`, `UnusedException` and `UnnecessaryAssignment` are errors,
+not the warnings Error Prone defaults them to.
 
 ## Style
 

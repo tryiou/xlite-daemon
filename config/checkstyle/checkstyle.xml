@@ -19,6 +19,18 @@
 
     <module name="NewlineAtEndOfFile"/>
 
+    <!-- Test methods are allowed the underscore form; nothing else is. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="noUnderscoreOutsideTests"/>
+        <property name="files" value=".*Test\.java$"/>
+    </module>
+
+    <!-- The console package is the daemon's terminal: it prints by design. -->
+    <module name="SuppressionSingleFilter">
+        <property name="id" value="noSystemOutOutsideConsole"/>
+        <property name="files" value=".*/app/(console/[^/]*|App)\.java$"/>
+    </module>
+
     <module name="TreeWalker">
         <!-- Imports -->
             <!-- Import order is the formatter's call; see the comment in
@@ -85,10 +97,16 @@
         <module name="PackageName"/>
 
         <!-- Naming. Test methods carry a test<Behavior>_<Case> name by
-             convention, so underscores are legal there and only there. -->
+             convention, so underscores are legal there and only there: the
+             permissive format below admits both shapes, and the id'd check
+             after it rejects the underscore form everywhere else. -->
         <module name="TypeName"/>
         <module name="MethodName">
             <property name="format" value="^[a-z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$"/>
+        </module>
+        <module name="MethodName">
+            <property name="id" value="noUnderscoreOutsideTests"/>
+            <property name="format" value="^[a-z][a-zA-Z0-9]*$"/>
         </module>
         <module name="MemberName">
             <property name="format" value="^[a-z][a-zA-Z0-9]*$"/>
@@ -103,6 +121,30 @@
             <property name="format" value="^[a-z][a-zA-Z0-9]*$"/>
         </module>
         <module name="ConstantName"/>
+
+        <!-- The contributor guide states these; nothing enforced them, so a
+             review had to. The console package is the one place a daemon
+             writes to the terminal on purpose, and it does so through these
+             three classes. -->
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="noPrintStackTrace"/>
+            <property name="format" value="\.printStackTrace\s*\("/>
+            <property name="ignoreComments" value="true"/>
+            <property name="message"
+                      value="log with a level and the exception message instead of printStackTrace()"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="noSystemOutOutsideConsole"/>
+            <property name="format" value="System\.(out|err)\.print"/>
+            <property name="message"
+                      value="a daemon logs through java.util.logging; writing to the terminal is the console package's job"/>
+        </module>
+        <module name="RegexpSinglelineJava">
+            <property name="id" value="loggerIsGlobal"/>
+            <property name="format" value="getLogger\((?!Logger\.GLOBAL_LOGGER_NAME\))"/>
+            <property name="message"
+                      value="hold the logger with LogManager.getLogManager().getLogger(Logger.GLOBAL_LOGGER_NAME), as the contributor guide requires"/>
+        </module>
 
         <!-- Size. A method over these limits has to be decomposed, not
              annotated: they are the amount a reader can hold at once. -->
