@@ -142,7 +142,7 @@ public final class DiscoveryService {
             Context.propagate(new Context(params));
             group =
                     new BlocknetPeerGroup(
-                            block, params, null, peers(), useDefaultSeeds, this::notifyListeners);
+                            block, params, peers(), useDefaultSeeds, this::notifyListeners);
             group.start();
             peerGroup = group;
             started = true;

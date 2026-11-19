@@ -46,7 +46,7 @@ class BlocknetPeerGroupHandshakeTest extends TestHelper {
     /** A connection with no socket behind it: the handshake is decided before any bytes move. */
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
+            super(parameters, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
 
         void attach(MessageWriteTarget target) {
@@ -103,7 +103,7 @@ class BlocknetPeerGroupHandshakeTest extends TestHelper {
         }
         Context.propagate(new Context(coin.getBlocknetNetworkParameters()));
         params = coin.getBlocknetNetworkParameters();
-        group = new BlocknetPeerGroup(coin, params, null, List.of(), false, null);
+        group = new BlocknetPeerGroup(coin, params, List.of(), false, null);
     }
 
     @AfterEach

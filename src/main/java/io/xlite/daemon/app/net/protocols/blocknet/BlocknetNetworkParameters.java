@@ -6,7 +6,6 @@ import io.xlite.daemon.app.net.xrouter.XRouterMessageSerializer;
 
 import org.bitcoinj.core.Block;
 import org.bitcoinj.core.Coin;
-import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.StoredBlock;
 import org.bitcoinj.core.Utils;
 import org.bitcoinj.core.VerificationException;
@@ -175,11 +174,6 @@ public class BlocknetNetworkParameters extends BlocknetParameters {
             throws VerificationException, BlockStoreException {}
 
     @Override
-    public Sha256Hash getGenesisBlockHash() {
-        return Sha256Hash.wrap("00000eb7919102da5a07dc90905651664e6ebf0811c28f06573b9a0fd84ab7b8");
-    }
-
-    @Override
     public String getUriScheme() {
         return "blocknetdx:";
     }
@@ -193,11 +187,6 @@ public class BlocknetNetworkParameters extends BlocknetParameters {
     public BlocknetSerializer getSerializer(boolean parseRetain) {
         return new BlocknetSerializer(this, parseRetain);
     }
-
-    /*@Override
-    public Block getGenesisBlock() {
-        return genesisBlock;
-    }*/
 
     @Override
     public int getSubsidyDecreaseBlockCount() {

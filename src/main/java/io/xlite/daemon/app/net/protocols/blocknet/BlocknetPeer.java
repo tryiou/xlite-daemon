@@ -1,7 +1,5 @@
 package io.xlite.daemon.app.net.protocols.blocknet;
 
-import com.google.common.base.Throwables;
-import com.google.common.collect.ImmutableList;
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -9,7 +7,6 @@ import com.google.common.util.concurrent.SettableFuture;
 
 import io.xlite.daemon.app.Version;
 import io.xlite.daemon.app.net.discovery.ServiceNodePing;
-import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnBlocksDownloadedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMessageReceivedListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerConnectedEventListener;
 import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetPeerDisconnectedEventListener;
@@ -22,32 +19,18 @@ import io.xlite.daemon.app.net.xrouter.XRouterMessageSerializer;
 import io.xlite.daemon.app.net.xrouter.XRouterPacer;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
-import org.bitcoinj.core.AbstractBlockChain;
-import org.bitcoinj.core.Block;
-import org.bitcoinj.core.BlockLocator;
 import org.bitcoinj.core.Context;
-import org.bitcoinj.core.FilteredBlock;
-import org.bitcoinj.core.GetBlocksMessage;
-import org.bitcoinj.core.GetHeadersMessage;
 import org.bitcoinj.core.Message;
 import org.bitcoinj.core.PeerAddress;
 import org.bitcoinj.core.PeerSocketHandler;
 import org.bitcoinj.core.Ping;
 import org.bitcoinj.core.Pong;
 import org.bitcoinj.core.ProtocolException;
-import org.bitcoinj.core.PrunedException;
 import org.bitcoinj.core.RejectMessage;
-import org.bitcoinj.core.Sha256Hash;
-import org.bitcoinj.core.StoredBlock;
-import org.bitcoinj.core.Transaction;
-import org.bitcoinj.core.VerificationException;
 import org.bitcoinj.core.VersionAck;
 import org.bitcoinj.core.VersionMessage;
-import org.bitcoinj.store.BlockStore;
-import org.bitcoinj.store.BlockStoreException;
 import org.bitcoinj.utils.ListenerRegistration;
 import org.bitcoinj.utils.Threading;
-import org.bitcoinj.wallet.Wallet;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -55,11 +38,8 @@ import java.io.IOException;
 import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.nio.channels.NotYetConnectedException;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executor;
@@ -69,9 +49,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
-
-import javax.annotation.Nullable;
-import javax.annotation.concurrent.GuardedBy;
 
 public class BlocknetPeer extends PeerSocketHandler {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
@@ -87,7 +64,6 @@ public class BlocknetPeer extends PeerSocketHandler {
     private BlocknetParameters params;
     private BlocknetSerializer serializer;
     private XRouterMessageSerializer xRouterMessageSerializer;
-    private AbstractBlockChain blockChain;
 
     private BlocknetSeed blocknetSeed;
     private volatile XRouterConfiguration xRouterConfiguration;
@@ -105,24 +81,13 @@ public class BlocknetPeer extends PeerSocketHandler {
             preMessageReceivedEventListeners = new CopyOnWriteArrayList<>();
     private CopyOnWriteArrayList<ListenerRegistration<BlocknetPeerConnectedEventListener>>
             peerConnectedEventListeners = new CopyOnWriteArrayList<>();
-    private CopyOnWriteArrayList<ListenerRegistration<BlocknetOnBlocksDownloadedEventListener>>
-            blocksDownloadedEventListeners = new CopyOnWriteArrayList<>();
     private CopyOnWriteArrayList<ListenerRegistration<BlocknetPeerDisconnectedEventListener>>
             disconnectedEventListeners = new CopyOnWriteArrayList<>();
     private CopyOnWriteArrayList<ListenerRegistration<BlocknetOnXRouterMessageReceivedListener>>
             xRouterMessageListeners = new CopyOnWriteArrayList<>();
 
-    private volatile boolean downloadData;
-
-    @GuardedBy("lock") private boolean downloadBlockBodies;
-
-    @GuardedBy("lock") private Sha256Hash lastGetBlocksBegin;
-
-    @GuardedBy("lock") private Sha256Hash lastGetBlocksEnd;
-
     private VersionMessage peerVersionMessage = null;
     private final VersionMessage ourVersionMessage;
-    private CopyOnWriteArrayList<Wallet> wallets = new CopyOnWriteArrayList<>();
 
     /** The node that delivered this connection's ping, or null until one arrives. */
     private volatile ServiceNodePing serviceNode;
@@ -155,48 +120,51 @@ public class BlocknetPeer extends PeerSocketHandler {
             SettableFuture.create();
     private boolean firstPingReceived = false;
 
-    @SuppressWarnings({"UnstableApiUsage", "unchecked"})
     private final ListenableFuture<BlocknetPeer> versionHandshakeFuture =
             Futures.transform(
                     Futures.allAsList(
                             outgoingVersionHandshakeFuture,
                             incomingVersionHandshakeFuture,
                             incomingPingHandshakeFuture),
-                    BlocknetPeer::samePeerFromHandshake,
+                    this::samePeerFromHandshake,
                     Threading.SAME_THREAD);
 
-    /** All three handshake futures must resolve to the same peer instance. */
-    private static BlocknetPeer samePeerFromHandshake(List<BlocknetPeer> peers) {
-        if (peers.size() != 2 || peers.get(0) != peers.get(1)) {
-            throw new IllegalStateException("Bad peer list state.");
-        }
-        return peers.get(0);
+    /** Set once all three handshake futures have resolved, so the guard reads a definite state. */
+    private volatile boolean handshakeComplete;
+
+    /** Test seam: the handshake future, so a test can assert it completes rather than fails. */
+    ListenableFuture<BlocknetPeer> handshakeFuture() {
+        return versionHandshakeFuture;
     }
 
-    private FilteredBlock currentFilteredBlock;
-    private final HashSet<Sha256Hash> pendingBlockDownloads = new HashSet<>();
+    /**
+     * Runs when every handshake future has resolved. They are all set from this peer, so they must
+     * agree; a disagreement is a bug here, not a peer that can be used.
+     */
+    private BlocknetPeer samePeerFromHandshake(List<BlocknetPeer> peers) {
+        for (BlocknetPeer peer : peers) {
+            if (peer != this) {
+                throw new IllegalStateException("Handshake futures resolved to different peers.");
+            }
+        }
+        handshakeComplete = true;
+        return this;
+    }
 
-    @GuardedBy("lock") @Nullable private List<Sha256Hash> awaitingFreshFilter;
-
-    private static final int MIN_PROTOCOL_VERSION = 70712;
+    static final int MIN_PROTOCOL_VERSION = 70712;
 
     private AtomicReference<byte[]> largeReadBuffer = new AtomicReference<>();
     private AtomicInteger largeReadBufferPos = new AtomicInteger();
     private final AtomicReference<BlocknetPacketHeader> header = new AtomicReference<>();
 
     protected BlocknetPeer(
-            BlocknetParameters params,
-            AbstractBlockChain chain,
-            PeerAddress peerAddress,
-            BlocknetSeed blocknetSeed) {
+            BlocknetParameters params, PeerAddress peerAddress, BlocknetSeed blocknetSeed) {
         super(params, peerAddress);
 
         this.params = params;
         this.serializer = this.params.getSerializer(false);
         this.xRouterMessageSerializer = this.params.getXRouterMessageSerializer(false);
 
-        this.blockChain = chain;
-        this.downloadData = chain != null;
         this.peerAddress = peerAddress;
 
         this.blocknetSeed = blocknetSeed;
@@ -206,8 +174,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
         Context.getOrCreate(params);
 
-        this.ourVersionMessage =
-                new VersionMessageImpl(this.params, chain != null ? chain.getBestChainHeight() : 0);
+        this.ourVersionMessage = new VersionMessageImpl(this.params, 0);
         this.ourVersionMessage.appendToSubVer(
                 Version.CLIENT_TYPE, Version.CLIENT_VERSION, Version.CLIENT_COMMENTS);
 
@@ -273,15 +240,6 @@ public class BlocknetPeer extends PeerSocketHandler {
     public void addConnectedEventListener(
             Executor executor, BlocknetPeerConnectedEventListener listener) {
         peerConnectedEventListeners.add(new ListenerRegistration<>(listener, executor));
-    }
-
-    public void addBlocksDownloadedEventListener(BlocknetOnBlocksDownloadedEventListener listener) {
-        addBlocksDownloadedEventListener(Threading.SAME_THREAD, listener);
-    }
-
-    private void addBlocksDownloadedEventListener(
-            Executor executor, BlocknetOnBlocksDownloadedEventListener listener) {
-        blocksDownloadedEventListeners.add(new ListenerRegistration<>(listener, executor));
     }
 
     public void addPeerDisconnectedEventListener(BlocknetPeerDisconnectedEventListener listener) {
@@ -427,7 +385,6 @@ public class BlocknetPeer extends PeerSocketHandler {
         if (message == null) {
             return;
         }
-        finishPendingFilteredBlock(message);
         requireHandshakeComplete(message);
         dispatchMessage(message);
     }
@@ -446,18 +403,11 @@ public class BlocknetPeer extends PeerSocketHandler {
         return message;
     }
 
-    private void finishPendingFilteredBlock(Message message) {
-        if (currentFilteredBlock != null && !(message instanceof Transaction)) {
-            endFilteredBlock(currentFilteredBlock);
-            currentFilteredBlock = null;
-        }
-    }
-
     private void requireHandshakeComplete(Message message) {
         if (message instanceof VersionMessage
                 || message instanceof Ping
                 || message instanceof VersionAck
-                || (versionHandshakeFuture.isDone() && !versionHandshakeFuture.isCancelled())) {
+                || handshakeComplete) {
             return;
         }
         throw new ProtocolException(
@@ -483,8 +433,6 @@ public class BlocknetPeer extends PeerSocketHandler {
                             + getAddress().toString()
                             + ": "
                             + message.toString());
-        } else if (message instanceof FilteredBlock filteredBlock) {
-            currentFilteredBlock = filteredBlock;
         } else if (message instanceof XRouterMessage xRouterMessage) {
             processXRouterMessage(xRouterMessage);
         } else {
@@ -651,175 +599,6 @@ public class BlocknetPeer extends PeerSocketHandler {
                     }
                 }
             }
-        }
-    }
-
-    @GuardedBy("lock") private void blockChainDownloadLocked(Sha256Hash toHash) {
-        if (!lock.isHeldByCurrentThread()) {
-            throw new IllegalStateException("Lock is not held by current thread.");
-        }
-        if (blockChain == null) {
-            throw new NullPointerException("Blockchain object is null.");
-        }
-
-        BlockStore blockStore = blockChain.getBlockStore();
-        StoredBlock chainHead = blockChain.getChainHead();
-        Sha256Hash chainHeadHash = chainHead.getHeader().getHash();
-
-        if (alreadyRequested(chainHeadHash, toHash)) {
-            return;
-        }
-        LOGGER.finer(
-                "[blocknet-peer] blockChainDownloadLocked("
-                        + toHash.toString()
-                        + "): Current head = "
-                        + chainHeadHash.toString());
-
-        BlockLocator blockLocator = buildLocator(blockStore, chainHead);
-
-        lastGetBlocksBegin = chainHeadHash;
-        lastGetBlocksEnd = toHash;
-        sendBlockRequest(blockLocator, toHash);
-    }
-
-    @GuardedBy("lock") private boolean alreadyRequested(Sha256Hash chainHeadHash, Sha256Hash toHash) {
-        if (!Objects.equals(chainHeadHash, lastGetBlocksBegin)
-                && !Objects.equals(toHash, lastGetBlocksEnd)) {
-            return false;
-        }
-        LOGGER.finer(
-                "[blocknet-peer] Ignoring dupliated request: chainHeadHash = "
-                        + chainHeadHash.toString()
-                        + ", toHash = "
-                        + toHash.toString());
-        for (Sha256Hash hash : pendingBlockDownloads) {
-            LOGGER.finer("[blocknet-peer] Pending block download: " + hash.toString());
-        }
-        LOGGER.finer(Throwables.getStackTraceAsString(new Throwable()));
-        return true;
-    }
-
-    private BlockLocator buildLocator(BlockStore blockStore, StoredBlock chainHead) {
-        List<Sha256Hash> blockLocatorHashes = new ArrayList<>(51);
-        StoredBlock cursor = chainHead;
-        for (int i = 100; cursor != null && i > 0; i--) {
-            blockLocatorHashes.add(cursor.getHeader().getHash());
-            try {
-                cursor = cursor.getPrev(blockStore);
-            } catch (BlockStoreException e) {
-                LOGGER.warning(
-                        "[blocknet] Failed to walk blockchain while constructing locator"
-                                + e.getMessage());
-            }
-        }
-        if (cursor != null) {
-            blockLocatorHashes.add(params.getGenesisBlockHash());
-        }
-        return new BlockLocator(ImmutableList.copyOf(blockLocatorHashes));
-    }
-
-    @GuardedBy("lock") private void sendBlockRequest(BlockLocator blockLocator, Sha256Hash toHash) {
-        if (downloadBlockBodies) {
-            sendBestEffort(new GetBlocksMessage(params, blockLocator, toHash));
-        } else {
-            sendBestEffort(new GetHeadersMessage(params, blockLocator, toHash));
-        }
-    }
-
-    private void endFilteredBlock(FilteredBlock filteredBlock) {
-        if (!downloadData) {
-            LOGGER.finer(
-                    "[blocknet-peer] WARNING: ["
-                            + getAddress().toString()
-                            + "] Received block we did not ask for! Hash: "
-                            + filteredBlock.getHash().toString());
-            return;
-        }
-        if (blockChain == null) {
-            LOGGER.finer(
-                    "[blocknet-peer] WARNING: Received a block, but a blockchain object was not"
-                            + " configured!");
-            return;
-        }
-
-        pendingBlockDownloads.remove(filteredBlock.getBlockHeader().getHash());
-        try {
-            if (discardFilteredBlock(filteredBlock)) {
-                return;
-            }
-            if (blockChain.add(filteredBlock)) {
-                invokeOnBlocksDownloaded(filteredBlock.getBlockHeader(), filteredBlock);
-                return;
-            }
-            downloadFromOrphanRoot(filteredBlock);
-        } catch (VerificationException e) {
-            LOGGER.warning("[blocknet] Block failed to properly verify" + e.getMessage());
-        } catch (PrunedException e) {
-            LOGGER.finer(
-                    "[blocknet-peer] Some data needed to handle this block was pruned! Hash: "
-                            + filteredBlock.getHash().toString());
-            throw new RuntimeException(e);
-        }
-    }
-
-    /** Whether the block is deferred: a fresh filter is pending, or this one is exhausted. */
-    private boolean discardFilteredBlock(FilteredBlock filteredBlock) {
-        lock.lock();
-        try {
-            if (awaitingFreshFilter != null) {
-                LOGGER.finer(
-                        "[blocknet-peer] Discarding this block because we are waiting for a"
-                                + " fresh filter. Hash: "
-                                + filteredBlock.getHash().toString());
-                awaitingFreshFilter.add(filteredBlock.getHash());
-                return true;
-            }
-            if (!checkForFilterExhaustion(filteredBlock)) {
-                return false;
-            }
-            awaitingFreshFilter = new ArrayList<>();
-            awaitingFreshFilter.add(filteredBlock.getHash());
-            awaitingFreshFilter.addAll(blockChain.drainOrphanBlocks());
-            return true;
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    private void downloadFromOrphanRoot(FilteredBlock filteredBlock) {
-        lock.lock();
-        try {
-            Block orphanRoot = blockChain.getOrphanRoot(filteredBlock.getHash());
-            if (orphanRoot == null) {
-                throw new NullPointerException("Orphan root is null.");
-            }
-            blockChainDownloadLocked(orphanRoot.getHash());
-        } finally {
-            lock.unlock();
-        }
-    }
-
-    private boolean checkForFilterExhaustion(FilteredBlock filteredBlock) {
-        boolean exhausted = false;
-        for (Wallet wallet : wallets) {
-            exhausted |= wallet.checkForFilterExhaustion(filteredBlock);
-        }
-        return exhausted;
-    }
-
-    private void invokeOnBlocksDownloaded(
-            final Block block, @Nullable final FilteredBlock filteredBlock) {
-        if (blockChain == null) {
-            return;
-        }
-
-        final int blocksLeft =
-                Math.max(0, (int) peerVersionMessage.bestHeight - blockChain.getBestChainHeight());
-        for (final ListenerRegistration<BlocknetOnBlocksDownloadedEventListener> registration :
-                blocksDownloadedEventListeners) {
-            registration.executor.execute(() ->
-                    registration.listener.onBlocksDownloaded(
-                            this, block, filteredBlock, blocksLeft));
         }
     }
 

@@ -24,7 +24,6 @@ import io.xlite.daemon.app.net.xrouter.XRouterPacketManager;
 import io.xlite.daemon.app.util.UTXO;
 import io.xlite.daemon.app.util.XRouterConfiguration;
 
-import org.bitcoinj.core.BlockChain;
 import org.bitcoinj.core.Message;
 import org.bitcoinj.core.PeerAddress;
 import org.bitcoinj.utils.ContextPropagatingThreadFactory;
@@ -91,7 +90,6 @@ public class BlocknetPeerGroup {
 
     private CoinInstance blocknetInstance;
     private BlocknetNetworkParameters blocknetNetworkParameters;
-    private BlockChain blockChain;
     private ArrayList<BlocknetSeed> blocknetSeeds;
 
     private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
@@ -123,14 +121,12 @@ public class BlocknetPeerGroup {
     public BlocknetPeerGroup(
             CoinInstance blocknetInstance,
             BlocknetNetworkParameters blocknetNetworkParameters,
-            BlockChain chain,
             List<DiscoveryPeer> extraPeers,
             boolean useDefaultSeeds,
             Runnable onServiceNodePing) {
         this.blocknetInstance = blocknetInstance;
         blocknetInstance.attachBlocknetPeerGroup(this);
         this.blocknetNetworkParameters = blocknetNetworkParameters;
-        this.blockChain = chain;
         this.onServiceNodePing = onServiceNodePing;
 
         peers = new CopyOnWriteArrayList<>();
@@ -172,9 +168,7 @@ public class BlocknetPeerGroup {
 
     /** Not {@code @GuardedBy("lock")}: reads only constructor-fixed fields. */
     private BlocknetPeer createPeer(
-            BlocknetParameters blocknetNetworkParameters,
-            BlockChain chain,
-            BlocknetSeed blocknetSeed) {
+            BlocknetParameters blocknetNetworkParameters, BlocknetSeed blocknetSeed) {
         PeerAddress peerAddress;
         try {
             peerAddress =
@@ -186,7 +180,7 @@ public class BlocknetPeerGroup {
             return null;
         }
 
-        return new BlocknetPeer(blocknetNetworkParameters, chain, peerAddress, blocknetSeed) {};
+        return new BlocknetPeer(blocknetNetworkParameters, peerAddress, blocknetSeed) {};
     }
 
     private void connectTo(InetSocketAddress inetSocketAddress, BlocknetPeer blocknetPeer) {
@@ -224,8 +218,7 @@ public class BlocknetPeerGroup {
         lock.lock();
         try {
             for (BlocknetSeed blocknetSeed : blocknetSeeds) {
-                BlocknetPeer blocknetPeer =
-                        createPeer(blocknetNetworkParameters, blockChain, blocknetSeed);
+                BlocknetPeer blocknetPeer = createPeer(blocknetNetworkParameters, blocknetSeed);
 
                 if (blocknetPeer == null) {
                     continue;
@@ -768,7 +761,7 @@ public class BlocknetPeerGroup {
                                 "[blocknet-peer-group] Reconnecting to peer: "
                                         + blocknetSeed.getAddress());
                         BlocknetPeer blocknetPeer =
-                                createPeer(blocknetNetworkParameters, blockChain, blocknetSeed);
+                                createPeer(blocknetNetworkParameters, blocknetSeed);
 
                         if (blocknetPeer == null) {
                             continue;

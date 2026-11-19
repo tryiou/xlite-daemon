@@ -78,7 +78,7 @@ class XRouterSigningTest extends TestHelper {
      */
     private static final class TestPeer extends BlocknetPeer {
         TestPeer(BlocknetNetworkParameters parameters) {
-            super(parameters, null, new PeerAddress(parameters, Loopback.socket(41412)), null);
+            super(parameters, new PeerAddress(parameters, Loopback.socket(41412)), null);
         }
 
         void attach(MessageWriteTarget target) {
