@@ -187,7 +187,7 @@ public class XRouterConfiguration {
 
         String wallets = (String) main.get("wallets");
         if (wallets != null) {
-            for (String wallet : wallets.split(",")) {
+            for (String wallet : wallets.split(",", -1)) {
                 String ticker = wallet.trim();
                 if (!ticker.isEmpty()) {
                     supportedWallets.add(ticker);

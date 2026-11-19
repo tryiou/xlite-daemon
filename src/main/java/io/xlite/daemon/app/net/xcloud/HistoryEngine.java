@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -120,6 +121,10 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
     private final HistoryMaterialiser materialiser;
     private final ExecutorService worker;
     private final ScheduledExecutorService retry;
+
+    /** The pass waiting to run, held so {@link #close()} can cancel it. */
+    private ScheduledFuture<?> pendingRetry;
+
     private final Object passLock = new Object();
     private final AtomicBoolean passQueued = new AtomicBoolean();
 
@@ -221,6 +226,9 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         running = false;
         pool.setListener(null);
         worker.shutdownNow();
+        if (pendingRetry != null) {
+            pendingRetry.cancel(false);
+        }
         retry.shutdownNow();
     }
 
@@ -569,7 +577,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                         + (retryAfterSeconds > 0
                                 ? " (server asked " + retryAfterSeconds + "s)"
                                 : ""));
-        retry.schedule(this::pollNow, delay, TimeUnit.SECONDS);
+        pendingRetry = retry.schedule(this::pollNow, delay, TimeUnit.SECONDS);
     }
 
     private List<AddressState> snapshotStates() {

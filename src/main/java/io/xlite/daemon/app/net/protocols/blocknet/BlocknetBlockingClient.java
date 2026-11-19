@@ -131,7 +131,7 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
     }
 
     @Override
-    public synchronized ListenableFuture writeBytes(byte[] bytes) throws IOException {
+    public synchronized ListenableFuture<?> writeBytes(byte[] bytes) throws IOException {
         Socket current = socket;
         if (current == null) {
             throw new IOException("connection is not open");

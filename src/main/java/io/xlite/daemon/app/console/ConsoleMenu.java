@@ -187,7 +187,7 @@ public class ConsoleMenu {
             failStartup("Missing value after '--coins' (expected TICKER[,TICKER...])");
             return index;
         }
-        for (String ticker : args[index + 1].split(",")) {
+        for (String ticker : args[index + 1].split(",", -1)) {
             if (!ticker.trim().isEmpty()) {
                 coins.add(ticker.trim());
             }
@@ -265,7 +265,7 @@ public class ConsoleMenu {
     private static void applyDiscoveryEnvironment() {
         String peers = App.getEnv("XLITE_ADD_NODES");
         if (peers != null) {
-            for (String spec : peers.split(",")) {
+            for (String spec : peers.split(",", -1)) {
                 if (!spec.isBlank()) {
                     addDiscoveryPeer(spec);
                 }

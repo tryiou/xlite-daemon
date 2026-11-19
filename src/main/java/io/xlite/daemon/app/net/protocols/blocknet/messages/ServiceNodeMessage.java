@@ -10,12 +10,14 @@ import java.io.OutputStream;
 public final class ServiceNodeMessage extends Message {
 
     private final String command;
-    private final byte[] payload;
+
+    // Named apart from Message.payload, which bitcoinj fills during its own parse.
+    private final byte[] rawPayload;
 
     public ServiceNodeMessage(NetworkParameters params, String command, byte[] payload) {
         super(params);
         this.command = command;
-        this.payload = payload.clone();
+        this.rawPayload = payload.clone();
     }
 
     public String getCommand() {
@@ -23,7 +25,7 @@ public final class ServiceNodeMessage extends Message {
     }
 
     public byte[] getPayload() {
-        return payload.clone();
+        return rawPayload.clone();
     }
 
     @Override
@@ -33,6 +35,6 @@ public final class ServiceNodeMessage extends Message {
 
     @Override
     protected void bitcoinSerializeToStream(OutputStream stream) throws IOException {
-        stream.write(payload);
+        stream.write(rawPayload);
     }
 }

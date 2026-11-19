@@ -15,8 +15,11 @@ public final class BlocknetPacketHeader extends BitcoinSerializer.BitcoinPacketH
 
     public static final int HEADER_LENGTH = 20;
 
-    private final String command;
-    private final byte[] checksum;
+    // Named apart from BitcoinPacketHeader.command / .checksum: the parent has
+    // already parsed the bitcoin layout, which does not match Blocknet's 20-byte
+    // header, so these are the fields this class actually reads back.
+    private final String blocknetCommand;
+    private final byte[] blocknetChecksum;
     private int length;
 
     public BlocknetPacketHeader(ByteBuffer in) throws ProtocolException, BufferUnderflowException {
@@ -32,7 +35,7 @@ public final class BlocknetPacketHeader extends BitcoinSerializer.BitcoinPacketH
             cursor++;
         }
 
-        command = new String(header, 0, cursor, StandardCharsets.US_ASCII).trim();
+        blocknetCommand = new String(header, 0, cursor, StandardCharsets.US_ASCII).trim();
         cursor = 12;
 
         length = (int) Utils.readUint32(header, cursor);
@@ -42,11 +45,11 @@ public final class BlocknetPacketHeader extends BitcoinSerializer.BitcoinPacketH
             throw new ProtocolException("Message too large or negative length: " + length);
         }
 
-        checksum = Arrays.copyOfRange(header, cursor, cursor + 4);
+        blocknetChecksum = Arrays.copyOfRange(header, cursor, cursor + 4);
     }
 
     public String getCommand() {
-        return command;
+        return blocknetCommand;
     }
 
     /** Copies the four checksum bytes in; the caller keeps ownership of its array. */
@@ -54,12 +57,12 @@ public final class BlocknetPacketHeader extends BitcoinSerializer.BitcoinPacketH
         if (checksum.length != 4) {
             throw new IllegalArgumentException("checksum must be 4 bytes");
         }
-        System.arraycopy(checksum, 0, this.checksum, 0, 4);
+        System.arraycopy(checksum, 0, this.blocknetChecksum, 0, 4);
     }
 
     /** A copy: the header's checksum must not be mutable through this accessor. */
     public byte[] getChecksum() {
-        return checksum.clone();
+        return blocknetChecksum.clone();
     }
 
     public void setLength(int length) {

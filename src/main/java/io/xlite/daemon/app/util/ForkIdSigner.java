@@ -117,8 +117,10 @@ public final class ForkIdSigner {
     /**
      * The Bitcoin Cash signature hash for one input.
      *
-     * @param hashType the full 32-bit hash type, including {@code SIGHASH_FORKID}; it is serialized
-     *     into the preimage exactly as given
+     * @param transaction the transaction being signed
+     * @param scriptCode the spent output's script
+     * @param request the input index, its value and the full 32-bit hash type, including {@code
+     *     SIGHASH_FORKID}; the type is serialized into the preimage exactly as given
      * @throws IllegalArgumentException for any type other than {@code SIGHASH_ALL} without {@code
      *     ANYONECANPAY}
      */

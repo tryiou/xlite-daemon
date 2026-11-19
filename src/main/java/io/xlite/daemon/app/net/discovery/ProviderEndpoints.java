@@ -18,6 +18,8 @@ public final class ProviderEndpoints {
     private ProviderEndpoints() {}
 
     /**
+     * Parses one {@code host:port} endpoint.
+     *
      * @param value {@code host:port} or {@code http://host:port}
      * @return an endpoint with no service-node identity, since none was discovered
      * @throws IllegalArgumentException when the value is not a usable HTTP endpoint

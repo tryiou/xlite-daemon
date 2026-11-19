@@ -1,6 +1,7 @@
 package io.xlite.daemon.app.net.protocols.blocknet;
 
 import com.google.common.base.Preconditions;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.ListeningScheduledExecutorService;
@@ -50,6 +51,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -58,8 +60,6 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
-
-import javax.annotation.concurrent.GuardedBy;
 
 public class BlocknetPeerGroup {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
@@ -72,6 +72,9 @@ public class BlocknetPeerGroup {
 
     private final ReentrantLock lock = Threading.lock("blocknetpeergroup");
     private final BlocknetBlockingClientManager clientManager;
+
+    /** The repeating reconnect tick, held so {@link #stop()} can cancel it. */
+    private ScheduledFuture<?> reconnectTask;
 
     private static final int MAX_RECONNECTS_PER_HOUR = 30;
     private static final long RECONNECT_INTERVAL_SECONDS = 2;
@@ -171,7 +174,14 @@ public class BlocknetPeerGroup {
         return result;
     }
 
-    @GuardedBy("lock") private BlocknetPeer createPeer(
+    /**
+     * Builds a peer from the constructor-supplied network parameters and chain.
+     *
+     * <p>Deliberately not {@code @GuardedBy("lock")}: it reads only fields fixed by the
+     * constructor, so both {@link #startConnections()} and the reconnect tick may call it. The lock
+     * in those callers guards the peer collections, not this construction.
+     */
+    private BlocknetPeer createPeer(
             BlocknetParameters blocknetNetworkParameters,
             BlockChain chain,
             BlocknetSeed blocknetSeed) {
@@ -294,6 +304,9 @@ public class BlocknetPeerGroup {
         } catch (Exception e) {
             LOGGER.warning("[blocknet] Error stopping peer group: " + e.getMessage());
         } finally {
+            if (reconnectTask != null) {
+                reconnectTask.cancel(false);
+            }
             if (threadPool != null) {
                 threadPool.shutdownNow();
             }
@@ -306,7 +319,24 @@ public class BlocknetPeerGroup {
             return;
         }
 
-        blocknetPeer.sendMessage(message);
+        // The send returns a future; a write that fails asynchronously must not disappear, so it
+        // is logged here rather than left to be collected.
+        Futures.addCallback(
+                blocknetPeer.sendMessage(message),
+                new FutureCallback<Object>() {
+                    @Override
+                    public void onSuccess(Object result) {}
+
+                    @Override
+                    public void onFailure(Throwable failure) {
+                        LOGGER.fine(
+                                "[blocknet-peer-group] send failed to "
+                                        + blocknetPeer.getAddress()
+                                        + ": "
+                                        + failure);
+                    }
+                },
+                Threading.SAME_THREAD);
     }
 
     private BlocknetPeer getBestConnectedPeer(String currency) {
@@ -409,7 +439,18 @@ public class BlocknetPeerGroup {
 
     private void sendServiceNodeListRequest(BlocknetPeer peer) {
         try {
-            peer.sendCommand("snl", new byte[0]);
+            Futures.addCallback(
+                    peer.sendCommand("snl", new byte[0]),
+                    new FutureCallback<Object>() {
+                        @Override
+                        public void onSuccess(Object result) {}
+
+                        @Override
+                        public void onFailure(Throwable failure) {
+                            LOGGER.fine("[discovery] service-node list request failed: " + failure);
+                        }
+                    },
+                    Threading.SAME_THREAD);
             LOGGER.finer("[discovery] requested service-node list from " + peer.getAddress());
         } catch (Exception e) {
             LOGGER.fine("[discovery] could not request service-node list: " + e.getMessage());
@@ -618,7 +659,8 @@ public class BlocknetPeerGroup {
         List<?> originalParams = (List<?>) original.getParsedData().get("params");
         String originalTicker = (String) originalParams.get(0);
         LOGGER.finer(originalTicker);
-        CoinTicker coinTicker = CoinTickerUtils.stringToTicker(originalTicker.toUpperCase());
+        CoinTicker coinTicker =
+                CoinTickerUtils.stringToTicker(originalTicker.toUpperCase(Locale.ROOT));
         CoinInstance instance = CoinInstance.getInstance(coinTicker);
 
         JSONArray utxosJson = replyJson.getJSONArray("utxos");
@@ -782,7 +824,8 @@ public class BlocknetPeerGroup {
     }
 
     private void scheduleReconnects() {
-        executor.scheduleWithFixedDelay(attemptReconnects(false), 0, 60, TimeUnit.SECONDS);
+        reconnectTask =
+                executor.scheduleWithFixedDelay(attemptReconnects(false), 0, 60, TimeUnit.SECONDS);
     }
 
     private void setActiveConnectionCount(int connectionCount) {

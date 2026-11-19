@@ -231,11 +231,22 @@
                  module exports below, which is why <fork> is on. -->
             <arg>-XDcompilePolicy=simple</arg>
             <arg>-XDshould-stop.ifError=FLOW</arg>
-            <!-- Checks switched off, with the reason. Everything else is on.
+            <!-- Error Prone is a gate: a finding fails the build. The checks
+                 below are the reviewed exceptions, each off or demoted for a
+                 reason rather than because it was inconvenient.
+
                  SystemConsoleNull: only true from JDK 22 onward; this project
                    compiles with release 21, where System.console() really can
-                   be null, so the null check is required code. -->
-            <arg>-Xplugin:ErrorProne -XepAllErrorsAsWarnings -Xep:SystemConsoleNull:OFF</arg>
+                   be null, so the null check is required code.
+                 StatementSwitchToExpressionSwitch, PatternMatchingInstanceof:
+                   rewrites of working code for style alone. Worth doing on
+                   touch, not worth a build break on their own.
+                 JdkObsolete: flags LinkedList in the peer's pending-download
+                   queue, which is a deliberate cheap append/remove structure.
+                 ArrayRecordComponent: the packet header carries the wire's
+                   byte arrays; copying them into a record would allocate on
+                   every header parsed. -->
+            <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:StatementSwitchToExpressionSwitch:WARN -Xep:PatternMatchingInstanceof:WARN -Xep:JdkObsolete:WARN -Xep:ArrayRecordComponent:WARN</arg>
             <arg>-Xlint:unchecked</arg>
             <arg>-Xlint:deprecation</arg>
             <arg>-Xlint:fallthrough</arg>

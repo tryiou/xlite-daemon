@@ -29,6 +29,7 @@ import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.script.Script;
+import org.bitcoinj.script.Script.ScriptType;
 import org.bitcoinj.script.ScriptBuilder;
 
 import java.nio.charset.StandardCharsets;
@@ -199,7 +200,7 @@ final class RawTransactionMethods {
                         coin.getNetworkParameters(),
                         CoinTickerUtils.tickerToString(coin.getTicker()),
                         output.address());
-        boolean isScriptHash = address.isP2SHAddress();
+        boolean isScriptHash = address.getOutputScriptType() == ScriptType.P2SH;
         if (isScriptHash != scriptHash) {
             return;
         }

@@ -2,6 +2,7 @@ package io.xlite.daemon.app.net.protocols.blocknet;
 
 import com.google.common.base.Throwables;
 import com.google.common.collect.ImmutableList;
+import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.SettableFuture;
@@ -243,7 +244,7 @@ public class BlocknetPeer extends PeerSocketHandler {
                         + (getAddress() != null ? getAddress().toString() : "<null address>")
                         + ", sending version message.");
 
-        sendMessage(ourVersionMessage);
+        sendBestEffort(ourVersionMessage);
         connectionOpenFuture.set(this);
     }
 
@@ -324,8 +325,31 @@ public class BlocknetPeer extends PeerSocketHandler {
         };
     }
 
+    /**
+     * Sends a message whose failure the protocol does not act on.
+     *
+     * <p>A write that fails asynchronously is logged rather than dropped: the future returned by
+     * {@link #sendMessage(Message)} completes exceptionally on a failed write, and ignoring it
+     * would hide the reason a handshake or a block request went unanswered.
+     */
+    private void sendBestEffort(Message message) {
+        Futures.addCallback(
+                sendMessage(message),
+                new FutureCallback<Object>() {
+                    @Override
+                    public void onSuccess(Object result) {}
+
+                    @Override
+                    public void onFailure(Throwable failure) {
+                        LOGGER.fine(
+                                "[blocknet-peer] send failed to " + getAddress() + ": " + failure);
+                    }
+                },
+                Threading.SAME_THREAD);
+    }
+
     @Override
-    public ListenableFuture sendMessage(Message message) throws NotYetConnectedException {
+    public ListenableFuture<?> sendMessage(Message message) throws NotYetConnectedException {
         lock.lock();
         try {
             if (writeTarget == null) {
@@ -342,7 +366,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             XRouterMessage xrouter = (XRouterMessage) message;
             try {
                 XRouterPacer.Key key = XRouterPacer.keyOf(xrouter);
-                ListenableFuture future =
+                ListenableFuture<?> future =
                         pacer.send(key.fq(), xrouterLimitMillis(key), () -> write(xrouter));
                 messagesPendingReply.add(xrouter);
                 LOGGER.finer(
@@ -369,7 +393,7 @@ public class BlocknetPeer extends PeerSocketHandler {
     }
 
     /** Serializes one XRouter packet and hands it to the socket; only the pacer calls this. */
-    private ListenableFuture write(XRouterMessage message) throws IOException {
+    private ListenableFuture<?> write(XRouterMessage message) throws IOException {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         xRouterMessageSerializer.serialize(message, outputStream);
         LOGGER.finer(
@@ -387,7 +411,7 @@ public class BlocknetPeer extends PeerSocketHandler {
      * <p>Best effort: a write failure is reported as a completed future because discovery re-asks
      * every peer on reconnect; the failure itself is logged at FINE.
      */
-    public ListenableFuture sendCommand(String command, byte[] payload)
+    public ListenableFuture<?> sendCommand(String command, byte[] payload)
             throws NotYetConnectedException {
         lock.lock();
         try {
@@ -482,7 +506,7 @@ public class BlocknetPeer extends PeerSocketHandler {
     }
 
     private void processPing(Ping pingMessage) throws ProtocolException {
-        sendMessage(new Pong(pingMessage.getNonce()));
+        sendBestEffort(new Pong(pingMessage.getNonce()));
 
         if (!firstPingReceived) {
             firstPingReceived = true;
@@ -523,7 +547,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             close();
         }
 
-        sendMessage(new VersionAck());
+        sendBestEffort(new VersionAck());
         LOGGER.finer("[blocknet-peer] Incoming version handshake complete.");
         incomingVersionHandshakeFuture.set(this);
     }
@@ -673,7 +697,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         sendBlockRequest(blockLocator, toHash);
     }
 
-    private boolean alreadyRequested(Sha256Hash chainHeadHash, Sha256Hash toHash) {
+    @GuardedBy("lock") private boolean alreadyRequested(Sha256Hash chainHeadHash, Sha256Hash toHash) {
         if (!Objects.equals(chainHeadHash, lastGetBlocksBegin)
                 && !Objects.equals(toHash, lastGetBlocksEnd)) {
             return false;
@@ -709,11 +733,11 @@ public class BlocknetPeer extends PeerSocketHandler {
         return new BlockLocator(ImmutableList.copyOf(blockLocatorHashes));
     }
 
-    private void sendBlockRequest(BlockLocator blockLocator, Sha256Hash toHash) {
+    @GuardedBy("lock") private void sendBlockRequest(BlockLocator blockLocator, Sha256Hash toHash) {
         if (downloadBlockBodies) {
-            sendMessage(new GetBlocksMessage(params, blockLocator, toHash));
+            sendBestEffort(new GetBlocksMessage(params, blockLocator, toHash));
         } else {
-            sendMessage(new GetHeadersMessage(params, blockLocator, toHash));
+            sendBestEffort(new GetHeadersMessage(params, blockLocator, toHash));
         }
     }
 

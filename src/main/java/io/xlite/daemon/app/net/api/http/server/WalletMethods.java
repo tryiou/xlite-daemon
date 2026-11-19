@@ -14,6 +14,7 @@ import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.TransactionOutput;
+import org.bitcoinj.script.Script.ScriptType;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
@@ -212,7 +213,8 @@ final class WalletMethods {
         TransactionOutput output =
                 new TransactionOutput(coin.getNetworkParameters(), null, Coin.valueOf(0), legacy);
         return new AddressScript(
-                hex(output.getScriptPubKey().getProgram()), legacy.isP2SHAddress());
+                hex(output.getScriptPubKey().getProgram()),
+                legacy.getOutputScriptType() == ScriptType.P2SH);
     }
 
     /**
