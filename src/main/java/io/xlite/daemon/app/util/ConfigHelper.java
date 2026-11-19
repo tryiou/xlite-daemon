@@ -189,7 +189,7 @@ public final class ConfigHelper {
 
     private boolean applyCredentials(JSONObject config) {
         boolean enforced = alwaysEnabled();
-        boolean needsWrite = false;
+        boolean needsWrite;
         if (config.has("rpcEnabled")) {
             boolean stored = config.getBoolean("rpcEnabled");
             rpcEnabled = stored || enforced;

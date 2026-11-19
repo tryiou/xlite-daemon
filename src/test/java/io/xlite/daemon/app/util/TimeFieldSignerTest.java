@@ -48,8 +48,6 @@ import java.util.List;
 class TimeFieldSignerTest {
 
     private static final long TX_NTIME = 1_790_592_305L;
-    private static final int SIGHASH_NONE = 2;
-    private static final int SIGHASH_SINGLE = 3;
 
     private final ECKey key = new ECKey();
     private final Script prevScript = p2pkh(key.getPubKeyHash());

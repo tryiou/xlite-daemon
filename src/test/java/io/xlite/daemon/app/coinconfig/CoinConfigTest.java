@@ -160,7 +160,7 @@ class CoinConfigTest {
     @Test
     @DisplayName("the gate refuses a missing or non-positive TxVersion at load")
     void testGateRejectsMissingOrNonPositiveTxVersion() {
-        Map<String, String> missing = gateValid("LTC", "false");
+        Map<String, String> missing = gateValid("false");
         missing.remove("TxVersion");
         IllegalStateException absent =
                 assertThrows(
@@ -172,7 +172,7 @@ class CoinConfigTest {
         assertTrue(absent.getMessage().contains("TxVersion"), absent.getMessage());
 
         for (String value : new String[] {"0", "-1", "two"}) {
-            Map<String, String> bad = gateValid("LTC", "false");
+            Map<String, String> bad = gateValid("false");
             bad.put("TxVersion", value);
             bad.put("CreateTxMethod", "BTC");
             IllegalStateException e =
@@ -191,19 +191,17 @@ class CoinConfigTest {
     void testGateAcceptsConfiguredTxVersion() {
         for (String value : new String[] {"1", "2", "160"}) {
             CoinConfig cfg =
-                    new CoinConfig(
-                            "LTC", "Litecoin", "ltc--test", gateValid("LTC", "false", value));
+                    new CoinConfig("LTC", "Litecoin", "ltc--test", gateValid("false", value));
             assertDoesNotThrow(
                     () -> CoinConfigGate.validate(cfg), "TxVersion=" + value + " must be accepted");
         }
     }
 
-    private static Map<String, String> gateValid(String ticker, String timeField) {
-        return gateValid(ticker, timeField, "1");
+    private static Map<String, String> gateValid(String timeField) {
+        return gateValid(timeField, "1");
     }
 
-    private static Map<String, String> gateValid(
-            String ticker, String timeField, String txVersion) {
+    private static Map<String, String> gateValid(String timeField, String txVersion) {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("AddressPrefix", "30");
         m.put("ScriptPrefix", "63");
@@ -227,7 +225,7 @@ class CoinConfigTest {
         // matters: this flag decides whether signatures are computed over an
         // nTime-bearing preimage, and a coin that only discovers it mid-send has
         // already built a transaction by the wrong rules.
-        CoinConfig bad = new CoinConfig("LTC", "Litecoin", "ltc--test", gateValid("LTC", "yes"));
+        CoinConfig bad = new CoinConfig("LTC", "Litecoin", "ltc--test", gateValid("yes"));
 
         IllegalStateException e =
                 assertThrows(
@@ -242,8 +240,7 @@ class CoinConfigTest {
     @DisplayName("the gate accepts both spellings of the flag")
     void testGateAcceptsValidTxWithTimeField() {
         for (String value : new String[] {"true", "false"}) {
-            CoinConfig cfg =
-                    new CoinConfig("LTC", "Litecoin", "ltc--test", gateValid("LTC", value));
+            CoinConfig cfg = new CoinConfig("LTC", "Litecoin", "ltc--test", gateValid(value));
             assertDoesNotThrow(
                     () -> CoinConfigGate.validate(cfg),
                     "TxWithTimeField=" + value + " must be accepted");

@@ -41,10 +41,6 @@ class XRouterPacerTest {
         }
     }
 
-    private static long send(XRouterPacer pacer, String key, int limit) throws IOException {
-        return pacer.send(key, limit, () -> pacer == null ? 0 : System.currentTimeMillis());
-    }
-
     @Test
     void consecutiveSendsOnOneKeyAreNeverCloserThanTheNodesWindow() throws IOException {
         FakeClock clock = new FakeClock();

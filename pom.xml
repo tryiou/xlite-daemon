@@ -231,9 +231,9 @@
                  module exports below, which is why <fork> is on. -->
             <arg>-XDcompilePolicy=simple</arg>
             <arg>-XDshould-stop.ifError=FLOW</arg>
-            <!-- Error Prone is a gate: a finding fails the build. The checks
-                 below are the reviewed exceptions, each off or demoted for a
-                 reason rather than because it was inconvenient.
+            <!-- Error Prone's own ERROR checks fail the build; its WARNING
+                 checks are reported and do not. Four checks are demoted to
+                 WARN so a rewrite of working code can never break a build.
 
                  SystemConsoleNull: only true from JDK 22 onward; this project
                    compiles with release 21, where System.console() really can
@@ -245,8 +245,13 @@
                    queue, which is a deliberate cheap append/remove structure.
                  ArrayRecordComponent: the packet header carries the wire's
                    byte arrays; copying them into a record would allocate on
-                   every header parsed. -->
-            <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:StatementSwitchToExpressionSwitch:WARN -Xep:PatternMatchingInstanceof:WARN -Xep:JdkObsolete:WARN -Xep:ArrayRecordComponent:WARN</arg>
+                   every header parsed.
+                 UnusedMethod, UnusedVariable, UnusedNestedClass, UnusedException,
+                 UnnecessaryAssignment: promoted to ERROR deliberately. They are
+                   WARNING by default, but this module is not a library, nothing
+                   loads its members reflectively, and an unused member is dead
+                   code rather than an API we promise to keep. -->
+            <arg>-Xplugin:ErrorProne -Xep:SystemConsoleNull:OFF -Xep:StatementSwitchToExpressionSwitch:WARN -Xep:PatternMatchingInstanceof:WARN -Xep:JdkObsolete:WARN -Xep:ArrayRecordComponent:WARN -Xep:UnusedMethod:ERROR -Xep:UnusedVariable:ERROR -Xep:UnusedNestedClass:ERROR -Xep:UnusedException:ERROR -Xep:UnnecessaryAssignment:ERROR</arg>
             <arg>-Xlint:unchecked</arg>
             <arg>-Xlint:deprecation</arg>
             <arg>-Xlint:fallthrough</arg>

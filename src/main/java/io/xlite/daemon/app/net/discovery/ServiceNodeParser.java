@@ -91,7 +91,7 @@ public final class ServiceNodeParser {
     private static NodeConfig nodeConfig(String configJson) {
         XRouterConfiguration xrouter = new XRouterConfiguration("");
         int pluginCount = 0;
-        int xrouterVersion = 0;
+        int xrouterVersion;
         try {
             JsonElement root = JsonParser.parseString(configJson);
             if (!root.isJsonObject()) {

@@ -923,7 +923,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             largeReadBuffer.set(buffer);
         } catch (BufferUnderflowException e) {
             throw new ProtocolException(
-                    "No magic/header after reading " + buff.capacity() + " bytes.");
+                    "No magic/header after reading " + buff.capacity() + " bytes.", e);
         }
     }
 

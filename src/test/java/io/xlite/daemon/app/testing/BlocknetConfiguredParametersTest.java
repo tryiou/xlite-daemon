@@ -255,7 +255,7 @@ class BlocknetConfiguredParametersTest extends TestHelper {
     @Test
     @DisplayName("the XRouter p2p parameters report the coin's values instead of holding their own")
     void testPeerParametersDoNotDuplicateTheCoinsValues() {
-        CoinInstance blocknet = initializedBlocknet();
+        initializedBlocknet();
         ConfigurableNetworkParameters fromConfig =
                 ConfigurableNetworkParameters.from(CoinConfigRegistry.get("BLOCK"));
         BlocknetNetworkParameters peer = new BlocknetNetworkParameters();
