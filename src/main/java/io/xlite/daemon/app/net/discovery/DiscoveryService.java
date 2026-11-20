@@ -51,7 +51,8 @@ public final class DiscoveryService {
         }
         extraPeers.add(peer);
         if (started) {
-            LOGGER.warning("[discovery] added peer " + peer + " applies after the next restart");
+            LOGGER.warning(
+                    () -> "[discovery] added peer " + peer + " applies after the next restart");
         }
     }
 
@@ -75,7 +76,7 @@ public final class DiscoveryService {
             return;
         }
         fixedProviders = List.copyOf(endpoints);
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[discovery] fixed providers: "
                         + fixedProviders.size()
                         + " endpoint(s), P2P discovery disabled");

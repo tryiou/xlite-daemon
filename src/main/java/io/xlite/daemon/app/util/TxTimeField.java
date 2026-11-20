@@ -190,7 +190,8 @@ public final class TxTimeField {
                 }
             }
         }
-        LOGGER.fine("[tx-time-field] spend nTime=" + nTime + " (now=" + nowUnix + ")");
+        final long spendTime = nTime;
+        LOGGER.fine(() -> "[tx-time-field] spend nTime=" + spendTime + " (now=" + nowUnix + ")");
         return nTime;
     }
 }

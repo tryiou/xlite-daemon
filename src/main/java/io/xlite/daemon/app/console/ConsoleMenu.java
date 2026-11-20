@@ -58,25 +58,23 @@ public class ConsoleMenu {
     }
 
     public void logBadPassword(String msg) {
-        if (msg == null || msg.isEmpty()) {
-            msg = "Bad password";
-        }
-        LOGGER.info(
+        final String reason = msg == null || msg.isEmpty() ? "Bad password" : msg;
+        LOGGER.info(() ->
                 "[master] Error("
                         + CoinInstance.CoinError.CoinErrorCode.BADPASSWORD.name()
                         + "): "
-                        + msg);
+                        + reason);
     }
 
     public void logBadMnemonic() {
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[master] Error("
                         + CoinInstance.CoinError.CoinErrorCode.BADMNEMONIC.name()
                         + "): Bad mnemonic");
     }
 
     public void logBadChangePass(String msg) {
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[master] Error("
                         + CoinInstance.CoinError.CoinErrorCode.CHANGEPASSWORDFAILED.name()
                         + "): "
@@ -235,7 +233,7 @@ public class ConsoleMenu {
                 yield index;
             }
             default -> {
-                LOGGER.warning("Unrecognized argument: " + argument);
+                LOGGER.warning(() -> "Unrecognized argument: " + argument);
                 yield index;
             }
         };
@@ -255,7 +253,7 @@ public class ConsoleMenu {
         try {
             DiscoveryPeer peer = DiscoveryPeer.parse(spec);
             DiscoveryService.getInstance().addPeer(peer);
-            LOGGER.info("[discovery] added peer " + peer);
+            LOGGER.info(() -> "[discovery] added peer " + peer);
         } catch (IllegalArgumentException e) {
             failStartup("Invalid discovery peer '" + spec + "': " + e.getMessage());
         }
@@ -496,7 +494,7 @@ public class ConsoleMenu {
 
     private static int readSelection(Scanner input, String newWalletStr) {
         LOGGER.info("-------------------------");
-        LOGGER.info("1 - Create new wallet " + newWalletStr);
+        LOGGER.info(() -> "1 - Create new wallet " + newWalletStr);
         LOGGER.info("2 - Decrypt wallet");
         LOGGER.info("3 - Import from mnemonic");
         LOGGER.info("4 - Quit");
@@ -623,7 +621,7 @@ public class ConsoleMenu {
         ensureCoinConfigs();
         initMasterWallet(password, isMnemonic);
         initializeCoinsConcurrently(otherCoins(), password, null, isMnemonic);
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[coin] Concurrent coins initialization completed in "
                         + (System.currentTimeMillis() - startTime)
                         + " ms");
@@ -649,7 +647,7 @@ public class ConsoleMenu {
                                         || outcome == CoinConfigEnsurer.Outcome.CORRUPT_QUARANTINED)
                         .count();
         if (repaired > 0) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[coin] Coin config self-healing repaired " + repaired + " coin(s): " + report);
         }
     }
@@ -665,7 +663,7 @@ public class ConsoleMenu {
         if (coinError == null) {
             return;
         }
-        LOGGER.severe(
+        LOGGER.severe(() ->
                 "[master] Error(" + coinError.getCode().name() + "): " + coinError.getMessage());
         if (password != null) {
             Arrays.fill(password, '\0');
@@ -732,7 +730,7 @@ public class ConsoleMenu {
                                     CompletableFuture.runAsync(
                                             () -> {
                                                 try {
-                                                    LOGGER.fine(
+                                                    LOGGER.fine(() ->
                                                             "[coin] Initializing "
                                                                     + CoinTickerUtils
                                                                             .tickerToString(
@@ -745,7 +743,7 @@ public class ConsoleMenu {
                                                                             userMnemonic,
                                                                             isMnemonic);
                                                     if (coinError != null) {
-                                                        LOGGER.warning(
+                                                        LOGGER.warning(() ->
                                                                 "["
                                                                         + coinTicker.name()
                                                                         + "] Error("
@@ -754,7 +752,7 @@ public class ConsoleMenu {
                                                                         + coinError.getMessage());
                                                     }
                                                 } catch (Exception e) {
-                                                    LOGGER.severe(
+                                                    LOGGER.severe(() ->
                                                             "Failed to initialize "
                                                                     + coinTicker.name()
                                                                     + ", "
@@ -798,7 +796,7 @@ public class ConsoleMenu {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (ExecutionException e) {
-            LOGGER.warning("[coin] Coin initialization failed: " + e.getMessage());
+            LOGGER.warning(() -> "[coin] Coin initialization failed: " + e.getMessage());
         }
     }
 

@@ -34,7 +34,8 @@ public class XRouterPacketHeader {
         cursor = readIdentity(raw.rawHeader, cursor);
 
         headerLength = cursor;
-        LOGGER.finer("[xrouter] XRouter header read complete, at position: " + cursor);
+        final int endOffset = cursor;
+        LOGGER.finer(() -> "[xrouter] XRouter header read complete, at position: " + endOffset);
         // should have read 157 bytes at this point (excluding compact size)
     }
 
@@ -78,10 +79,10 @@ public class XRouterPacketHeader {
         System.arraycopy(rawHeader, cursor, compactSizeBytes, 0, compactSizeBytes.length);
         cursor += compactSizeBytes.length;
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] Retrieved compact size: "
                         + new String(Hex.encode(new byte[] {compactSize}), StandardCharsets.UTF_8));
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] Retrieved compact size bytes: "
                         + new String(Hex.encode(compactSizeBytes), StandardCharsets.UTF_8));
         return new RawHeader(rawHeader, compactSizeBytes, cursor);
@@ -90,16 +91,16 @@ public class XRouterPacketHeader {
     private int readFixedFields(byte[] rawHeader, int cursor) {
         version = (int) Utils.readUint32(rawHeader, cursor);
         cursor += 4;
-        LOGGER.finer("[xrouter] Retrieved version: " + version);
+        LOGGER.finer(() -> "[xrouter] Retrieved version: " + version);
         command = (int) Utils.readUint32(rawHeader, cursor);
         cursor += 4;
-        LOGGER.finer("[xrouter] Retrieved command: " + command);
+        LOGGER.finer(() -> "[xrouter] Retrieved command: " + command);
         timestamp = (int) Utils.readUint32(rawHeader, cursor);
         cursor += 4;
-        LOGGER.finer("[xrouter] Retrieved timestamp: " + timestamp);
+        LOGGER.finer(() -> "[xrouter] Retrieved timestamp: " + timestamp);
         size = (int) Utils.readUint32(rawHeader, cursor);
         cursor += 4;
-        LOGGER.finer("[xrouter] Retrieved size: " + size);
+        LOGGER.finer(() -> "[xrouter] Retrieved size: " + size);
 
         // reserved header fields, unused
         return cursor + 8;
@@ -110,12 +111,12 @@ public class XRouterPacketHeader {
         System.arraycopy(rawHeader, cursor, uuidArr, 0, uuidArr.length);
         cursor += 36;
         uuid = new String(uuidArr, StandardCharsets.UTF_8);
-        LOGGER.finer("[xrouter] Retrieved UUID: " + uuid);
+        LOGGER.finer(() -> "[xrouter] Retrieved UUID: " + uuid);
 
         byte[] pubkeyArr = new byte[33];
         System.arraycopy(rawHeader, cursor, pubkeyArr, 0, pubkeyArr.length);
         cursor += 33;
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] Retrieved pubkey: "
                         + new String(Hex.encode(pubkeyArr), StandardCharsets.UTF_8));
         pubkey = pubkeyArr;
@@ -123,7 +124,7 @@ public class XRouterPacketHeader {
         byte[] sigArr = new byte[64];
         System.arraycopy(rawHeader, cursor, sigArr, 0, sigArr.length);
         cursor += 64;
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] Retrieved signature: "
                         + new String(Hex.encode(sigArr), StandardCharsets.UTF_8));
         signature = sigArr;

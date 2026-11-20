@@ -117,7 +117,6 @@
     <!-- ==================== Best practices ====================
          Still clearing:
            UnitTestAssertionsShouldIncludeMessage     939
-           GuardLogStatement                          333
            UnitTestContainsTooManyAsserts             403
            AvoidUsingHardCodedIP                       54
            LooseCoupling                               37
@@ -142,7 +141,6 @@
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
-        <exclude name="GuardLogStatement"/>
         <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="AvoidUsingHardCodedIP"/>
         <exclude name="LooseCoupling"/>

@@ -125,7 +125,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
         if (result.handled()) {
             return result.message();
         }
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-serializer] Warning: This serializer does not model "
                         + blocknetPacketHeader.getCommand()
                         + " packets (yet); retaining the raw payload.");
@@ -290,7 +290,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
         out.write(header);
         out.write(message);
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-serializer] Serialized "
                         + name
                         + " message. Bytes: "
@@ -305,7 +305,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
         } else {
             String name = MESSAGE_NAMES.get(message.getClass());
             if (name == null) {
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[blocknet-serializer] ERROR: BlocknetSerializer cannot serialize "
                                 + message.getClass().getSimpleName()
                                 + " (yet)!");

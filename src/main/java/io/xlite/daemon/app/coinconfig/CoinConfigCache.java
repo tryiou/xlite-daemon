@@ -50,7 +50,7 @@ public final class CoinConfigCache {
             Files.createDirectories(dir.resolve("xbridge-confs"));
             pruneOldSources(root, dir);
         } catch (Exception e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] cache dir unavailable ("
                             + dir
                             + "): "
@@ -92,7 +92,7 @@ public final class CoinConfigCache {
             }
             return Optional.of(Files.readString(p, StandardCharsets.UTF_8));
         } catch (Exception e) {
-            LOGGER.warning("[coinconfig] cache read failed (" + p + "): " + e.getMessage());
+            LOGGER.warning(() -> "[coinconfig] cache read failed (" + p + "): " + e.getMessage());
             return Optional.empty();
         }
     }
@@ -105,7 +105,7 @@ public final class CoinConfigCache {
             }
             Files.writeString(p, text, StandardCharsets.UTF_8);
         } catch (Exception e) {
-            LOGGER.warning("[coinconfig] cache write failed (" + p + "): " + e.getMessage());
+            LOGGER.warning(() -> "[coinconfig] cache write failed (" + p + "): " + e.getMessage());
         }
     }
 
@@ -148,16 +148,16 @@ public final class CoinConfigCache {
                         try {
                             Files.deleteIfExists(p);
                         } catch (IOException e) {
-                            LOGGER.warning(
+                            LOGGER.warning(() ->
                                     "[coinconfig] cache prune failed ("
                                             + p
                                             + "): "
                                             + e.getMessage());
                         }
                     });
-            LOGGER.info("[coinconfig] pruned old cache source " + d.getFileName());
+            LOGGER.info(() -> "[coinconfig] pruned old cache source " + d.getFileName());
         } catch (IOException e) {
-            LOGGER.warning("[coinconfig] cache prune failed (" + d + "): " + e.getMessage());
+            LOGGER.warning(() -> "[coinconfig] cache prune failed (" + d + "): " + e.getMessage());
         }
     }
 

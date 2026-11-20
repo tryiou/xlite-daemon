@@ -247,7 +247,7 @@ public class HTTPClient {
             Address.fromString(coin.getNetworkParameters(), address);
             return true;
         } catch (RuntimeException error) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[provider] "
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + " cannot parse address "
@@ -340,14 +340,14 @@ public class HTTPClient {
         try {
             return ok(new JsonPrimitive(pool.broadcast(rawTx)));
         } catch (XCloudException error) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[provider] broadcast failed for "
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + ": "
                             + error.getMessage());
             return error(error.code(), error.getMessage());
         } catch (RuntimeException error) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[provider] broadcast failed for "
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + ": "
@@ -409,7 +409,7 @@ public class HTTPClient {
     private static void logFailure(
             CoinTicker coinTicker, String method, String address, Exception error) {
         String detail = error.getMessage() == null ? "unavailable" : error.getMessage();
-        LOGGER.warning(
+        LOGGER.warning(() ->
                 "[provider] "
                         + CoinTickerUtils.tickerToString(coinTicker)
                         + " "

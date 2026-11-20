@@ -55,52 +55,56 @@ public class XRouterPacketManager {
     }
 
     private byte[] signPacket(byte[] packetBytes, ECKey ecPrivateKey) {
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] DEBUG: Packet bytes: "
                         + new String(Hex.encode(packetBytes), StandardCharsets.UTF_8));
         Sha256Hash packetHash = Sha256Hash.wrap(Sha256Hash.hash(packetBytes));
-        LOGGER.finer("[xrouter] DEBUG: Packet byte hash: " + packetHash.toString());
+        LOGGER.finer(() -> "[xrouter] DEBUG: Packet byte hash: " + packetHash.toString());
         ECKey.ECDSASignature rawSignature = ecPrivateKey.sign(packetHash).toCanonicalised();
 
-        byte[] r = rawSignature.r.toByteArray();
-        byte[] s = rawSignature.s.toByteArray();
+        // The halves exactly as signed. The branches below log the pre-normalisation value,
+        // so the working copies are kept separate and only these are captured by the messages.
+        final byte[] signedR = rawSignature.r.toByteArray();
+        final byte[] signedS = rawSignature.s.toByteArray();
+        byte[] r = signedR;
+        byte[] s = signedS;
 
-        if (r.length > 32) {
-            LOGGER.finer(
+        if (signedR.length > 32) {
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature R is greater than 32 bytes! Trimming from the"
                             + " beginning. Size: "
-                            + r.length);
-            LOGGER.finer(
+                            + signedR.length);
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature R: "
-                            + new String(Hex.encode(r), StandardCharsets.UTF_8));
-        } else if (r.length < 32) {
-            LOGGER.finer(
+                            + new String(Hex.encode(signedR), StandardCharsets.UTF_8));
+        } else if (signedR.length < 32) {
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature R is less than 32 bytes! Prepending null bytes to"
                             + " the beginning. Size: "
-                            + s.length);
-            LOGGER.finer(
+                            + signedS.length);
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature R: "
-                            + new String(Hex.encode(r), StandardCharsets.UTF_8));
+                            + new String(Hex.encode(signedR), StandardCharsets.UTF_8));
 
             r = prependNullTo32(r);
         }
 
-        if (s.length > 32) {
-            LOGGER.finer(
+        if (signedS.length > 32) {
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature S is greater than 32 bytes! Trimming from the"
                             + " beginning. Size: "
-                            + s.length);
-            LOGGER.finer(
+                            + signedS.length);
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature S: "
-                            + new String(Hex.encode(s), StandardCharsets.UTF_8));
-        } else if (s.length < 32) {
-            LOGGER.finer(
+                            + new String(Hex.encode(signedS), StandardCharsets.UTF_8));
+        } else if (signedS.length < 32) {
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature S is less than 32 bytes! Prepending null bytes."
                             + " Size: "
-                            + s.length);
-            LOGGER.finer(
+                            + signedS.length);
+            LOGGER.finer(() ->
                     "[xrouter] WARNING: Signature S: "
-                            + new String(Hex.encode(s), StandardCharsets.UTF_8));
+                            + new String(Hex.encode(signedS), StandardCharsets.UTF_8));
 
             s = prependNullTo32(s);
         }
@@ -110,7 +114,7 @@ public class XRouterPacketManager {
         System.arraycopy(r, r.length - 32, signature, 0, 32);
         System.arraycopy(s, s.length - 32, signature, 32, 32);
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[xrouter] Signature: "
                         + new String(Hex.encode(signature), StandardCharsets.UTF_8)
                         + ", byte length "

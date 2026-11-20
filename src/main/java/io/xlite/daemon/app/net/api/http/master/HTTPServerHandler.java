@@ -54,7 +54,7 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        LOGGER.warning("[http-master] Exception caught on channel: " + cause.getMessage());
+        LOGGER.warning(() -> "[http-master] Exception caught on channel: " + cause.getMessage());
 
         FullHttpResponse httpResponse =
                 new DefaultFullHttpResponse(HttpVersion.HTTP_1_1, HttpResponseStatus.BAD_REQUEST);
@@ -104,12 +104,12 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
         // Master surface handles wallet management — params may contain passwords; never log
         // them verbatim. Ping is high-frequency liveness.
         if ("ping".equals(method.toLowerCase(Locale.ROOT))) {
-            LOGGER.finer("[http-server-handler] RPC CALL: " + method + " PARAMS: <redacted>");
+            LOGGER.finer(() -> "[http-server-handler] RPC CALL: " + method + " PARAMS: <redacted>");
         } else {
-            LOGGER.info("[http-server-handler] RPC CALL: " + method + " PARAMS: <redacted>");
+            LOGGER.info(() -> "[http-server-handler] RPC CALL: " + method + " PARAMS: <redacted>");
         }
         JsonObject response = getResponse(method, params);
-        LOGGER.finer(response.toString());
+        LOGGER.finer(() -> response.toString());
 
         FullHttpResponse httpResponse =
                 new DefaultFullHttpResponse(
@@ -184,8 +184,9 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
 
     private static JsonObject parseFailure(String content, RuntimeException cause) {
         // Same rule as the coin endpoint: a rejected body is never logged.
-        LOGGER.info("[http-master] Failed to parse a " + content.length() + "-byte request body");
-        LOGGER.warning("[http-master] Failed to parse JSON-RPC request" + cause.getMessage());
+        LOGGER.info(
+                () -> "[http-master] Failed to parse a " + content.length() + "-byte request body");
+        LOGGER.warning(() -> "[http-master] Failed to parse JSON-RPC request" + cause.getMessage());
         if (cause instanceof IllegalArgumentException) {
             LOGGER.finer(
                     "[http-server-handler] WARNING: Client sent valid JSON, but did not specify"
@@ -286,7 +287,7 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
                         Thread.sleep(500);
                         instance.reloadConfig();
                     } catch (InterruptedException e) {
-                        LOGGER.warning(
+                        LOGGER.warning(() ->
                                 "[http-master] Interrupted during reloadconfig for "
                                         + ticker
                                         + ", "
@@ -318,7 +319,7 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
         try {
             return ok(coinConfigs(snapshot));
         } catch (IllegalStateException e) {
-            LOGGER.warning("[http-master] getCoins DTO error: " + e.getMessage());
+            LOGGER.warning(() -> "[http-master] getCoins DTO error: " + e.getMessage());
             return error(-1, e.getMessage());
         }
     }
@@ -383,10 +384,7 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
 
     private boolean writeResponse(
             ChannelHandlerContext ctx, FullHttpResponse httpResponse, FullHttpRequest request) {
-        boolean keepAlive = false;
-        if (request != null) {
-            keepAlive = HttpUtil.isKeepAlive(request);
-        }
+        final boolean keepAlive = request != null && HttpUtil.isKeepAlive(request);
 
         httpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
         httpResponse
@@ -395,8 +393,9 @@ public class HTTPServerHandler extends SimpleChannelInboundHandler<FullHttpReque
         httpResponse.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
         httpResponse.headers().set(HttpHeaderNames.SERVER, CoinInstance.getVersionString());
 
-        LOGGER.finer("[http-server-handler] Writing response to channel. Keep alive? " + keepAlive);
-        LOGGER.finer(
+        LOGGER.finer(() ->
+                "[http-server-handler] Writing response to channel. Keep alive? " + keepAlive);
+        LOGGER.finer(() ->
                 "[http-server-handler] Response content: "
                         + httpResponse.content().toString(CharsetUtil.UTF_8));
         ctx.write(httpResponse).addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);

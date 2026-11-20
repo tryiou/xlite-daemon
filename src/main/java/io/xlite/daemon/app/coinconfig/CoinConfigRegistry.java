@@ -69,13 +69,14 @@ public final class CoinConfigRegistry {
             }
             LOGGER.log(
                     Level.WARNING,
-                    "[coinconfig] upstream unreachable ("
-                            + first.getMessage()
-                            + ") — serving STALE cached configs from "
-                            + warmed
-                            + " ("
-                            + cacheAge(cache)
-                            + ")");
+                    () ->
+                            "[coinconfig] upstream unreachable ("
+                                    + first.getMessage()
+                                    + ") — serving STALE cached configs from "
+                                    + warmed
+                                    + " ("
+                                    + cacheAge(cache)
+                                    + ")");
         }
     }
 
@@ -99,22 +100,24 @@ public final class CoinConfigRegistry {
             } catch (IllegalStateException ex) {
                 LOGGER.log(
                         Level.WARNING,
-                        "[coinconfig] rejected [" + e.getKey() + "]: " + ex.getMessage());
+                        () -> "[coinconfig] rejected [" + e.getKey() + "]: " + ex.getMessage());
                 rejected++;
             }
         }
         if (rejected > 0) {
+            final int rejectedCount = rejected;
             LOGGER.log(
                     Level.WARNING,
-                    "[coinconfig] "
-                            + rejected
-                            + " ticker(s) rejected by gate; continuing with "
-                            + filtered.size()
-                            + " valid");
+                    () ->
+                            "[coinconfig] "
+                                    + rejectedCount
+                                    + " ticker(s) rejected by gate; continuing with "
+                                    + filtered.size()
+                                    + " valid");
         }
         loaded = Collections.unmodifiableMap(filtered);
         loadedSource = resolved;
-        LOGGER.info("[coinconfig] loaded " + loaded.size() + " ticker(s) from " + resolved);
+        LOGGER.info(() -> "[coinconfig] loaded " + loaded.size() + " ticker(s) from " + resolved);
     }
 
     private static String cacheAge(CoinConfigCache cache) {
@@ -188,7 +191,7 @@ public final class CoinConfigRegistry {
         }
         loaded = Collections.unmodifiableMap(filtered);
         loadedSource = "test-fixture";
-        LOGGER.info("[coinconfig] loaded " + loaded.size() + " ticker(s) from test-fixture");
+        LOGGER.info(() -> "[coinconfig] loaded " + loaded.size() + " ticker(s) from test-fixture");
     }
 
     /** Visible for tests only — public for cross-package tests. */

@@ -58,7 +58,7 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
                         runReadLoop(stream, connection);
                     } catch (Exception e) {
                         if (!closeRequested) {
-                            LOGGER.warning(
+                            LOGGER.warning(() ->
                                     "[blocknet] Error opening/reading connection with "
                                             + serverAddress.toString()
                                             + ", "
@@ -126,7 +126,7 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
         try {
             current.close();
         } catch (IOException e) {
-            LOGGER.warning("[blocknet] Error closing socket: " + e.getMessage());
+            LOGGER.warning(() -> "[blocknet] Error closing socket: " + e.getMessage());
         }
     }
 
@@ -142,7 +142,7 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
             out.flush();
             return Futures.immediateFuture(null);
         } catch (IOException e) {
-            LOGGER.warning("[blocknet] Error writing bytes to socket: " + e.getMessage());
+            LOGGER.warning(() -> "[blocknet] Error writing bytes to socket: " + e.getMessage());
             closeConnection();
             throw e;
         }

@@ -76,7 +76,7 @@ public class JSONRPCMasterServer extends Thread {
     @Override
     public void run() {
         if (!ConfigHelper.isBindAddressValid(bindAddress)) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc-master] Refusing to bind master RPC server: rpcBindAddress '"
                             + bindAddress
                             + "' is not a specific interface. Set it to 127.0.0.1"
@@ -88,7 +88,7 @@ public class JSONRPCMasterServer extends Thread {
         try {
             bindInetAddress = InetAddress.getByName(bindAddress);
         } catch (UnknownHostException e) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc-master] Unresolvable bind address '"
                             + bindAddress
                             + "' for master RPC server on port "
@@ -99,7 +99,7 @@ public class JSONRPCMasterServer extends Thread {
         }
 
         try {
-            LOGGER.info("[rpc] Starting master RPC server on port " + candidates[0] + ".");
+            LOGGER.info(() -> "[rpc] Starting master RPC server on port " + candidates[0] + ".");
             RpcBinder.Bound bound =
                     RpcBinder.bind(serverBootstrap(), bindInetAddress, candidates, () -> stopping);
             if (bound == null) {
@@ -111,19 +111,19 @@ public class JSONRPCMasterServer extends Thread {
             // configuration to find the endpoint, and must find the port that just bound.
             recordBoundPort();
             if (port != candidates[0]) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[rpc] master: port " + candidates[0] + " unavailable, bound " + port);
             }
             // Emitted only after the bind actually succeeded, and after the port is recorded —
             // readiness consumers (xlite-gui) anchor on this line.
-            LOGGER.info("[rpc-master] Master RPC server listening on port " + port + ".");
+            LOGGER.info(() -> "[rpc-master] Master RPC server listening on port " + port + ".");
             this.bound = true;
 
             channel.closeFuture().sync();
         } catch (Exception e) {
             bindFailed = true;
             if (!stopping) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[rpc-master] Error during master RPC server operation: " + describe(e));
             }
         }
@@ -132,7 +132,7 @@ public class JSONRPCMasterServer extends Thread {
     /** Persists the port that bound, so the next start and the GUI agree on it. */
     private void recordBoundPort() {
         if (!config.setRpcPort(port)) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[rpc-master] Bound port "
                             + port
                             + " could not be recorded in "

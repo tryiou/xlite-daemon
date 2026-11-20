@@ -147,7 +147,7 @@ public final class JSONRPCController {
             return;
         }
 
-        LOGGER.info("[rpc] rebind: retiring server " + server.lifecycleState());
+        LOGGER.info(() -> "[rpc] rebind: retiring server " + server.lifecycleState());
         if (server.isAlive()) {
             server.deinit();
         }
@@ -160,7 +160,7 @@ public final class JSONRPCController {
         if (server.port() == coinInstance.getRPCPort()
                 && Objects.equals(coinInstance.getRpcBindAddress(), server.bindAddress())) {
             if (!server.awaitPortBindable(5000)) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[rpc] rebind: port "
                                 + server.port()
                                 + " still not bindable after release-wait; retrying at bind");
@@ -168,7 +168,7 @@ public final class JSONRPCController {
         } else {
             // Config changed the port or the bind address — the old socket's
             // bindability is irrelevant to where we are about to bind.
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[rpc] rebind: RPC endpoint changed "
                             + server.bindAddress()
                             + ":"
@@ -179,7 +179,7 @@ public final class JSONRPCController {
                             + coinInstance.getRPCPort()
                             + ", skipping old-endpoint bindability wait");
         }
-        LOGGER.info("[rpc] rebind: after release-wait " + server.lifecycleState());
+        LOGGER.info(() -> "[rpc] rebind: after release-wait " + server.lifecycleState());
 
         SERVERS.remove(coinInstance);
     }

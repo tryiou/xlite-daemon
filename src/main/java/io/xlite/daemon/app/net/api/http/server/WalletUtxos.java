@@ -79,7 +79,7 @@ final class WalletUtxos {
         try {
             WalletHelper.setAsSpent(coin.getTicker(), transaction, true);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] post-broadcast bookkeeping failed for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ": "

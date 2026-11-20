@@ -104,7 +104,7 @@ final class ServerMethods {
                     try {
                         Thread.sleep(500);
                     } catch (InterruptedException e) {
-                        LOGGER.warning(
+                        LOGGER.warning(() ->
                                 "[http-server-handler] Interrupted during reloadconfig for "
                                         + CoinTickerUtils.tickerToString(coin.getTicker())
                                         + ", "

@@ -125,7 +125,7 @@ public final class ConfigHelper {
                                 + e.getMessage(),
                         e);
             }
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[config] Failed to initialize config for "
                             + tickerStr
                             + ", "
@@ -147,7 +147,7 @@ public final class ConfigHelper {
                 writeConfig();
             }
         } catch (Exception e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[config] Error reading config file for " + tickerStr + ", " + e.getMessage());
         }
     }
@@ -166,7 +166,7 @@ public final class ConfigHelper {
     private void warnAboutMissingKeys(JSONObject config) {
         for (String key : CONFIG_KEYS) {
             if (!config.has(key)) {
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[config] Missing config key '"
                                 + key
                                 + "' for "
@@ -290,7 +290,7 @@ public final class ConfigHelper {
         // A regular file (or anything non-directory) at settings/ would make
         // every config write below fail: refuse instead of booting on defaults.
         if (!settingsDirectory.isDirectory()) {
-            LOGGER.warning("[config] settings path is not a directory: " + settingsDirectory);
+            LOGGER.warning(() -> "[config] settings path is not a directory: " + settingsDirectory);
             return null;
         }
 
@@ -299,7 +299,7 @@ public final class ConfigHelper {
                 return null;
             }
         } catch (IOException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[config] IOException creating config file for "
                             + tickerStr
                             + ", "
@@ -324,7 +324,7 @@ public final class ConfigHelper {
 
     public synchronized boolean setRpcPort(int rpcPort) {
         if (rpcPort < 1 || rpcPort > 65535) {
-            LOGGER.warning("[config] Invalid port " + rpcPort + ", must be 1-65535");
+            LOGGER.warning(() -> "[config] Invalid port " + rpcPort + ", must be 1-65535");
             return false;
         }
         this.rpcPort = rpcPort;
@@ -454,7 +454,7 @@ public final class ConfigHelper {
                 fw.write(newContent);
             }
         } catch (IOException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[config] IOException writing config for " + tickerStr + ", " + e.getMessage());
         }
     }
@@ -531,19 +531,19 @@ public final class ConfigHelper {
      */
     private static FileLock acquireMigrationLock(RandomAccessFile lockRaf, File base)
             throws IOException {
-        LOGGER.fine("[migrate] waiting for data directory migration lock for " + base);
+        LOGGER.fine(() -> "[migrate] waiting for data directory migration lock for " + base);
         long startNanos = System.nanoTime();
         FileLock lock = lockRaf.getChannel().lock();
         long waitedMillis = (System.nanoTime() - startNanos) / 1_000_000;
         // Operator-visible only when actually contended: uncontended startup stays quiet.
         if (waitedMillis > 1000) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[migrate] waited "
                             + waitedMillis
                             + " ms for data directory migration lock for "
                             + base);
         } else {
-            LOGGER.fine("[migrate] holding data directory migration lock for " + base);
+            LOGGER.fine(() -> "[migrate] holding data directory migration lock for " + base);
         }
         return lock;
     }
@@ -579,16 +579,16 @@ public final class ConfigHelper {
         if (!newDir.exists()) {
             try {
                 Files.move(oldDir.toPath(), newDir.toPath(), StandardCopyOption.ATOMIC_MOVE);
-                LOGGER.info(
+                LOGGER.info(() ->
                         "[migrate] moved legacy data directory from " + oldDir + " to " + newDir);
                 return;
             } catch (AtomicMoveNotSupportedException e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[migrate] atomic move unsupported ("
                                 + e.getMessage()
                                 + "), copy-verify-archive fallback");
             } catch (IOException e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[migrate] move failed ("
                                 + e.getMessage()
                                 + "), copy-verify-archive fallback");
@@ -635,7 +635,8 @@ public final class ConfigHelper {
                     e);
         }
         verifyTreeContains(newDir, oldDir);
-        LOGGER.info("[migrate] copied legacy data directory from " + oldDir + " to " + newDir);
+        LOGGER.info(
+                () -> "[migrate] copied legacy data directory from " + oldDir + " to " + newDir);
     }
 
     /**
@@ -783,7 +784,8 @@ public final class ConfigHelper {
                             + e.getMessage(),
                     e);
         }
-        LOGGER.info("[migrate] archived legacy data directory from " + oldDir + " to " + backup);
+        LOGGER.info(
+                () -> "[migrate] archived legacy data directory from " + oldDir + " to " + backup);
     }
 
     private static void deleteDirectoryRecursively(File dir) {

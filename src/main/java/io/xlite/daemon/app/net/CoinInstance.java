@@ -258,7 +258,7 @@ public final class CoinInstance {
         AddressBalance addressKeyPair = getWalletHelper().generateAddress();
         LegacyAddress address = addressKeyPair.getAddress();
         addressKeyPairs.add(addressKeyPair);
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[wallet] Generated new address, have "
                         + addressKeyPairs.size()
                         + ": "
@@ -431,21 +431,22 @@ public final class CoinInstance {
                 // hide shutdown-latency facts even when the server dies.
                 Thread.currentThread().interrupt();
                 interruptedDuringJoin = true;
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[coin] deinit join interrupted for "
                                 + CoinTickerUtils.tickerToString(ticker));
             } catch (Exception e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[coin] Error deinitializing RPC server for "
                                 + CoinTickerUtils.tickerToString(ticker)
                                 + e.getMessage());
             }
+            final boolean joinInterrupted = interruptedDuringJoin;
             if (coinRPCServer.isAlive()) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[coin] RPC server thread for "
                                 + CoinTickerUtils.tickerToString(ticker)
                                 + " still alive after deinit"
-                                + (interruptedDuringJoin ? " (join was interrupted)" : ""));
+                                + (joinInterrupted ? " (join was interrupted)" : ""));
             }
         }
         HistoryEngine engine = historyEngine;
@@ -532,10 +533,11 @@ public final class CoinInstance {
      */
     private CoinError loadCoinParameters() {
         if (!CoinTicker.coins().contains(ticker)) {
-            LOGGER.fine("[coin] ERROR: Invalid/unsupported network: " + ticker);
+            LOGGER.fine(() -> "[coin] ERROR: Invalid/unsupported network: " + ticker);
             return new CoinError("Unsupported coin", CoinError.CoinErrorCode.UNSUPPORTEDCOIN);
         }
-        LOGGER.fine("[coin] Initializing for " + MAINNET_NAMES.get(ticker) + " main network.");
+        LOGGER.fine(
+                () -> "[coin] Initializing for " + MAINNET_NAMES.get(ticker) + " main network.");
         CoinError error = loadMigratedParams();
         if (error != null) {
             return error;
@@ -595,7 +597,7 @@ public final class CoinInstance {
                 new DeterministicSeed(baseSeed, null, "", System.currentTimeMillis() / 1000);
         wallet = Wallet.fromSeed(networkParameters, seed, ScriptType.P2PKH);
         if (isBlocknetNetwork()) {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[wallet] Mnemonic generated for " + CoinTickerUtils.tickerToString(ticker));
         }
 
@@ -620,7 +622,7 @@ public final class CoinInstance {
     private synchronized void startProviderSession() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
         if (networkParameters == null) {
-            LOGGER.warning("[provider] no network parameters for " + tickerName);
+            LOGGER.warning(() -> "[provider] no network parameters for " + tickerName);
             return;
         }
         if (providerStopped) {
@@ -636,7 +638,7 @@ public final class CoinInstance {
         if (providers.isEmpty()) {
             if (!noProviderLogged) {
                 noProviderLogged = true;
-                LOGGER.info("[provider] waiting for discovery for " + tickerName);
+                LOGGER.info(() -> "[provider] waiting for discovery for " + tickerName);
             }
             return;
         }
@@ -649,7 +651,7 @@ public final class CoinInstance {
         ProviderPool pool = new ProviderPool(tickerName, XCloudTransport.factory());
         providerPool = pool;
         pool.updateCandidates(providers);
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[provider] pool started for "
                         + tickerName
                         + " with "
@@ -679,16 +681,16 @@ public final class CoinInstance {
     private synchronized void startHistoryEngine() {
         String tickerName = CoinTickerUtils.tickerToString(ticker);
         if (networkParameters == null) {
-            LOGGER.warning("[history] no network parameters for " + tickerName);
+            LOGGER.warning(() -> "[history] no network parameters for " + tickerName);
             return;
         }
         ProviderPool pool = providerPool;
         if (pool == null) {
-            LOGGER.info("[history] waiting for provider session for " + tickerName);
+            LOGGER.info(() -> "[history] waiting for provider session for " + tickerName);
             return;
         }
         if (!walletReady) {
-            LOGGER.info("[history] waiting for wallet for " + tickerName);
+            LOGGER.info(() -> "[history] waiting for wallet for " + tickerName);
             return;
         }
         if (historyEngine != null) {
@@ -709,15 +711,15 @@ public final class CoinInstance {
                             });
             historyEngine = engine;
             engine.start();
-            LOGGER.info("[history] native history enabled for " + tickerName);
+            LOGGER.info(() -> "[history] native history enabled for " + tickerName);
         } catch (RuntimeException e) {
             // The wallet keeps working without history: sending, balance and broadcast come from
             // the provider session, which is already up. Only the history view is missing, and
             // historystatus reports that rather than the coin failing to load.
             LOGGER.log(
                     java.util.logging.Level.SEVERE,
-                    "[history] cannot start native history for " + tickerName,
-                    e);
+                    e,
+                    () -> "[history] cannot start native history for " + tickerName);
         }
     }
 
@@ -801,7 +803,7 @@ public final class CoinInstance {
             return;
         }
         if (!configHelper.validBindAddress()) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc] Refusing to start JSON-RPC server for coin "
                             + CoinTickerUtils.tickerToString(getTicker())
                             + ": rpcBindAddress '"
@@ -816,7 +818,7 @@ public final class CoinInstance {
         // Readiness is announced by JSONRPCServer itself AFTER a successful bind
         // ("[rpc] RPC server listening for …") — do not log a success-shaped line before
         // the socket exists.
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[rpc] Requesting start of JSON-RPC server for coin "
                         + CoinTickerUtils.tickerToString(getTicker())
                         + " on port "
@@ -834,7 +836,7 @@ public final class CoinInstance {
             return;
         }
         int[] candidates = getRpcCandidates();
-        LOGGER.severe(
+        LOGGER.severe(() ->
                 "[rpc] Failed to start JSON-RPC server for coin "
                         + CoinTickerUtils.tickerToString(getTicker())
                         + " on ports "
@@ -860,7 +862,7 @@ public final class CoinInstance {
         int boundPort = coinRPCServer.port();
         rpcPort = boundPort;
         if (!configHelper.setRpcPort(boundPort)) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coin] Bound port "
                             + boundPort
                             + " could not be recorded in "
@@ -898,12 +900,12 @@ public final class CoinInstance {
         try {
             method = CoinConfigRegistry.get(tickerStr).createTxMethod();
         } catch (RuntimeException e) {
-            LOGGER.severe("[coin] [" + tickerStr + "] " + e.getMessage());
+            LOGGER.severe(() -> "[coin] [" + tickerStr + "] " + e.getMessage());
             return new CoinError("Unsupported coin", CoinError.CoinErrorCode.UNSUPPORTEDCOIN);
         }
         SighashStyle compiled = CompiledCoinSupplement.forTicker(tickerStr).sighashStyle();
         if (!compiled.matchesCreateTxMethod(method)) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[coin] ["
                             + tickerStr
                             + "] signing policy mismatch: config CreateTxMethod="
@@ -925,20 +927,19 @@ public final class CoinInstance {
                             CoinConfigRegistry.get(CoinTickerUtils.tickerToString(ticker)));
             return null;
         } catch (IllegalStateException | IllegalArgumentException e) {
-            LOGGER.warning("[coin] [" + ticker + "] missing/invalid config: " + e.getMessage());
+            LOGGER.warning(
+                    () -> "[coin] [" + ticker + "] missing/invalid config: " + e.getMessage());
             return new CoinError("Unsupported coin", CoinError.CoinErrorCode.UNSUPPORTEDCOIN);
         }
     }
 
     private void generateForwardAddresses(boolean fromStartup) {
-        int configAddressCount = configHelper.getAddressCount();
-        boolean updateConfig = false;
-        if (configAddressCount < FORWARD_ADDRESS_COUNT) { // minimum starting addresses
-            configAddressCount = FORWARD_ADDRESS_COUNT;
-            updateConfig = true;
-        }
+        int configuredCount = configHelper.getAddressCount();
+        // Below the minimum starting addresses, grow the wallet and record the new count.
+        boolean updateConfig = configuredCount < FORWARD_ADDRESS_COUNT;
+        final int configAddressCount = Math.max(configuredCount, FORWARD_ADDRESS_COUNT);
 
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[wallet] Generating "
                         + configAddressCount
                         + " forward addresses for network "
@@ -1053,7 +1054,7 @@ public final class CoinInstance {
                                     (String) params.get("txid"));
             case "xrGetConfig" -> getXRouterPacketManager().getXrGetConfig(request, "self");
             default -> {
-                LOGGER.fine("[coin] ERROR: Unknown XRouter Message! Command: " + command);
+                LOGGER.fine(() -> "[coin] ERROR: Unknown XRouter Message! Command: " + command);
                 yield null;
             }
         };
@@ -1094,7 +1095,7 @@ public final class CoinInstance {
         } catch (RuntimeException e) {
             // One malformed/bech32 address must not kill the whole listunspent response —
             // skip the row, keep the rest.
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coin] Skipping unparseable UTXO for "
                             + CoinTickerUtils.tickerToString(getTicker())
                             + " ("
@@ -1215,7 +1216,7 @@ public final class CoinInstance {
 
     public void addBlockCount(CoinTicker ticker, Integer blockCount) {
         if (blockCount == null) {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[coin-"
                             + CoinTickerUtils.tickerToString(ticker)
                             + "] Ignoring an absent block count");
@@ -1230,13 +1231,13 @@ public final class CoinInstance {
 
     public void processUtxos(List<UTXO> utxoList) {
         if (utxoList == null) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coin-"
                             + CoinTickerUtils.tickerToString(getTicker())
                             + "] processUtxos: null UTXO list received");
             return;
         }
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[coin-"
                         + CoinTickerUtils.tickerToString(getTicker())
                         + "] processUtxos: remote returned "
@@ -1261,7 +1262,7 @@ public final class CoinInstance {
         for (UTXO utxo : utxoList) {
             AddressBalance addressBalance = getAddressBalance(utxo.getAddress());
             if (addressBalance == null) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[utxo-parser] Warning: Encountered non-tracked address in reply: "
                                 + utxo.getAddress());
                 skipped++;
@@ -1270,20 +1271,22 @@ public final class CoinInstance {
             boolean isNewUtxo = addressBalance.addUtxo(utxo);
             if (isNewUtxo) {
                 added++;
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[utxo-parser] Added new UTXO, address: "
                                 + utxo.getAddress()
                                 + " value: "
                                 + utxo.getAmount());
             }
         }
-        LOGGER.fine(
+        final int newUtxos = added;
+        final int skippedUtxos = skipped;
+        LOGGER.fine(() ->
                 "[coin-"
                         + CoinTickerUtils.tickerToString(getTicker())
                         + "] processUtxos: added="
-                        + added
+                        + newUtxos
                         + ", skipped="
-                        + skipped);
+                        + skippedUtxos);
     }
 
     public void reloadConfig() {
@@ -1301,7 +1304,7 @@ public final class CoinInstance {
             // wildcard between reloads must not rebind onto every interface.
         }
         if (!configHelper.validBindAddress()) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc] Refusing to rebind JSON-RPC server for coin "
                             + CoinTickerUtils.tickerToString(getTicker())
                             + ": rpcBindAddress '"
@@ -1317,7 +1320,7 @@ public final class CoinInstance {
         // receive the retiring server instance.
         coinRPCServer = JSONRPCController.rebindRPCServer(this);
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[rpc] Requesting start of JSON-RPC server for coin "
                         + CoinTickerUtils.tickerToString(getTicker())
                         + " on port "
@@ -1326,7 +1329,7 @@ public final class CoinInstance {
 
         // Verify the rebind took; a silent bind failure left the coin dead.
         if (!coinRPCServer.awaitBound(10000)) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc] Failed to rebind JSON-RPC server for coin "
                             + CoinTickerUtils.tickerToString(getTicker())
                             + " on port "
@@ -1410,14 +1413,15 @@ public final class CoinInstance {
         String currency = CoinTickerUtils.tickerToString(this.getTicker());
 
         if (!configHelper.isRpcEnabled()) {
-            LOGGER.fine("[coin-" + currency + "] RPC disabled, skipping address discovery");
+            LOGGER.fine(() -> "[coin-" + currency + "] RPC disabled, skipping address discovery");
             return true;
         }
 
         // Without a session there is nothing to scan; the next onReady retries.
         ProviderPool pool = providerPool;
         if (pool == null || !pool.hasServing()) {
-            LOGGER.fine("[coin-" + currency + "] Provider not connected, deferring discovery");
+            LOGGER.fine(
+                    () -> "[coin-" + currency + "] Provider not connected, deferring discovery");
             return false;
         }
 
@@ -1426,7 +1430,7 @@ public final class CoinInstance {
         int discoveredCount = recovery.recover(currentCount);
 
         if (discoveredCount > currentCount) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[coin-"
                             + currency
                             + "] Address discovery found "
@@ -1441,9 +1445,10 @@ public final class CoinInstance {
             generateForwardAddresses(false);
             syncHistoryAddresses();
 
-            LOGGER.info("[coin-" + currency + "] Updated address count to " + discoveredCount);
+            LOGGER.info(
+                    () -> "[coin-" + currency + "] Updated address count to " + discoveredCount);
         } else {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[coin-"
                             + currency
                             + "] No new addresses discovered, "

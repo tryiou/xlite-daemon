@@ -62,7 +62,7 @@ public final class App {
             try {
                 return Dotenv.configure().ignoreIfMissing().load();
             } catch (Exception e) {
-                LOGGER.finer("[app] No .env file found or failed to load: " + e.getMessage());
+                LOGGER.finer(() -> "[app] No .env file found or failed to load: " + e.getMessage());
                 return null;
             }
         }
@@ -146,7 +146,7 @@ public final class App {
         try {
             return Level.parse(envValue.trim().toUpperCase(Locale.ROOT));
         } catch (Exception e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[app] Invalid log level '" + envValue + "', using default " + defaultLevel);
             return defaultLevel;
         }
@@ -163,7 +163,7 @@ public final class App {
         for (String name : new String[] {"BASE_URL", "EXR_ENDPOINT", "ELECTRUM_ENDPOINT"}) {
             String value = getEnv(name);
             if (value != null && !value.isBlank()) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[app] "
                                 + name
                                 + " is no longer used; service nodes are discovered automatically");
@@ -195,21 +195,24 @@ public final class App {
                             .resolve();
         } catch (Exception e) {
             LOGGER.log(
-                    Level.WARNING, "[coinconfig] invalid source, using default: " + e.getMessage());
+                    Level.WARNING,
+                    () -> "[coinconfig] invalid source, using default: " + e.getMessage());
             source = io.xlite.daemon.app.coinconfig.ConfigSourceResolver.DEFAULT_UPSTREAM;
         }
+        final String resolvedSource = source;
         try {
             io.xlite.daemon.app.coinconfig.CoinConfigRegistry.loadWithFallback(
-                    source, cacheFor(source));
+                    resolvedSource, cacheFor(resolvedSource));
         } catch (Exception e) {
             LOGGER.log(
                     Level.WARNING,
-                    "[coinconfig] failed to load from "
-                            + source
-                            + ": "
-                            + e.getMessage()
-                            + " — continuing with no configs; migrated coins will report"
-                            + " UNSUPPORTEDCOIN");
+                    () ->
+                            "[coinconfig] failed to load from "
+                                    + resolvedSource
+                                    + ": "
+                                    + e.getMessage()
+                                    + " — continuing with no configs; migrated coins will report"
+                                    + " UNSUPPORTEDCOIN");
         }
     }
 
@@ -230,7 +233,10 @@ public final class App {
         } catch (Exception e) {
             LOGGER.log(
                     Level.WARNING,
-                    "[coinconfig] cache unavailable: " + e.getMessage() + " — continuing uncached");
+                    () ->
+                            "[coinconfig] cache unavailable: "
+                                    + e.getMessage()
+                                    + " — continuing uncached");
             return null;
         }
     }
@@ -291,12 +297,12 @@ public final class App {
             fileHandler.setLevel(Level.INFO);
             LOGGER.addHandler(fileHandler);
         } catch (IOException e) {
-            LOGGER.warning("[app] Failed to initialize file handler: " + e.getMessage());
+            LOGGER.warning(() -> "[app] Failed to initialize file handler: " + e.getMessage());
         } catch (IllegalStateException e) {
             // Fail-fast config errors (unset AppData/user.home, unusable data
             // dir) abort startup with a clean message and nonzero status
             // instead of an uncaught stack trace.
-            LOGGER.severe("[app] " + e.getMessage());
+            LOGGER.severe(() -> "[app] " + e.getMessage());
             System.exit(1);
         }
     }

@@ -66,7 +66,7 @@ public final class IssuedCountRecovery {
                 used = reader.read(c -> c.xpubUsed(xpub, scanGap));
             } catch (XCloudException error) {
                 complete = false;
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         getLogPrefix() + " provider refused the account: " + error.getMessage());
                 return issued;
             }
@@ -80,7 +80,7 @@ public final class IssuedCountRecovery {
                     return issued;
                 }
                 complete = false;
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         getLogPrefix()
                                 + " scanned "
                                 + used.derivedCount()

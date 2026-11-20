@@ -72,7 +72,7 @@ public class JSONRPCServer extends Thread {
         // the bind site enforces it too — no caller path can put a wildcard listener on the
         // wire by omission.
         if (!ConfigHelper.isBindAddressValid(bindAddress)) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc-server] Refusing to bind for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ": rpcBindAddress '"
@@ -88,7 +88,7 @@ public class JSONRPCServer extends Thread {
         try {
             bindInetAddress = InetAddress.getByName(bindAddress);
         } catch (UnknownHostException e) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[rpc-server] Unresolvable bind address '"
                             + bindAddress
                             + "' for "
@@ -112,7 +112,7 @@ public class JSONRPCServer extends Thread {
             }
             channel = bound.channel();
             if (bound.port() != port) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[rpc] "
                                 + CoinTickerUtils.tickerToString(coin.getTicker())
                                 + ": port "
@@ -123,7 +123,7 @@ public class JSONRPCServer extends Thread {
             port = bound.port();
 
             // Emitted only after the bind actually succeeded.
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[rpc] RPC server listening for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + " on port "
@@ -137,7 +137,7 @@ public class JSONRPCServer extends Thread {
         } catch (Exception e) {
             bindFailed = true;
             if (!stopping) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[rpc-server] Error during RPC server operation for "
                                 + CoinTickerUtils.tickerToString(coin.getTicker())
                                 + e.getMessage());

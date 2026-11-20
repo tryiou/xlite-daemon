@@ -62,7 +62,7 @@ public class WalletHelper {
      */
     public Transaction createRawTransactionWithAllUTXOs(Transaction tx, double amount) {
         if (TxTimeField.appliesTo(coin.getTicker())) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + "] createRawTransactionWithAllUTXOs cannot build a transaction for "
@@ -85,7 +85,7 @@ public class WalletHelper {
         List<UTXO> utxos = coinSelector(amount);
 
         if (utxos == null) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] createRawTransactionWithAllUTXOs: no UTXOs for amount="
@@ -139,13 +139,13 @@ public class WalletHelper {
             Transaction tx, List<UTXO> selectedUtxos, long nTime) {
         try {
             if (selectedUtxos == null) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[wallet-"
                                 + coin.getTicker()
                                 + "] signTransactionWithUtxos: no UTXOs provided");
                 return null;
             }
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] signTransactionWithUtxos: signing "
@@ -153,7 +153,7 @@ public class WalletHelper {
                             + " UTXOs");
 
             if (nTime != NO_NTIME && (nTime < 0 || nTime > 0xFFFFFFFFL)) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[wallet-"
                                 + coin.getTicker()
                                 + "] signTransactionWithUtxos: nTime out of uint32 range: "
@@ -186,7 +186,7 @@ public class WalletHelper {
             }
             return tx;
         } catch (Exception e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] Error creating transaction"
@@ -307,7 +307,7 @@ public class WalletHelper {
     }
 
     private void logSignedInput(UTXO utxo) {
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[wallet-"
                         + coin.getTicker()
                         + "]   signed input: txid="
@@ -341,14 +341,14 @@ public class WalletHelper {
 
     private List<UTXO> advancedCoinSorting() {
         List<UTXO> utxos = new ArrayList<>();
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[wallet-"
                         + coin.getTicker()
                         + "] advancedCoinSorting: "
                         + coin.getAddressKeyPairs().size()
                         + " addresses tracked locally");
         for (AddressBalance addressBalance : coin.getAddressKeyPairs()) {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "]   addr="
@@ -392,7 +392,7 @@ public class WalletHelper {
         double totalBalance = 0.0;
 
         List<UTXO> sorted = advancedCoinSorting();
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[wallet-"
                         + coin.getTicker()
                         + "] coinSelector: requested="
@@ -400,7 +400,7 @@ public class WalletHelper {
                         + ", available UTXOs="
                         + sorted.size());
         for (UTXO utxo : sorted) {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "]   UTXO: txid="
@@ -423,16 +423,17 @@ public class WalletHelper {
         }
 
         if (utxos.size() > 0) {
-            LOGGER.fine(
+            final double selectedTotal = totalBalance;
+            LOGGER.fine(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] coinSelector: selected "
                             + utxos.size()
                             + " UTXOs, total="
-                            + totalBalance);
+                            + selectedTotal);
             return utxos;
         } else {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] coinSelector: no UTXOs found (requested="
@@ -449,7 +450,7 @@ public class WalletHelper {
         List<UTXO> utxos = coinSelector(amount);
 
         if (utxos == null) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + coin.getTicker()
                             + "] getSpendBalance: insufficient funds (requested="
@@ -461,11 +462,12 @@ public class WalletHelper {
             totalBalance += utxo.getAmount();
         }
 
-        LOGGER.fine(
+        final double available = totalBalance;
+        LOGGER.fine(() ->
                 "[wallet-"
                         + coin.getTicker()
                         + "] getSpendBalance: available="
-                        + totalBalance
+                        + available
                         + " for request="
                         + amount);
         return totalBalance;
@@ -593,7 +595,7 @@ public class WalletHelper {
             return NO_NTIME;
         }
         if (nTimeResolver == null) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + "] transactions carry nTime but no resolver was supplied; refusing to"
@@ -604,7 +606,7 @@ public class WalletHelper {
         try {
             nTime = nTimeResolver.resolve(selected);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + "] could not resolve nTime: "
@@ -612,7 +614,7 @@ public class WalletHelper {
             return INVALID_NTIME;
         }
         if (nTime < 0 || nTime > 0xFFFFFFFFL) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(coinTicker)
                             + "] nTime out of uint32 range: "
@@ -660,7 +662,7 @@ public class WalletHelper {
         }
         Selection selection = selection(request, context);
         if (selection.selected().isEmpty()) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(request.ticker())
                             + "] createTransactionSimple: failed to select UTXOs");
@@ -717,7 +719,7 @@ public class WalletHelper {
         long dustLimit = context.params().getMinNonDustOutput().value;
         long outputSats = Sats.fromWholeCoins(request.amount(), context.coinUnit());
         if (outputSats < dustLimit) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(request.ticker())
                             + "] createTransactionSimple: output "
@@ -727,7 +729,7 @@ public class WalletHelper {
             return Optional.of(BuildFailure.DUST_OUTPUT);
         }
         if (context.utxos().isEmpty()) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(request.ticker())
                             + "] createTransactionSimple: no UTXOs available");
@@ -735,7 +737,7 @@ public class WalletHelper {
         }
         double totalAvailable = totalAvailable(context.utxos());
         if (totalAvailable < request.amount()) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[wallet-"
                             + CoinTickerUtils.tickerToString(request.ticker())
                             + "] createTransactionSimple: insufficient funds (have="

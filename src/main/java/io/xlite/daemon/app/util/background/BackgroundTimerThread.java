@@ -74,7 +74,7 @@ public class BackgroundTimerThread implements Runnable {
                 logRotationScheduler.scheduleAtFixedRate(
                         this::performDailyLogRotation, initialDelay, 24, TimeUnit.HOURS);
         LocalTime now = LocalTime.now(ZoneId.systemDefault());
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[BackgroundTimer] Scheduled daily log rotation at "
                         + String.format("%02d:%02d", DAILY_ROTATION_HOUR, DAILY_ROTATION_MINUTE)
                         + " (current time: "
@@ -106,7 +106,7 @@ public class BackgroundTimerThread implements Runnable {
             LogRotationUtil.performLogRotation();
             LOGGER.info("[BackgroundTimer] Daily log rotation completed successfully");
         } catch (Exception e) {
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[BackgroundTimer] Failed to perform daily log rotation: " + e.getMessage());
         }
     }
@@ -158,12 +158,12 @@ public class BackgroundTimerThread implements Runnable {
 
         Set<String> currentAvailable = new HashSet<>(available);
         if (!currentAvailable.equals(lastAvailable)) {
-            LOGGER.info("[coin] Available: " + String.join(", ", available));
+            LOGGER.info(() -> "[coin] Available: " + String.join(", ", available));
         }
         lastAvailable = currentAvailable;
 
         if (!unavailable.isEmpty() && !unavailable.equals(lastUnavailable)) {
-            LOGGER.info("[coin] Unavailable: " + String.join(", ", unavailable));
+            LOGGER.info(() -> "[coin] Unavailable: " + String.join(", ", unavailable));
         }
         lastUnavailable = unavailable;
         lastOut = System.currentTimeMillis();
@@ -199,7 +199,7 @@ public class BackgroundTimerThread implements Runnable {
                     continue;
                 }
                 coinInstance.sendXrGetBlockCount(blocknetPeer);
-                LOGGER.finer("[BackgroundTimer] Sent keepalive message: " + ticker);
+                LOGGER.finer(() -> "[BackgroundTimer] Sent keepalive message: " + ticker);
             }
         }
     }
@@ -221,7 +221,7 @@ public class BackgroundTimerThread implements Runnable {
             } catch (InterruptedException e) {
                 break;
             } catch (Exception e) {
-                LOGGER.warning("[BackgroundTimer] Unexpected error: " + e.getMessage());
+                LOGGER.warning(() -> "[BackgroundTimer] Unexpected error: " + e.getMessage());
             }
         }
     }

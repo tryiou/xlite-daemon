@@ -82,8 +82,8 @@ public final class XRouterFeeUtils {
         String feetx =
                 new String(Hex.encode(xRouterFeeTx.bitcoinSerialize()), StandardCharsets.UTF_8);
         LOGGER.finer("[xrouter-fee-utils] XRouter fee transaction string representation:");
-        LOGGER.finer(xRouterFeeTx.toString());
-        LOGGER.finer("[xrouter-fee-utils] DEBUG: Feetx: " + feetx);
+        LOGGER.finer(() -> xRouterFeeTx.toString());
+        LOGGER.finer(() -> "[xrouter-fee-utils] DEBUG: Feetx: " + feetx);
         return feetx;
     }
 

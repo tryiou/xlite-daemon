@@ -57,7 +57,7 @@ final class ChainMethods {
         try {
             hash = params.get(0).getAsString().replaceAll("\"", "");
         } catch (JsonParseException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing JSON in getblock for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "

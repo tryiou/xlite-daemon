@@ -119,7 +119,7 @@ class ProviderProbe {
         if (status == ProviderStatus.READY) {
             LOGGER.fine(message);
         } else {
-            LOGGER.info(message + (detail == null ? "" : " (" + detail + ")"));
+            LOGGER.info(() -> message + (detail == null ? "" : " (" + detail + ")"));
         }
     }
 

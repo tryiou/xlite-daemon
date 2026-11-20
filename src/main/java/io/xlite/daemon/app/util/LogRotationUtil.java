@@ -36,9 +36,10 @@ public final class LogRotationUtil {
             if (success) {
                 // Log current log files after rotation
                 List<LogRotationManager.LogFileInfo> logFiles = rotationManager.listLogFiles();
-                LOGGER.info("[log-rotation] Current log files after rotation: " + logFiles.size());
+                LOGGER.info(() ->
+                        "[log-rotation] Current log files after rotation: " + logFiles.size());
                 for (LogRotationManager.LogFileInfo fileInfo : logFiles) {
-                    LOGGER.fine(
+                    LOGGER.fine(() ->
                             "[log-rotation]   "
                                     + fileInfo.getName()
                                     + " ("
@@ -50,7 +51,7 @@ public final class LogRotationUtil {
             }
 
         } catch (Exception e) {
-            LOGGER.severe("[log-rotation] Failed to perform log rotation: " + e.getMessage());
+            LOGGER.severe(() -> "[log-rotation] Failed to perform log rotation: " + e.getMessage());
         }
     }
 
@@ -68,12 +69,12 @@ public final class LogRotationUtil {
                 int envRetention = Integer.parseInt(retentionEnv.trim());
                 if (envRetention > 0) {
                     retentionDays = envRetention;
-                    LOGGER.info(
+                    LOGGER.info(() ->
                             "[log-rotation] Using retention period from environment: "
-                                    + retentionDays
+                                    + envRetention
                                     + " days");
                 } else {
-                    LOGGER.warning(
+                    LOGGER.warning(() ->
                             "[log-rotation] Invalid retention period from environment: "
                                     + retentionEnv
                                     + ". Using default: "
@@ -81,7 +82,7 @@ public final class LogRotationUtil {
                                     + " days");
                 }
             } catch (NumberFormatException e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[log-rotation] Invalid retention period format from environment: "
                                 + retentionEnv
                                 + ". Using default: "
@@ -89,8 +90,9 @@ public final class LogRotationUtil {
                                 + " days");
             }
         } else {
+            final int fallback = retentionDays;
             LOGGER.info(
-                    "[log-rotation] Using default retention period: " + retentionDays + " days");
+                    () -> "[log-rotation] Using default retention period: " + fallback + " days");
         }
 
         return retentionDays;

@@ -66,7 +66,7 @@ public class XRouterConfiguration {
             try {
                 properties = getPluginProperties(rawPluginConfig);
             } catch (IOException e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[xrouter-config] Failed to parse plugin config for "
                                 + pluginName
                                 + ": "
@@ -101,7 +101,7 @@ public class XRouterConfiguration {
         private static Class requireKnownParamType(String rawParamType) {
             Class<?> type = PLUGIN_PARAM_TYPES.get(rawParamType);
             if (type == null) {
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[xrouter-plugin-config-parser] ERROR: Invalid/unsupported plugin"
                                 + " parameter type: "
                                 + rawParamType
@@ -113,17 +113,19 @@ public class XRouterConfiguration {
         }
 
         private void logParsedConfig() {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[xrouter-plugin-config-parser] Processing '" + pluginName + "' complete.");
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[xrouter-plugin-config-parser] DEBUG: "
                             + pluginName
                             + ": fee = "
                             + declaredFee());
             for (int i = 0; i < paramTypes.size(); i++) {
-                LOGGER.finer("Parameter " + i + ":\t" + paramTypes.get(i).getSimpleName());
+                final int position = i;
+                LOGGER.finer(() ->
+                        "Parameter " + position + ":\t" + paramTypes.get(position).getSimpleName());
             }
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[xrouter-plugin-config-parser] DEBUG: "
                             + pluginName
                             + ": clientRequestLimit = "
@@ -156,7 +158,8 @@ public class XRouterConfiguration {
             try {
                 return java.util.OptionalDouble.of(Double.parseDouble(value));
             } catch (NumberFormatException e) {
-                LOGGER.warning("[xrouter-config] Invalid fee '" + value + "' for " + pluginName);
+                LOGGER.warning(
+                        () -> "[xrouter-config] Invalid fee '" + value + "' for " + pluginName);
                 return java.util.OptionalDouble.empty();
             }
         }
@@ -177,7 +180,7 @@ public class XRouterConfiguration {
             return;
         }
 
-        LOGGER.finer("[xrouter-config-parser] DEBUG: Properties: " + properties.toString());
+        LOGGER.finer(() -> "[xrouter-config-parser] DEBUG: Properties: " + properties.toString());
 
         Properties main = properties.get("Main");
         if (main == null) {
@@ -245,7 +248,7 @@ public class XRouterConfiguration {
         try {
             return Integer.parseInt(value.trim());
         } catch (NumberFormatException e) {
-            LOGGER.warning("[xrouter-config] Invalid " + key + " value '" + value + "'");
+            LOGGER.warning(() -> "[xrouter-config] Invalid " + key + " value '" + value + "'");
             return missing;
         }
     }
@@ -338,7 +341,8 @@ public class XRouterConfiguration {
         try {
             properties = parseINI(formatted);
         } catch (IOException e) {
-            LOGGER.warning("[xrouter-config] Failed to parse XRouter config: " + e.getMessage());
+            LOGGER.warning(
+                    () -> "[xrouter-config] Failed to parse XRouter config: " + e.getMessage());
             return null;
         }
 

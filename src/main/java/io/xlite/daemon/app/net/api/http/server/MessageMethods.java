@@ -84,7 +84,7 @@ final class MessageMethods {
                 LOGGER.warning("[http-server-handler] ERROR: Addresses do not match! Failing.");
             }
         } catch (SignatureException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error verifying message for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "

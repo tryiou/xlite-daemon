@@ -73,14 +73,14 @@ public class LogRotationManager {
             List<File> oldLogFiles = findOldLogFiles();
 
             if (oldLogFiles.isEmpty()) {
-                LOGGER.info(
+                LOGGER.info(() ->
                         "[log-rotation] No old log files found. Current retention: "
                                 + retentionDays
                                 + " days");
                 return true;
             }
 
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[log-rotation] Found " + oldLogFiles.size() + " old log files to clean up");
 
             long totalSize = 0;
@@ -92,34 +92,36 @@ public class LogRotationManager {
                     if (file.delete()) {
                         totalSize += fileSize;
                         deletedCount++;
-                        LOGGER.fine(
+                        LOGGER.fine(() ->
                                 "[log-rotation] Deleted: "
                                         + file.getName()
                                         + " ("
                                         + fileSize
                                         + " bytes)");
                     } else {
-                        LOGGER.warning("[log-rotation] Failed to delete: " + file.getName());
+                        LOGGER.warning(() -> "[log-rotation] Failed to delete: " + file.getName());
                     }
                 } catch (SecurityException e) {
-                    LOGGER.severe(
+                    LOGGER.severe(() ->
                             "[log-rotation] Security exception deleting file: " + file.getName());
                 }
             }
 
-            LOGGER.info(
+            final int removed = deletedCount;
+            final long freed = totalSize;
+            LOGGER.info(() ->
                     "[log-rotation] Cleanup completed: "
-                            + deletedCount
+                            + removed
                             + "/"
                             + oldLogFiles.size()
                             + " files deleted, "
-                            + totalSize
+                            + freed
                             + " bytes freed");
 
             return true;
 
         } catch (Exception e) {
-            LOGGER.severe("[log-rotation] Error during log rotation: " + e.getMessage());
+            LOGGER.severe(() -> "[log-rotation] Error during log rotation: " + e.getMessage());
             return false;
         }
     }
@@ -178,7 +180,7 @@ public class LogRotationManager {
         try {
             return LocalDate.parse(matcher.group(1), DATE_FORMATTER);
         } catch (DateTimeParseException e) {
-            LOGGER.fine("[log-rotation] Could not parse date from filename: " + fileName);
+            LOGGER.fine(() -> "[log-rotation] Could not parse date from filename: " + fileName);
             return null;
         }
     }
@@ -224,11 +226,11 @@ public class LogRotationManager {
         try {
             if (!Files.exists(logDirectory)) {
                 Files.createDirectories(logDirectory);
-                LOGGER.info("[log-rotation] Created log directory: " + logDirectory);
+                LOGGER.info(() -> "[log-rotation] Created log directory: " + logDirectory);
             }
             return true;
         } catch (IOException e) {
-            LOGGER.severe("[log-rotation] Failed to create log directory: " + logDirectory);
+            LOGGER.severe(() -> "[log-rotation] Failed to create log directory: " + logDirectory);
             return false;
         }
     }

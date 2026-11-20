@@ -84,7 +84,7 @@ final class SendTransactionMethod {
                             params.get(1).getAsDouble(),
                             parseDryRunFlag(params, 2));
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing JSON in sendtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -121,7 +121,7 @@ final class SendTransactionMethod {
                                     request.amount(),
                                     nTimes::forInputs));
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error creating transaction in sendtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -139,18 +139,18 @@ final class SendTransactionMethod {
                     TxWire.serializeForBroadcast(
                             coin.getTicker(), built.transaction(), built.nTime());
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error serializing sendtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
                             + e.getMessage());
             return RpcResponse.error(-6, messageOf(e));
         }
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[http-server-handler] sendtransaction: rawTx size="
                         + rawTxHex.length()
                         + " bytes");
-        LOGGER.finer("[http-server-handler] sendtransaction: rawTx hex=" + rawTxHex);
+        LOGGER.finer(() -> "[http-server-handler] sendtransaction: rawTx hex=" + rawTxHex);
 
         if (request.dryRun()) {
             return RpcResponse.ok(
@@ -164,7 +164,7 @@ final class SendTransactionMethod {
         if (txid == null || RpcResponse.hasError(txid)) {
             RpcResponse.ProviderError error =
                     RpcResponse.providerError(txid, -1, "Error sending transaction!");
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] sendrawtransaction failed for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + " code="

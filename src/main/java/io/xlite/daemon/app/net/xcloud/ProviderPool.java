@@ -97,11 +97,11 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
                 try {
                     ProviderProbe probe = createProbe(endpoint);
                     probes.put(endpoint.pubkeyHex(), probe);
-                    LOGGER.info("[provider-" + ticker + "] probing " + endpoint.baseUrl());
+                    LOGGER.info(() -> "[provider-" + ticker + "] probing " + endpoint.baseUrl());
                     probe.start();
                 } catch (UnsupportedVersionException error) {
                     refusedVersions.put(endpoint.pubkeyHex(), endpoint.xrouterVersion());
-                    LOGGER.info(
+                    LOGGER.info(() ->
                             "[provider-"
                                     + ticker
                                     + "] skipping "
@@ -109,7 +109,7 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
                                     + ": "
                                     + error.getMessage());
                 } catch (RuntimeException error) {
-                    LOGGER.warning(
+                    LOGGER.warning(() ->
                             "[provider-"
                                     + ticker
                                     + "] cannot probe "
@@ -164,7 +164,7 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
         if (!serving) {
             return new Notification(current, null);
         }
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[provider-"
                         + ticker
                         + "] serving "
@@ -202,20 +202,20 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
         if (genesisStatus != result.status()) {
             genesisStatus = result.status();
             if (result.status() == GenesisQuorum.Status.CONFLICT) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[provider-"
                                 + ticker
                                 + "] providers do not agree on a genesis hash;"
                                 + " serving the running set unverified");
             } else {
-                LOGGER.info("[provider-" + ticker + "] genesis " + result.status());
+                LOGGER.info(() -> "[provider-" + ticker + "] genesis " + result.status());
             }
         }
         for (String pubkey : result.dissenters()) {
             ProviderProbe dissenter = probes.get(pubkey);
             if (dissenter != null && dissenter.status() == ProviderStatus.READY) {
                 dissenter.disagree();
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[provider-"
                                 + ticker
                                 + "] "
@@ -277,7 +277,7 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
             try {
                 probe.start();
             } catch (RuntimeException error) {
-                LOGGER.fine(
+                LOGGER.fine(() ->
                         "[provider-"
                                 + ticker
                                 + "] recheck failed for "
@@ -367,7 +367,7 @@ public class ProviderPool implements ProviderProbe.Listener, ChainReader {
                 return operation.run(probe.client());
             } catch (XCloudException error) {
                 failure = error;
-                LOGGER.info(
+                LOGGER.info(() ->
                         "[provider-"
                                 + ticker
                                 + "] "

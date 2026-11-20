@@ -85,7 +85,7 @@ final class HistoryMaterialiser {
     List<Transaction> rows(
             String address, String addressHashX, Set<String> walletHashX, List<TxRef> history) {
         if (addressHashX == null) {
-            LOGGER.warning("[history] cannot decode wallet address " + address);
+            LOGGER.warning(() -> "[history] cannot decode wallet address " + address);
             return List.of();
         }
 
@@ -97,7 +97,8 @@ final class HistoryMaterialiser {
             }
             JsonObject tx = transactions.apply(reference.txid());
             if (tx == null) {
-                LOGGER.warning("[history] transaction " + reference.txid() + " is unavailable");
+                LOGGER.warning(
+                        () -> "[history] transaction " + reference.txid() + " is unavailable");
                 continue;
             }
             try {
@@ -110,8 +111,8 @@ final class HistoryMaterialiser {
                 // One malformed transaction must not discard the address's other rows.
                 LOGGER.log(
                         Level.WARNING,
-                        "[history] skipping malformed transaction " + reference.txid(),
-                        e);
+                        e,
+                        () -> "[history] skipping malformed transaction " + reference.txid());
             }
         }
         return rows;

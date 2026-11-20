@@ -66,7 +66,7 @@ public final class XRouterCall {
 
                         @Override
                         public void onFailure(Throwable failure) {
-                            LOGGER.finer(
+                            LOGGER.finer(() ->
                                     "[xrouter-call] write failed for " + uuid + ": " + failure);
                             latch.countDown();
                         }

@@ -99,7 +99,7 @@ public final class XRouterMessage extends Message {
         try {
             bitcoinSerializeToStream(byteArrayOutputStream);
         } catch (Exception e) {
-            LOGGER.warning("[xrouter] Error serializing XRouter packet" + e.getMessage());
+            LOGGER.warning(() -> "[xrouter] Error serializing XRouter packet" + e.getMessage());
             return null;
         }
 
@@ -273,12 +273,13 @@ public final class XRouterMessage extends Message {
             return;
         }
         String xrServiceCommand = (String) parsedData.get("command");
-        LOGGER.finer("[xrService] Command: " + xrServiceCommand);
+        LOGGER.finer(() -> "[xrService] Command: " + xrServiceCommand);
 
         XRouterConfiguration.XRouterPluginConfiguration pluginConfig =
                 blocknetPeer.getPluginConfig(xrServiceCommand);
         if (pluginConfig == null) {
-            LOGGER.finer("[xrService] ERROR: Unsupported server xrs plugin: " + xrServiceCommand);
+            LOGGER.finer(
+                    () -> "[xrService] ERROR: Unsupported server xrs plugin: " + xrServiceCommand);
             LOGGER.finer("[xrService] ERROR: Aborting transmission.");
             throw new IllegalArgumentException(
                     "Unsupported server xrs plugin: " + xrServiceCommand);
@@ -309,7 +310,7 @@ public final class XRouterMessage extends Message {
                             + classStr
                             + "'. Aborting transmission.");
         }
-        LOGGER.finer("[xrService] DEBUG: Parameter " + index + " is of type " + classStr);
+        LOGGER.finer(() -> "[xrService] DEBUG: Parameter " + index + " is of type " + classStr);
 
         switch (classStr) {
             case "string" -> writeNulTerminated(stream, (String) param);
@@ -318,7 +319,7 @@ public final class XRouterMessage extends Message {
                             ((String) param).equalsIgnoreCase("true") ? 1 : 0, stream);
             case "int" -> Utils.uint32ToByteStreamLE((Integer) param, stream);
             default -> {
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[xrService] ERROR: Encountered unhandled parameter of type "
                                 + classStr
                                 + ". Aborting transmission.");
@@ -382,7 +383,7 @@ public final class XRouterMessage extends Message {
     protected void parse() throws ProtocolException {
         parsedData.put("header", xRouterHeader);
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "Received raw XRouter packet: "
                         + new String(Hex.encode(data), StandardCharsets.UTF_8));
         ByteBuffer buf = ByteBuffer.wrap(data);
@@ -406,7 +407,7 @@ public final class XRouterMessage extends Message {
             case "xrReply", "xrConfigReply" -> {
                 String reply = readStringNT(buf);
                 parsedData.put("reply", reply);
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[xrouter-message] Got reply: '"
                                 + reply
                                 + "' for packet with UUID '"

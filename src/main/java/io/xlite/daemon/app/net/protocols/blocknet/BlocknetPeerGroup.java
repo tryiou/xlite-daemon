@@ -190,7 +190,7 @@ public class BlocknetPeerGroup {
             blocknetPeer.addPeerDisconnectedEventListener(startupListener);
             pendingPeers.add(blocknetPeer);
 
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer-group] Attempting to connect to: "
                             + inetSocketAddress.getHostName());
 
@@ -201,7 +201,7 @@ public class BlocknetPeerGroup {
                     Uninterruptibles.getUninterruptibly(future);
                 }
             } catch (ExecutionException e) {
-                LOGGER.warning("[blocknet] Error connecting to peer" + e.getMessage());
+                LOGGER.warning(() -> "[blocknet] Error connecting to peer" + e.getMessage());
                 handlePeerDeath(blocknetPeer);
             }
         } finally {
@@ -219,7 +219,7 @@ public class BlocknetPeerGroup {
                     continue;
                 }
 
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[blocknet-peer-group] Connecting to "
                                 + blocknetPeer.getBlocknetSeed().getAddress()
                                 + ":"
@@ -264,7 +264,7 @@ public class BlocknetPeerGroup {
         } catch (TimeoutException e) {
             LOGGER.warning("[blocknet] peer group did not stop within 10s");
         } catch (Exception e) {
-            LOGGER.warning("[blocknet] Error stopping peer group: " + e.getMessage());
+            LOGGER.warning(() -> "[blocknet] Error stopping peer group: " + e.getMessage());
         } finally {
             if (reconnectTask != null) {
                 reconnectTask.cancel(false);
@@ -288,7 +288,7 @@ public class BlocknetPeerGroup {
 
                     @Override
                     public void onFailure(Throwable failure) {
-                        LOGGER.fine(
+                        LOGGER.fine(() ->
                                 "[blocknet-peer-group] send failed to "
                                         + blocknetPeer.getAddress()
                                         + ": "
@@ -378,7 +378,7 @@ public class BlocknetPeerGroup {
             return true;
         }
         peer.setServiceNode(ping);
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[discovery] ping from "
                         + ping.pubkeyHex()
                         + " host="
@@ -406,13 +406,14 @@ public class BlocknetPeerGroup {
 
                         @Override
                         public void onFailure(Throwable failure) {
-                            LOGGER.fine("[discovery] service-node list request failed: " + failure);
+                            LOGGER.fine(() ->
+                                    "[discovery] service-node list request failed: " + failure);
                         }
                     },
                     Threading.SAME_THREAD);
-            LOGGER.finer("[discovery] requested service-node list from " + peer.getAddress());
+            LOGGER.finer(() -> "[discovery] requested service-node list from " + peer.getAddress());
         } catch (Exception e) {
-            LOGGER.fine("[discovery] could not request service-node list: " + e.getMessage());
+            LOGGER.fine(() -> "[discovery] could not request service-node list: " + e.getMessage());
         }
     }
 
@@ -448,7 +449,7 @@ public class BlocknetPeerGroup {
         }
         int asked = configRequests.merge(peer, 1, Integer::sum);
         if (asked > MAX_CONFIG_REQUESTS) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[blocknet] peer "
                             + peer.getAddress()
                             + " still has no XRouter config after "
@@ -552,7 +553,7 @@ public class BlocknetPeerGroup {
             int blockCount = Integer.parseInt(reply);
             activeBlocknetNetwork.addBlockCount(
                     CoinTickerUtils.stringToTicker(originalTicker), blockCount);
-            LOGGER.finer("Blocks for currency " + originalTicker + ": " + reply);
+            LOGGER.finer(() -> "Blocks for currency " + originalTicker + ": " + reply);
         } catch (RuntimeException e) {
             LOGGER.finer(
                     "[xrouter] ERROR: Error while parsing XRouter reply to xrGetBlockCount!"
@@ -573,7 +574,7 @@ public class BlocknetPeerGroup {
                     // Nothing to do: the reply carries no state this node tracks.
                 }
                 default -> {
-                    LOGGER.finer(
+                    LOGGER.finer(() ->
                             "[xrouter] ERROR: Received reply for command we don't recognize!"
                                     + " Original custom command: "
                                     + originalCustomCmd
@@ -582,7 +583,7 @@ public class BlocknetPeerGroup {
                 }
             }
         } catch (RuntimeException e) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[xrouter] ERROR: Error while parsing XRouter reply to xrService! Original"
                             + " custom command: "
                             + originalCustomCmd
@@ -594,7 +595,7 @@ public class BlocknetPeerGroup {
     private static void applyUtxosReply(XRouterMessage original, JSONObject replyJson) {
         if (replyJson.has("error")) {
             LOGGER.finer("[utxo-parser] ERROR: Error while retrieving UTXOs!");
-            LOGGER.finer(replyJson.getString("error"));
+            LOGGER.finer(() -> replyJson.getString("error"));
             return;
         }
         if (!replyJson.has("utxos")) {
@@ -611,7 +612,8 @@ public class BlocknetPeerGroup {
         List<UTXO> utxoList = new ArrayList<>();
         for (int i = 0; i < utxosJson.length(); i++) {
             JSONObject utxoJson = utxosJson.getJSONObject(i);
-            LOGGER.finer("[utxo-parser] UTXO " + i + ": " + utxoJson.toString());
+            final int position = i;
+            LOGGER.finer(() -> "[utxo-parser] UTXO " + position + ": " + utxoJson.toString());
             utxoList.add(
                     new UTXO(
                             coinTicker,
@@ -646,7 +648,8 @@ public class BlocknetPeerGroup {
             peers.add(peer);
 
             peer.addPreMessageReceivedEventListener((thisPeer, message) -> {
-                LOGGER.finer("[blocknet-peer] Message received from peer: " + peer.getAddress());
+                LOGGER.finer(
+                        () -> "[blocknet-peer] Message received from peer: " + peer.getAddress());
                 if (message instanceof ServiceNodeMessage serviceNodeMessage
                         && handleServiceNodeMessage(peer, serviceNodeMessage)) {
                     return null;
@@ -659,14 +662,14 @@ public class BlocknetPeerGroup {
 
             sendServiceNodeListRequest(peer);
 
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[peer] Peer "
                             + peer.getAddress().toString()
                             + " connected, version handshake done. peerCount = "
                             + peerCount);
 
             if (!blocknetInstance.hasXRouter()) {
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[xrouter] WARNING: This network ("
                                 + blocknetInstance.getTicker().toString()
                                 + ") does not support XRouter. Will attempt to send XRouter"
@@ -711,7 +714,7 @@ public class BlocknetPeerGroup {
             blocknetSeed.incrementFailCounter();
             blocknetSeed.setActivePeer(false);
 
-            LOGGER.finer("[blocknet-peer-group] Peer died: " + blocknetSeed.getAddress());
+            LOGGER.finer(() -> "[blocknet-peer-group] Peer died: " + blocknetSeed.getAddress());
         } finally {
             lock.unlock();
         }
@@ -742,7 +745,7 @@ public class BlocknetPeerGroup {
                                             >= RECONNECT_INTERVAL_SECONDS;
 
                     if (attemptReconnect || forceReconnect) {
-                        LOGGER.finer(
+                        LOGGER.finer(() ->
                                 "[blocknet-peer-group] Reconnecting to peer: "
                                         + blocknetSeed.getAddress());
                         BlocknetPeer blocknetPeer =

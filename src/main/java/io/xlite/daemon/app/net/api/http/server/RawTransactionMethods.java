@@ -124,7 +124,7 @@ final class RawTransactionMethods {
     }
 
     private JsonObject constructionError(String message, RuntimeException cause) {
-        LOGGER.warning(
+        LOGGER.warning(() ->
                 "[http-server-handler] ERROR: "
                         + message
                         + " for "
@@ -223,7 +223,7 @@ final class RawTransactionMethods {
             transaction =
                     TxWire.parseForCoin(coin.getTicker(), coin.getNetworkParameters(), rawBytes);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error decoding raw transaction in"
                             + " decoderawtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
@@ -241,7 +241,7 @@ final class RawTransactionMethods {
         try {
             vin = decodeInputs(transaction);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing transaction inputs for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -254,7 +254,7 @@ final class RawTransactionMethods {
         try {
             vout = decodeOutputs(transaction);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing transaction outputs for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -323,7 +323,7 @@ final class RawTransactionMethods {
         try {
             request = decodeForSigning(params);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error decoding raw tx in signrawtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -335,7 +335,7 @@ final class RawTransactionMethods {
         try {
             inputs = collectSigningInputs(request.transaction());
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] signrawtransaction aborted with unsigned inputs for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -347,7 +347,7 @@ final class RawTransactionMethods {
         try {
             signedNTime = nTimes.forSigning(request.preservedNTime(), inputTxids(inputs));
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] signrawtransaction could not resolve nTime for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -365,7 +365,7 @@ final class RawTransactionMethods {
             // every input, so signing as we went would invalidate each earlier signature.
             signInputs(signed, inputs, signedNTime);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] signrawtransaction could not sign inputs for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "
@@ -471,7 +471,7 @@ final class RawTransactionMethods {
                     TxWire.parseForCoin(
                             coin.getTicker(), coin.getNetworkParameters(), Hex.decode(rawTx));
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing transaction in sendrawtransaction for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "

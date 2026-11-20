@@ -129,7 +129,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        LOGGER.warning(
+        LOGGER.warning(() ->
                 "[http-server-handler] Exception caught on channel for "
                         + CoinTickerUtils.tickerToString(coin.getTicker())
                         + ", "
@@ -283,11 +283,11 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
     private JsonObject parseFailure(String content, RuntimeException cause) {
         // The body is attacker-controlled and can be a secret: a malformed
         // importprivkey call carries a private key. Record only its size.
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[http-server-handler] Failed to parse a "
                         + content.length()
                         + "-byte request body");
-        LOGGER.warning(
+        LOGGER.warning(() ->
                 "[http-server-handler] Failed to parse JSON-RPC request for "
                         + CoinTickerUtils.tickerToString(coin.getTicker())
                         + ", "
@@ -318,7 +318,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
             RpcMethod rpc = methods.get(methodLower);
             response = rpc == null ? methodNotFound() : rpc.invoke(params);
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Invalid params for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + " "
@@ -328,10 +328,11 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
             response = RpcResponse.error(-1, "Invalid params: " + e.getMessage());
         }
 
+        final JsonObject reply = response;
         if (sensitive) {
             LOGGER.finer("[http-server-handler] response withheld (sensitive method)");
         } else {
-            LOGGER.finer(response.toString());
+            LOGGER.finer(() -> reply.toString());
         }
         return response;
     }
@@ -340,7 +341,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
         String renderedParams = params.toString().replace(",", ", ");
         if ("ping".equals(methodLower)) {
             // Liveness probes are frequent and their params carry nothing worth guarding.
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[http-server-handler] RPC CALL: "
                             + coin.getTicker()
                             + " "
@@ -349,7 +350,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
                             + renderedParams);
             return;
         }
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[http-server-handler] RPC CALL: "
                         + coin.getTicker()
                         + " "
@@ -376,10 +377,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
 
     private boolean writeResponse(
             ChannelHandlerContext ctx, FullHttpResponse httpResponse, FullHttpRequest request) {
-        boolean keepAlive = false;
-        if (request != null) {
-            keepAlive = HttpUtil.isKeepAlive(request);
-        }
+        final boolean keepAlive = request != null && HttpUtil.isKeepAlive(request);
 
         httpResponse.headers().set(HttpHeaderNames.CONTENT_TYPE, "application/json");
         httpResponse
@@ -388,8 +386,9 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
         httpResponse.headers().set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE);
         httpResponse.headers().set(HttpHeaderNames.SERVER, CoinInstance.getVersionString());
 
-        LOGGER.finer("[http-server-handler] Writing response to channel. Keep alive? " + keepAlive);
-        LOGGER.finer(
+        LOGGER.finer(() ->
+                "[http-server-handler] Writing response to channel. Keep alive? " + keepAlive);
+        LOGGER.finer(() ->
                 "[http-server-handler] Response content: "
                         + httpResponse.content().toString(CharsetUtil.UTF_8));
         ctx.write(httpResponse).addListener(ChannelFutureListener.FIRE_EXCEPTION_ON_FAILURE);

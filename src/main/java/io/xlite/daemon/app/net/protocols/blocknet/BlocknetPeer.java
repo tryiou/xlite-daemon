@@ -178,7 +178,7 @@ public class BlocknetPeer extends PeerSocketHandler {
                 Version.CLIENT_TYPE, Version.CLIENT_VERSION, Version.CLIENT_COMMENTS);
 
         LOGGER.finer("[blocknet-peer] DEBUG: Our version message:");
-        LOGGER.finer(this.ourVersionMessage.toString());
+        LOGGER.finer(() -> this.ourVersionMessage.toString());
 
         this.activePeer = true;
         this.pastConnectionSuccess = false;
@@ -191,7 +191,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         }
 
         activePeer = false;
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-peer] Connection with "
                         + (getAddress() != null ? getAddress().toString() : "<null address>")
                         + " closed. Notifying receivers.");
@@ -204,7 +204,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     @Override
     public void connectionOpened() {
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-peer] Connection open to "
                         + (getAddress() != null ? getAddress().toString() : "<null address>")
                         + ", sending version message.");
@@ -291,7 +291,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
                     @Override
                     public void onFailure(Throwable failure) {
-                        LOGGER.fine(
+                        LOGGER.fine(() ->
                                 "[blocknet-peer] send failed to " + getAddress() + ": " + failure);
                     }
                 },
@@ -318,13 +318,14 @@ public class BlocknetPeer extends PeerSocketHandler {
                 ListenableFuture<?> future =
                         pacer.send(key.fq(), xrouterLimitMillis(key), () -> write(xrouter));
                 messagesPendingReply.add(xrouter);
-                LOGGER.finer(
+                LOGGER.finer(() ->
                         "[blocknet-peer] DEBUG: Added UUID "
                                 + xrouter.getXRouterHeader().getUUID()
                                 + " to pending reply list.");
                 return future;
             } catch (IOException e) {
-                LOGGER.warning("[blocknet] Error serializing XRouter message" + e.getMessage());
+                LOGGER.warning(
+                        () -> "[blocknet] Error serializing XRouter message" + e.getMessage());
             }
         } else {
             try {
@@ -332,7 +333,7 @@ public class BlocknetPeer extends PeerSocketHandler {
                 serializer.serialize(message, outputStream);
                 return writeTarget.writeBytes(outputStream.toByteArray());
             } catch (IOException e) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[blocknet] Error serializing/sending non-XRouter message"
                                 + e.getMessage());
             }
@@ -345,7 +346,7 @@ public class BlocknetPeer extends PeerSocketHandler {
     private ListenableFuture<?> write(XRouterMessage message) throws IOException {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         xRouterMessageSerializer.serialize(message, outputStream);
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-peer] DEBUG: Sending XRouter message. Actual length (excluding"
                         + " network header) is "
                         + (outputStream.size() - BlocknetPacketHeader.HEADER_LENGTH - 4)
@@ -371,7 +372,7 @@ public class BlocknetPeer extends PeerSocketHandler {
             serializer.serialize(command, payload, outputStream);
             return writeTarget.writeBytes(outputStream.toByteArray());
         } catch (IOException e) {
-            LOGGER.fine("[blocknet] cannot send " + command + ": " + e.getMessage());
+            LOGGER.fine(() -> "[blocknet] cannot send " + command + ": " + e.getMessage());
             return Futures.immediateFuture(null);
         } finally {
             lock.unlock();
@@ -421,13 +422,13 @@ public class BlocknetPeer extends PeerSocketHandler {
         } else if (message instanceof VersionAck) {
             processVersionAck();
         } else if (message instanceof Ping ping) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] Received ping message from "
                             + getAddress().toString()
                             + ", sending pong.");
             processPing(ping);
         } else if (message instanceof RejectMessage) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] ERROR: Received rejection message from "
                             + getAddress().toString()
                             + ": "
@@ -435,7 +436,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         } else if (message instanceof XRouterMessage xRouterMessage) {
             processXRouterMessage(xRouterMessage);
         } else {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] Warning: Received unhandled message from "
                             + getAddress().toString()
                             + ": "
@@ -459,7 +460,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
         peerVersionMessage = versionMessage;
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-peer] Received version message: "
                         + peerVersionMessage.subVer
                         + ", version "
@@ -478,7 +479,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         }
 
         if (peerVersionMessage.bestHeight < 0) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] ERROR: Peer reported bad blockchain height ("
                             + peerVersionMessage.bestHeight
                             + "). Disconnecting.");
@@ -510,7 +511,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         }
 
         if (peerVersionMessage.clientVersion < MIN_PROTOCOL_VERSION) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] Peer's protocol version ("
                             + peerVersionMessage.clientVersion
                             + ") is lower than the minimum ("
@@ -552,7 +553,7 @@ public class BlocknetPeer extends PeerSocketHandler {
         final XRouterMessage original =
                 getOriginalXRouterMessage(message.getXRouterHeader().getUUID());
         if (original == null) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] ignoring a reply for a request that is no longer pending: "
                             + message.getXRouterHeader().getUUID());
             return;
@@ -560,7 +561,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
         int removed = removeUUIDFromPendingReplyList(message.getXRouterHeader().getUUID());
         if (removed != 1) {
-            LOGGER.finer(
+            LOGGER.finer(() ->
                     "[blocknet-peer] Warning: Exception occurred while removing message from"
                             + " pending list! This may break things later on. Amount of messages"
                             + " removed = "
@@ -583,7 +584,7 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     private void processXRouterMessage(final XRouterMessage message) {
         LOGGER.finer("processXRouterMessage() called.");
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "This XRouter message's UUID is '" + message.getXRouterHeader().getUUID() + "'");
 
         switch (XRouterCommandUtils.commandIdToString(message.getXRouterHeader().getCommand())) {
@@ -626,7 +627,7 @@ public class BlocknetPeer extends PeerSocketHandler {
                 firstMessage = false;
             }
         } catch (Exception e) {
-            LOGGER.warning("[blocknet] Error closing peer connection" + e.getMessage());
+            LOGGER.warning(() -> "[blocknet] Error closing peer connection" + e.getMessage());
             return -1;
         }
     }

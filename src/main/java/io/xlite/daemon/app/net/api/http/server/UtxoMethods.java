@@ -148,7 +148,7 @@ final class UtxoMethods {
             confirmed.addProperty("coinbase", false);
             return confirmed;
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[http-server-handler] Error parsing transaction in gettxout for "
                             + CoinTickerUtils.tickerToString(coin.getTicker())
                             + ", "

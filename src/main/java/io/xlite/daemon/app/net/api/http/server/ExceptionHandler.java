@@ -26,7 +26,7 @@ public class ExceptionHandler extends ChannelDuplexHandler {
 
     @Override
     public void exceptionCaught(ChannelHandlerContext ctx, Throwable cause) {
-        LOGGER.warning("[http-server] Channel exception" + cause.getMessage());
+        LOGGER.warning(() -> "[http-server] Channel exception" + cause.getMessage());
         writeErrorResponse(ctx);
     }
 

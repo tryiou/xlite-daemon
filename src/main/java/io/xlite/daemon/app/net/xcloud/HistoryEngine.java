@@ -236,7 +236,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     @Override
     public void onLost() {
-        LOGGER.info("[history-" + name + "] no provider can serve; keeping the last snapshot");
+        LOGGER.info(
+                () -> "[history-" + name + "] no provider can serve; keeping the last snapshot");
     }
 
     // --- pass --------------------------------------------------------------
@@ -258,7 +259,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 // Nothing may serve yet. Probe, and keep a retry pending: a probe
                 // that fails leaves nothing eligible, so without this the engine would
                 // wait for a reader that is itself gated on the provider.
-                LOGGER.fine("[history-" + name + "] no provider ready; probing");
+                LOGGER.fine(() -> "[history-" + name + "] no provider ready; probing");
                 pool.probeIfNeeded();
                 scheduleRetry(0);
                 return;
@@ -269,7 +270,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 retryAttempt = 0;
             } catch (TransientFailure failure) {
                 lastFailure = failure.getMessage();
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[history-"
                                 + name
                                 + "] pass deferred after "
@@ -279,7 +280,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 scheduleRetry(failure.retryAfterSeconds());
             } catch (RuntimeException failure) {
                 lastFailure = failure.getMessage();
-                LOGGER.log(Level.WARNING, "[history-" + name + "] pass failed", failure);
+                LOGGER.log(Level.WARNING, failure, () -> "[history-" + name + "] pass failed");
                 scheduleRetry(0);
             }
         }
@@ -296,7 +297,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         // The tip is the freshness signal: a pass that finds it unchanged has nothing new to read,
         // so it costs one tip read and stops. The first pass always runs.
         if (ready && tip == classifiedTip) {
-            LOGGER.fine("[history-" + name + "] tip unchanged at " + tip + "; nothing to read");
+            LOGGER.fine(
+                    () -> "[history-" + name + "] tip unchanged at " + tip + "; nothing to read");
             return;
         }
 
@@ -309,7 +311,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         classify(pass.changed());
         publish();
         if (deferred) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[history-" + name + "] pass at tip " + tip + " only partly served; retrying");
             scheduleRetry(0);
             return;
@@ -317,7 +319,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         classifiedTip = tip;
         lastFailure = null;
         markReady();
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[history-" + name + "] refreshed at tip " + tip + ": " + publishedRows + " rows");
     }
 
@@ -391,7 +393,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
                 replies.addAll(pool.read(client -> client.electrumBatch(chunk)));
             }
         } catch (XCloudException error) {
-            LOGGER.fine("[history-" + name + "] " + method + " failed: " + error.getMessage());
+            LOGGER.fine(
+                    () -> "[history-" + name + "] " + method + " failed: " + error.getMessage());
             throw retriable(error);
         }
         return replies;
@@ -520,7 +523,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         String detail = reason == null ? "refused" : reason;
         if (!detail.equals(state.failure)) {
             LOGGER.warning(
-                    "[history-" + name + "] " + state.address + " cannot be read: " + detail);
+                    () -> "[history-" + name + "] " + state.address + " cannot be read: " + detail);
         }
         state.failure = detail;
         state.rows = List.of();
@@ -533,7 +536,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
             return;
         }
         Status snapshot = status();
-        LOGGER.info(
+        LOGGER.info(() ->
                 "[history-"
                         + name
                         + "] initial sync complete: "
@@ -561,7 +564,7 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
         long ceiling = Math.min(RETRY_MAX_SECONDS, RETRY_BASE_SECONDS << Math.min(retryAttempt, 6));
         long jittered = 1 + ThreadLocalRandom.current().nextLong(Math.max(1, ceiling));
         long delay = Math.max(retryAfterSeconds, jittered);
-        LOGGER.fine(
+        LOGGER.fine(() ->
                 "[history-"
                         + name
                         + "] retry "

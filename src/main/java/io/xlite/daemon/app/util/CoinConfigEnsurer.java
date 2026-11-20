@@ -59,14 +59,15 @@ public final class CoinConfigEnsurer {
         for (CoinTicker ticker : tickers) {
             String tickerStr = CoinTickerUtils.tickerToString(ticker);
             if (tickerStr == null) {
-                LOGGER.warning("[config-ensurer] No string mapping for " + ticker + ", skipping");
+                LOGGER.warning(
+                        () -> "[config-ensurer] No string mapping for " + ticker + ", skipping");
                 report.put(ticker, Outcome.SKIPPED);
                 continue;
             }
             try {
                 report.put(ticker, ensureOne(tickerStr));
             } catch (Exception e) {
-                LOGGER.severe(
+                LOGGER.severe(() ->
                         "[config-ensurer] Cannot ensure config for "
                                 + tickerStr
                                 + " (datadir unusable?), coin will stay disabled: "
@@ -80,7 +81,7 @@ public final class CoinConfigEnsurer {
     private static Outcome ensureOne(String tickerStr) throws IOException {
         if (!ConfigHelper.configExists(tickerStr)) {
             writeFresh(tickerStr);
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[config-ensurer] Created missing config for "
                             + tickerStr
                             + " (first-run defaults)");
@@ -91,7 +92,7 @@ public final class CoinConfigEnsurer {
         if (text.trim().isEmpty()) {
             // Empty file carries no user intent; treat as missing.
             writeFresh(tickerStr);
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[config-ensurer] Recreated empty config for "
                             + tickerStr
                             + " (first-run defaults)");
@@ -106,7 +107,7 @@ public final class CoinConfigEnsurer {
                             corrupt.getParentFile(),
                             corrupt.getName() + ".corrupt-" + System.currentTimeMillis());
             Files.write(quarantine.toPath(), raw);
-            LOGGER.severe(
+            LOGGER.severe(() ->
                     "[config-ensurer] Quarantined corrupt config for "
                             + tickerStr
                             + " to "

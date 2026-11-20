@@ -133,7 +133,7 @@ public final class CoinConfigSource {
 
     private static void logLoadSummary(LoadResult result, RemotePlan plan, int skipped) {
         if (plan != null) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[coinconfig] loaded "
                             + result.byTicker().size()
                             + " ticker(s): "
@@ -143,13 +143,13 @@ public final class CoinConfigSource {
                             + " from cache");
         }
         if (skipped > 0) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] skipped "
                             + skipped
                             + " manifest entries with missing/unreadable xbridge confs");
         }
         if (result.unsupported() > 0) {
-            LOGGER.info(
+            LOGGER.info(() ->
                     "[coinconfig] skipped "
                             + result.unsupported()
                             + " manifest entries with tickers not in wallet enum");
@@ -192,7 +192,7 @@ public final class CoinConfigSource {
             JsonObject entry, int index, RemotePlan plan, Map<String, CoinConfig> byTicker) {
         String ticker = requiredField(entry, "ticker", index);
         if (!isSupportedTicker(ticker)) {
-            LOGGER.fine(
+            LOGGER.fine(() ->
                     "[coinconfig] skipping ["
                             + ticker
                             + "] entry #"
@@ -208,7 +208,7 @@ public final class CoinConfigSource {
             return EntryOutcome.skipped();
         }
         if (byTicker.containsKey(ticker)) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] duplicate ticker "
                             + ticker
                             + " entry #"
@@ -232,7 +232,8 @@ public final class CoinConfigSource {
         if (isLocal()) {
             throw new IllegalStateException(message);
         }
-        LOGGER.warning("[coinconfig] skipping [" + ticker + "] entry #" + index + ": " + message);
+        LOGGER.warning(
+                () -> "[coinconfig] skipping [" + ticker + "] entry #" + index + ": " + message);
     }
 
     /** The ticker's section, or null when the entry is skipped. */
@@ -248,7 +249,7 @@ public final class CoinConfigSource {
             if (isLocal()) {
                 throw e;
             }
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] skipping ["
                             + ticker
                             + "] entry #"
@@ -386,7 +387,7 @@ public final class CoinConfigSource {
         try {
             cachedEntries = parseManifestEntries(prevCachedManifest.get());
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] cached manifest unreadable, refetching all: " + e.getMessage());
             return compare;
         }
@@ -408,7 +409,7 @@ public final class CoinConfigSource {
             String xbridgeConf = requiredField(entry, "xbridge_conf", 0);
             return Optional.of(Map.entry(ticker, verId + "\0" + xbridgeConf));
         } catch (RuntimeException e) {
-            LOGGER.warning(
+            LOGGER.warning(() ->
                     "[coinconfig] cached manifest entry unreadable, refetching all: "
                             + e.getMessage());
             return Optional.empty();
@@ -511,7 +512,7 @@ public final class CoinConfigSource {
     }
 
     private static void warnFetchSkip(RemotePlan plan, String[] need, String reason) {
-        LOGGER.warning(
+        LOGGER.warning(() ->
                 "[coinconfig] skipping ["
                         + need[1]
                         + "] entry #"

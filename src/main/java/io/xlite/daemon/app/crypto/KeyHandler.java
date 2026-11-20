@@ -168,10 +168,10 @@ public class KeyHandler {
             LOGGER.finer("[security] Decryption failed — wrong passphrase or corrupted wallet");
             return null;
         } catch (IOException e) {
-            LOGGER.warning("[security] Cannot read wallet file" + e.getMessage());
+            LOGGER.warning(() -> "[security] Cannot read wallet file" + e.getMessage());
             return null;
         } catch (Exception e) {
-            LOGGER.warning("[security] Unexpected error reading wallet" + e.getMessage());
+            LOGGER.warning(() -> "[security] Unexpected error reading wallet" + e.getMessage());
             return null;
         }
     }
@@ -201,7 +201,7 @@ public class KeyHandler {
             String mnemonic = Joiner.on(" ").join(derived);
             return writeInitialData(keyFile(), mnemonic, passphrase);
         } catch (MnemonicException e) {
-            LOGGER.warning("Failed to convert mnemonic to entropy" + e.getMessage());
+            LOGGER.warning(() -> "Failed to convert mnemonic to entropy" + e.getMessage());
             return false;
         } finally {
             if (entropy != null) {
@@ -220,7 +220,7 @@ public class KeyHandler {
         try {
             return MNEMONIC_CODE.toEntropy(mnemonicList);
         } catch (Exception e) {
-            LOGGER.warning("Failed to convert mnemonic to entropy" + e.getMessage());
+            LOGGER.warning(() -> "Failed to convert mnemonic to entropy" + e.getMessage());
             return null;
         }
     }
@@ -494,7 +494,7 @@ public class KeyHandler {
         File backupsDir = new File(ConfigHelper.getLocalDataDirectory(), "backups");
         if (!backupsDir.exists() && !backupsDir.mkdirs()) {
             LOGGER.warning(
-                    "[security] Failed to create backups directory: " + backupsDir.getPath());
+                    () -> "[security] Failed to create backups directory: " + backupsDir.getPath());
         }
 
         String timestamp = TIMESTAMP_FORMAT.format(ZonedDateTime.now(ZoneId.systemDefault()));
@@ -503,7 +503,7 @@ public class KeyHandler {
             LOGGER.warning("[security] Failed to move wallet to backup location");
             return null;
         }
-        LOGGER.info("[security] Wallet backup created: " + backup.getPath());
+        LOGGER.info(() -> "[security] Wallet backup created: " + backup.getPath());
         return backup;
     }
 
@@ -564,7 +564,7 @@ public class KeyHandler {
             LOGGER.info("[security] Wallet created with AES-256-CBC / PBKDF2-SHA-256");
             return true;
         } catch (IOException | NoSuchAlgorithmException | RuntimeException e) {
-            LOGGER.severe("[security] Failed to create wallet file: " + e.getMessage());
+            LOGGER.severe(() -> "[security] Failed to create wallet file: " + e.getMessage());
             return false;
         } finally {
             if (salt != null) {
@@ -607,7 +607,7 @@ public class KeyHandler {
             }
             LOGGER.info("[security] Wallet successfully migrated to V2 (SHA-256/CBC)");
         } catch (Exception e) {
-            LOGGER.severe("[security] Migration failed: " + e.getMessage());
+            LOGGER.severe(() -> "[security] Migration failed: " + e.getMessage());
             rollback(keyFile, legacyBackup, e);
         } finally {
             clear(newSalt);
@@ -639,7 +639,7 @@ public class KeyHandler {
      */
     private static void rollback(File keyFile, File legacyBackup, Exception cause) {
         if (keyFile.exists() && !keyFile.delete()) {
-            LOGGER.warning("[security] Could not remove the partial wallet file " + keyFile);
+            LOGGER.warning(() -> "[security] Could not remove the partial wallet file " + keyFile);
         }
         if (legacyBackup == null || !legacyBackup.exists()) {
             throw new RuntimeException(
@@ -687,12 +687,12 @@ public class KeyHandler {
                             || wordCount == 21
                             || wordCount == 24;
             if (!valid) {
-                LOGGER.warning(
+                LOGGER.warning(() ->
                         "[security] Migration validation: unexpected word count " + wordCount);
             }
             return valid;
         } catch (Exception e) {
-            LOGGER.warning("[security] Migration validation failed: " + e.getMessage());
+            LOGGER.warning(() -> "[security] Migration validation failed: " + e.getMessage());
             return false;
         }
     }

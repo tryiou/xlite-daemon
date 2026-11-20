@@ -142,7 +142,7 @@ public class XRouterMessageSerializer extends MessageSerializer {
         out.write(header);
         out.write(data);
 
-        LOGGER.finer(
+        LOGGER.finer(() ->
                 "[blocknet-serializer] Serialized xrouter message. Bytes: "
                         + new String(Hex.encode(header), StandardCharsets.UTF_8)
                         + new String(Hex.encode(data), StandardCharsets.UTF_8));
