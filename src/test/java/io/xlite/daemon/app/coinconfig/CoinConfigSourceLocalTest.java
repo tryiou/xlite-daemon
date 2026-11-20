@@ -35,17 +35,22 @@ class CoinConfigSourceLocalTest {
     }
 
     @Test
-    void testLitecoinValuesMatchShippedConf() {
+    void testLitecoinPrefixesMatchShippedConf() {
         CoinConfig ltc = ltcConfig();
-        assertEquals("Litecoin", ltc.getBlockchain());
-        assertEquals(48, ltc.addressPrefix());
-        assertEquals(50, ltc.scriptPrefix());
-        assertEquals(176, ltc.secretPrefix());
-        assertEquals(100_000_000L, ltc.coinFactor());
-        assertEquals(10L, ltc.feePerByte());
-        assertEquals(5000L, ltc.minTxFee());
-        assertEquals(9332, ltc.port());
-        assertEquals(0L, ltc.dustAmount());
+        assertEquals("Litecoin", ltc.getBlockchain(), "blockchain name");
+        assertEquals(48, ltc.addressPrefix(), "address prefix");
+        assertEquals(50, ltc.scriptPrefix(), "script prefix");
+        assertEquals(176, ltc.secretPrefix(), "secret prefix");
+    }
+
+    @Test
+    void testLitecoinFeesMatchShippedConf() {
+        CoinConfig ltc = ltcConfig();
+        assertEquals(100_000_000L, ltc.coinFactor(), "coin factor");
+        assertEquals(10L, ltc.feePerByte(), "fee per byte");
+        assertEquals(5000L, ltc.minTxFee(), "minimum tx fee");
+        assertEquals(9332, ltc.port(), "p2p port");
+        assertEquals(0L, ltc.dustAmount(), "a real 0 means the coin has no dust gate");
     }
 
     @Test

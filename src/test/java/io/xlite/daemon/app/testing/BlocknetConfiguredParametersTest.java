@@ -276,10 +276,17 @@ class BlocknetConfiguredParametersTest extends TestHelper {
                 fromConfig.getDumpedPrivateKeyHeader(),
                 peer.getDumpedPrivateKeyHeader(),
                 "dumped key header");
+    }
 
-        // And it must still be able to answer the p2p questions only it can.
+    @Test
+    @DisplayName("the p2p parameters still answer the questions only they can")
+    void testPeerParametersKeepTheirOwnP2pSurface() {
+        initializedBlocknet();
+        BlocknetNetworkParameters peer = new BlocknetNetworkParameters();
+
         assertNotNull(peer.getXRouterMessageSerializer(false), "xrouter serializer");
-        assertNotNull(peer.getDnsSeeds());
-        assertTrue(peer.getDnsSeeds().length > 0);
+        assertNotNull(peer.getDnsSeeds(), "dns seeds");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                peer.getDnsSeeds().length > 0, "a seed list must be published");
     }
 }

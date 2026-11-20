@@ -23,21 +23,31 @@ class SignedMessagesTest {
     }
 
     @Test
-    @DisplayName("each mapped coin keeps its documented header")
-    void testSignedMessageHeader_KnownCoins() {
+    @DisplayName("a coin named after its ticker keeps its own header")
+    void testSignedMessageHeader_OwnName() {
         assertEquals("Blocknet Signed Message:\n", SignedMessages.header(CoinTicker.BLOCKNET));
         assertEquals("Bitcoin Signed Message:\n", SignedMessages.header(CoinTicker.BITCOIN_CASH));
         assertEquals("Litecoin Signed Message:\n", SignedMessages.header(CoinTicker.LITECOIN));
-        assertEquals("DarkNet Signed Message:\n", SignedMessages.header(CoinTicker.PIVX));
-        assertEquals("DarkCoin Signed Message:\n", SignedMessages.header(CoinTicker.DASHCOIN));
-        assertEquals("Unobtanium Signed Message:\n", SignedMessages.header(CoinTicker.UNOBTANIUM));
-        assertEquals("Pocketcoin Signed Message:\n", SignedMessages.header(CoinTicker.PKOIN));
         assertEquals("DigiByte Signed Message:\n", SignedMessages.header(CoinTicker.DIGIBYTE));
-        assertEquals("Raven Signed Message:\n", SignedMessages.header(CoinTicker.RAVENCOIN));
         assertEquals("Dogecoin Signed Message:\n", SignedMessages.header(CoinTicker.DOGECOIN));
         assertEquals("Syscoin Signed Message:\n", SignedMessages.header(CoinTicker.SYSCOIN));
         assertEquals("VERGE Signed Message:\n", SignedMessages.header(CoinTicker.VERGE));
+    }
+
+    @Test
+    @DisplayName("a coin whose name differs from its ticker keeps its own header")
+    void testSignedMessageHeader_NameDiffersFromTicker() {
+        assertEquals("Unobtanium Signed Message:\n", SignedMessages.header(CoinTicker.UNOBTANIUM));
+        assertEquals("Pocketcoin Signed Message:\n", SignedMessages.header(CoinTicker.PKOIN));
+        assertEquals("Raven Signed Message:\n", SignedMessages.header(CoinTicker.RAVENCOIN));
         assertEquals("BitCore Signed Message:\n", SignedMessages.header(CoinTicker.BITCORE));
+    }
+
+    @Test
+    @DisplayName("PIVX and Dash still answer to their earlier project names")
+    void testSignedMessageHeader_InheritedFromAnEarlierProject() {
+        assertEquals("DarkNet Signed Message:\n", SignedMessages.header(CoinTicker.PIVX));
+        assertEquals("DarkCoin Signed Message:\n", SignedMessages.header(CoinTicker.DASHCOIN));
     }
 
     @Test

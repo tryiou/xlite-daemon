@@ -33,20 +33,30 @@ class ServiceNodeParserTest {
 
         assertEquals(
                 "02bb85fa7309090b0dd1eefc6335b9b73a3e0e16131bab8d73cc2349b1b53ed813",
-                ping.pubkeyHex());
-        assertEquals(50, ping.tier());
-        assertEquals(1794133781L, ping.pingTime());
-        assertEquals("snodetest02.airdns.org", ping.host());
-        assertEquals(55744, ping.port());
-        assertFalse(ping.tls());
-        assertEquals(List.of("BLOCK", "SYS", "DGB", "DOGE", "RVN", "UNO", "PKOIN"), ping.wallets());
-        assertEquals(13, ping.pluginCount());
+                ping.pubkeyHex(),
+                "the signer's public key");
+        assertEquals(50, ping.tier(), "tier");
+        assertEquals(1794133781L, ping.pingTime(), "ping time");
+        assertEquals("snodetest02.airdns.org", ping.host(), "advertised host");
+        assertEquals(55744, ping.port(), "advertised port");
+        assertFalse(ping.tls(), "the endpoint is plain http");
+        assertEquals(
+                List.of("BLOCK", "SYS", "DGB", "DOGE", "RVN", "UNO", "PKOIN"),
+                ping.wallets(),
+                "wallets the node will serve");
+    }
+
+    @Test
+    void aParsedPingAdvertisesItsXRouterSurface() throws Exception {
+        ServiceNodePing ping = ServiceNodeParser.parse(fixture());
+
+        assertEquals(13, ping.pluginCount(), "plugin count");
         assertEquals(50, ping.xrouterVersion(), "the ping carries the node's XRouter version");
-        assertTrue(ping.speaksXRouter());
-        assertTrue(ping.hasXRouterEndpoint());
-        assertTrue(ping.advertises("BLOCK"));
-        assertTrue(ping.advertises("block"));
-        assertFalse(ping.advertises("BTC"));
+        assertTrue(ping.speaksXRouter(), "the ping announces XRouter");
+        assertTrue(ping.hasXRouterEndpoint(), "the ping carries an XRouter endpoint");
+        assertTrue(ping.advertises("BLOCK"), "a wallet the ping lists is advertised");
+        assertTrue(ping.advertises("block"), "wallet lookup ignores case");
+        assertFalse(ping.advertises("BTC"), "a wallet the ping omits is not advertised");
     }
 
     @Test

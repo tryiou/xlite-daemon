@@ -29,20 +29,28 @@ class XRouterConfigurationTest {
             """;
 
     @Test
-    void readsTheMainSectionAndPerCommandFees() {
+    void readsTheMainSection() {
         XRouterConfiguration config = new XRouterConfiguration(CONFIG);
 
         config.parseConfig();
 
-        assertEquals(List.of("BLOCK", "LTC"), config.getSupportedWallets());
-        assertEquals(30, config.getTimeout());
-        assertEquals(120, config.getBlockLimit());
-        assertEquals("sXu5Jxexample", config.getFeeAddress());
-        assertEquals("sn.example.org", config.getHost());
-        assertEquals(42114, config.getPort());
-        assertTrue(config.isTls());
-        assertEquals(0.01, config.commandFee("xrService", "adapter"));
-        assertEquals(0.0001, config.commandFee("xrGetBlockCount", "BLOCK"));
+        assertEquals(List.of("BLOCK", "LTC"), config.getSupportedWallets(), "wallets");
+        assertEquals(30, config.getTimeout(), "timeout");
+        assertEquals(120, config.getBlockLimit(), "block limit");
+        assertEquals("sXu5Jxexample", config.getFeeAddress(), "fee address");
+        assertEquals("sn.example.org", config.getHost(), "host");
+        assertEquals(42114, config.getPort(), "port");
+        assertTrue(config.isTls(), "tls");
+    }
+
+    @Test
+    void readsThePerCommandFees() {
+        XRouterConfiguration config = new XRouterConfiguration(CONFIG);
+
+        config.parseConfig();
+
+        assertEquals(0.01, config.commandFee("xrService", "adapter"), "xrService fee");
+        assertEquals(0.0001, config.commandFee("xrGetBlockCount", "BLOCK"), "command fee");
     }
 
     @Test

@@ -116,8 +116,7 @@
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           UnitTestAssertionsShouldIncludeMessage     939
-           UnitTestContainsTooManyAsserts             403
+           UnitTestAssertionsShouldIncludeMessage     858
            AvoidUsingHardCodedIP                       54
            LooseCoupling                               37
            JUnit5TestShouldBePackagePrivate            34
@@ -141,7 +140,6 @@
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
         <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
-        <exclude name="UnitTestContainsTooManyAsserts"/>
         <exclude name="AvoidUsingHardCodedIP"/>
         <exclude name="LooseCoupling"/>
         <exclude name="JUnit5TestShouldBePackagePrivate"/>
@@ -214,6 +212,19 @@
     <rule ref="category/java/codestyle.xml/MethodNamingConventions">
         <properties>
             <property name="junit5TestPattern" value="^[a-z][a-zA-Z0-9]*(_[a-zA-Z0-9]+)*$"/>
+        </properties>
+    </rule>
+
+    <!-- PMD's default is one assertion per test, which no JUnit suite of any
+         size holds and which says nothing about complexity: pinning the four
+         prefix fields of one DTO is four assertions and one idea. The ceiling
+         here is where the split work stopped - every test above it was split by
+         the scenario it covers, and the highest count left is 8, in a test that
+         walks one wallet through two re-inits. Nothing above 8 remains; raising
+         this number to hide a new finding is not a fix. -->
+    <rule ref="category/java/bestpractices.xml/UnitTestContainsTooManyAsserts">
+        <properties>
+            <property name="maximumAsserts" value="8"/>
         </properties>
     </rule>
 

@@ -84,14 +84,14 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testReturnsFullDtoSorted(@TempDir Path tmp) {
+    public void testReturnsOneFullDtoPerCoinInTickerOrder(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonObject resp = call("getCoins", new JsonArray());
-        assertTrue(resp.get("error").isJsonNull());
+        assertTrue(resp.get("error").isJsonNull(), "getCoins must not report an error");
         JsonArray arr = resp.getAsJsonArray("result");
-        assertFalse(arr.isEmpty());
-        assertEquals(2, arr.size());
+        assertFalse(arr.isEmpty(), "the loaded coins must be returned");
+        assertEquals(2, arr.size(), "one row per loaded coin");
         String previous = "";
         for (int i = 0; i < arr.size(); i++) {
             JsonObject coin = arr.get(i).getAsJsonObject();
@@ -100,15 +100,31 @@ public class CoinConfigRpcTest {
             assertTrue(ticker.compareTo(previous) >= 0, "not sorted " + previous + ">" + ticker);
             previous = ticker;
         }
+    }
+
+    @Test
+    public void testDtoCarriesTheLitecoinPrefixes(@TempDir Path tmp) {
+        ConfigHelper.setConfigDir(tmp.toString());
+        CoinConfigRegistry.loadForTest(simpleCfgs());
+        JsonArray arr = call("getCoins", new JsonArray()).getAsJsonArray("result");
         JsonObject ltc = findByTicker(arr, "LTC");
-        assertNotNull(ltc);
-        assertEquals(48, ltc.get("addressPrefix").getAsInt());
-        assertEquals(50, ltc.get("scriptPrefix").getAsInt());
-        assertEquals(176, ltc.get("secretPrefix").getAsInt());
-        assertEquals(100000000, ltc.get("coin").getAsLong());
-        assertEquals(10, ltc.get("feePerByte").getAsLong());
-        assertEquals(5000, ltc.get("minTxFee").getAsLong());
-        assertEquals(9332, ltc.get("port").getAsInt());
+        assertNotNull(ltc, "the LTC row must be present");
+        assertEquals(48, ltc.get("addressPrefix").getAsInt(), "address prefix");
+        assertEquals(50, ltc.get("scriptPrefix").getAsInt(), "script prefix");
+        assertEquals(176, ltc.get("secretPrefix").getAsInt(), "secret prefix");
+        assertEquals(100000000, ltc.get("coin").getAsLong(), "coin factor");
+    }
+
+    @Test
+    public void testDtoCarriesTheLitecoinFeeSettings(@TempDir Path tmp) {
+        ConfigHelper.setConfigDir(tmp.toString());
+        CoinConfigRegistry.loadForTest(simpleCfgs());
+        JsonArray arr = call("getCoins", new JsonArray()).getAsJsonArray("result");
+        JsonObject ltc = findByTicker(arr, "LTC");
+        assertNotNull(ltc, "the LTC row must be present");
+        assertEquals(10, ltc.get("feePerByte").getAsLong(), "fee per byte");
+        assertEquals(5000, ltc.get("minTxFee").getAsLong(), "minimum tx fee");
+        assertEquals(9332, ltc.get("port").getAsInt(), "p2p port");
         assertEquals(
                 0,
                 ltc.get("dustAmount").getAsLong(),

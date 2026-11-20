@@ -15,18 +15,32 @@ import org.junit.jupiter.api.Test;
 class XRouterCommandUtilsTest {
 
     @Test
-    void everyChainCommandCarriesTheNodesOwnId() {
-        assertEquals(3, XRouterCommandUtils.commandStringToInt("xrGetConfig"));
-        assertEquals(20, XRouterCommandUtils.commandStringToInt("xrGetBlockCount"));
-        assertEquals(21, XRouterCommandUtils.commandStringToInt("xrGetBlockHash"));
-        assertEquals(22, XRouterCommandUtils.commandStringToInt("xrGetBlock"));
-        assertEquals(23, XRouterCommandUtils.commandStringToInt("xrGetTransaction"));
-        assertEquals(24, XRouterCommandUtils.commandStringToInt("xrSendTransaction"));
-        assertEquals(25, XRouterCommandUtils.commandStringToInt("xrGetRawMempool"));
-        assertEquals(26, XRouterCommandUtils.commandStringToInt("xrGetTxOut"));
-        assertEquals(50, XRouterCommandUtils.commandStringToInt("xrGetBlocks"));
-        assertEquals(51, XRouterCommandUtils.commandStringToInt("xrGetTransactions"));
-        assertEquals(1000, XRouterCommandUtils.commandStringToInt("xrService"));
+    void everySingleObjectReadCarriesTheNodesOwnId() {
+        assertEquals(3, XRouterCommandUtils.commandStringToInt("xrGetConfig"), "xrGetConfig");
+        assertEquals(
+                20, XRouterCommandUtils.commandStringToInt("xrGetBlockCount"), "xrGetBlockCount");
+        assertEquals(
+                21, XRouterCommandUtils.commandStringToInt("xrGetBlockHash"), "xrGetBlockHash");
+        assertEquals(22, XRouterCommandUtils.commandStringToInt("xrGetBlock"), "xrGetBlock");
+        assertEquals(
+                23, XRouterCommandUtils.commandStringToInt("xrGetTransaction"), "xrGetTransaction");
+        assertEquals(26, XRouterCommandUtils.commandStringToInt("xrGetTxOut"), "xrGetTxOut");
+    }
+
+    @Test
+    void everyWriteAndBatchCommandCarriesTheNodesOwnId() {
+        assertEquals(
+                24,
+                XRouterCommandUtils.commandStringToInt("xrSendTransaction"),
+                "xrSendTransaction");
+        assertEquals(
+                25, XRouterCommandUtils.commandStringToInt("xrGetRawMempool"), "xrGetRawMempool");
+        assertEquals(50, XRouterCommandUtils.commandStringToInt("xrGetBlocks"), "xrGetBlocks");
+        assertEquals(
+                51,
+                XRouterCommandUtils.commandStringToInt("xrGetTransactions"),
+                "xrGetTransactions");
+        assertEquals(1000, XRouterCommandUtils.commandStringToInt("xrService"), "xrService");
     }
 
     @Test

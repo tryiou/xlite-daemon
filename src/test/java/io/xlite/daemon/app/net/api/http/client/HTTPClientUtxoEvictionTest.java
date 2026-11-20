@@ -210,19 +210,32 @@ public class HTTPClientUtxoEvictionTest {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
-        assertEquals(List.of(TX_A), txidsOf(coin, addrA));
-        assertEquals(List.of(TX_B), txidsOf(coin, addrB));
-        assertEquals(0.01000599, balanceOf(coin, addrA), 1e-9);
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the first fetch must succeed");
+        assertEquals(List.of(TX_A), txidsOf(coin, addrA), "the first address keeps its row");
+        assertEquals(List.of(TX_B), txidsOf(coin, addrB), "the second address keeps its row");
 
         setRows(addrB, null, 0);
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
-        assertEquals(List.of(TX_A), txidsOf(coin, addrA));
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the second fetch must succeed");
+        assertEquals(
+                List.of(TX_A), txidsOf(coin, addrA), "an address still in the reply keeps its row");
         assertTrue(
                 txidsOf(coin, addrB).isEmpty(),
                 "index-omitted address kept stale rows: " + txidsOf(coin, addrB));
-        assertEquals(0.01000599, balanceOf(coin, addrA), 1e-9);
-        assertEquals(0.0, balanceOf(coin, addrB), 1e-9);
+    }
+
+    @Test
+    void omittedAddressBalanceFallsToZeroOnNextFetch() {
+        FakeHttpClient client = new FakeHttpClient(api);
+        setRows(addrA, TX_A, 0);
+        setRows(addrB, TX_B, 0);
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the first fetch must succeed");
+        assertEquals(0.01000599, balanceOf(coin, addrA), 1e-9, "balance before the eviction fetch");
+
+        setRows(addrB, null, 0);
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the second fetch must succeed");
+        assertEquals(
+                0.01000599, balanceOf(coin, addrA), 1e-9, "the served address keeps its balance");
+        assertEquals(0.0, balanceOf(coin, addrB), 1e-9, "the omitted address owes nothing");
     }
 
     @Test
@@ -279,19 +292,28 @@ public class HTTPClientUtxoEvictionTest {
     }
 
     @Test
+    void unspentRowsCarryTheIdentityFields() {
+        FakeHttpClient client = new FakeHttpClient(api);
+        setRows(addrA, TX_A, 1);
+        JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, new String[] {addrA});
+        assertNotNull(rows, "an uncached read must return a reply");
+        assertEquals(1, rows.size(), "one row was published");
+        JsonObject row = rows.get(0).getAsJsonObject();
+        assertEquals(TX_A, row.get("txid").getAsString(), "txid");
+        assertEquals(1, row.get("vout").getAsInt(), "vout");
+        assertEquals(addrA, row.get("address").getAsString(), "address");
+    }
+
+    @Test
     void unspentRowsCarryTheRpcSurfaceFields() {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 1);
         JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, new String[] {addrA});
-        assertNotNull(rows);
-        assertEquals(1, rows.size());
+        assertNotNull(rows, "an uncached read must return a reply");
         JsonObject row = rows.get(0).getAsJsonObject();
-        assertEquals(TX_A, row.get("txid").getAsString());
-        assertEquals(1, row.get("vout").getAsInt());
-        assertEquals(addrA, row.get("address").getAsString());
-        assertEquals(0.01000599, row.get("value").getAsDouble(), 1e-9);
-        assertTrue(row.get("spendable").getAsBoolean());
-        assertTrue(row.has("scriptPubKey"));
-        assertTrue(row.has("confirmations"));
+        assertEquals(0.01000599, row.get("value").getAsDouble(), 1e-9, "value in whole coins");
+        assertTrue(row.get("spendable").getAsBoolean(), "a row the index returned is spendable");
+        assertTrue(row.has("scriptPubKey"), "scriptPubKey");
+        assertTrue(row.has("confirmations"), "confirmations");
     }
 }

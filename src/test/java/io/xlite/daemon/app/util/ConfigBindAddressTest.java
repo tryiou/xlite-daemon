@@ -44,17 +44,23 @@ public class ConfigBindAddressTest {
     }
 
     @Test
-    void testValidationMatrix() {
-        assertTrue(ConfigHelper.isBindAddressValid("127.0.0.1"));
-        assertTrue(ConfigHelper.isBindAddressValid("::1"));
-        assertTrue(ConfigHelper.isBindAddressValid("localhost"));
-        assertTrue(ConfigHelper.isBindAddressValid("192.168.1.10"));
-        assertFalse(ConfigHelper.isBindAddressValid("0.0.0.0"));
-        assertFalse(ConfigHelper.isBindAddressValid("::"));
-        assertFalse(ConfigHelper.isBindAddressValid(""));
-        assertFalse(ConfigHelper.isBindAddressValid("   "));
-        assertFalse(ConfigHelper.isBindAddressValid(null));
-        assertFalse(ConfigHelper.isBindAddressValid("no.such.host.invalid"));
+    void testAcceptMatrix() {
+        assertTrue(ConfigHelper.isBindAddressValid("127.0.0.1"), "v4 loopback");
+        assertTrue(ConfigHelper.isBindAddressValid("::1"), "v6 loopback");
+        assertTrue(ConfigHelper.isBindAddressValid("localhost"), "a resolvable name");
+        assertTrue(ConfigHelper.isBindAddressValid("192.168.1.10"), "a specific private address");
+    }
+
+    @Test
+    void testRejectMatrix() {
+        assertFalse(ConfigHelper.isBindAddressValid("0.0.0.0"), "the v4 wildcard");
+        assertFalse(ConfigHelper.isBindAddressValid("::"), "the v6 wildcard");
+        assertFalse(ConfigHelper.isBindAddressValid(""), "an empty address");
+        assertFalse(ConfigHelper.isBindAddressValid("   "), "a blank address");
+        assertFalse(ConfigHelper.isBindAddressValid(null), "a null address");
+        assertFalse(
+                ConfigHelper.isBindAddressValid("no.such.host.invalid"),
+                "a name that does not resolve");
     }
 
     @Test
