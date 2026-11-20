@@ -9,15 +9,20 @@
   only thing allowed to decide them. Duplicating layout rules in two tools
   produces two answers to the same question and a fight no one wins.
 
-  What remains is what a formatter cannot see: naming, brace requirements,
-  forbidden constructs, empty blocks, and files that must not exist.
+  PMD is the source-level gate next to this one, and it owns every check it
+  can express: braces, empty blocks, switch defaults and fall-through,
+  equals/hashCode, modifier order, redundant modifiers, imports, boolean
+  simplification, one-declaration-per-line, utility-class shape, and
+  printStackTrace. Keeping those here as well reported one finding twice, in
+  two vocabularies, and let the two tools disagree. What remains is what PMD
+  has no rule for: declaration order and visibility, star and internal-package
+  imports, finalizers, file shape, the naming conventions this repository
+  uses, and the method-size limits PMD has not been switched on for yet.
 -->
 <module name="Checker">
     <property name="charset" value="UTF-8"/>
     <property name="severity" value="error"/>
     <property name="fileExtensions" value="java"/>
-
-    <module name="NewlineAtEndOfFile"/>
 
     <!-- Test methods are allowed the underscore form; nothing else is. -->
     <module name="SuppressionSingleFilter">
@@ -33,59 +38,21 @@
 
     <module name="TreeWalker">
         <!-- Imports -->
-            <!-- Import order is the formatter's call; see the comment in
-                 config/checkstyle/checkstyle.xml. Only the checks the
-                 formatter cannot make are declared here. -->
         <module name="AvoidStarImport">
             <property name="allowStaticMemberImports" value="true"/>
         </module>
-        <module name="UnusedImports"/>
-        <module name="RedundantImport"/>
         <module name="IllegalImport">
             <property name="illegalPkgs" value="sun,com.sun"/>
         </module>
 
-        <!-- Blocks and braces -->
-        <module name="NeedBraces"/>
-        <module name="LeftCurly">
-            <property name="tokens"
-                      value="CLASS_DEF,INTERFACE_DEF,ENUM_DEF,ANNOTATION_DEF,RECORD_DEF,CTOR_DEF,METHOD_DEF,COMPACT_CTOR_DEF,LITERAL_SWITCH,LITERAL_TRY,LITERAL_CATCH,LITERAL_FINALLY,LITERAL_SYNCHRONIZED,LITERAL_IF,LITERAL_ELSE,LITERAL_FOR,LITERAL_WHILE,LITERAL_DO,STATIC_INIT"/>
-        </module>
-        <!-- A `case` body's brace is the formatter's call: colon-style cases
-             get it on its own line, arrow-style cases keep it on the arrow's
-             line. Neither placement is enforced here. -->
-        <module name="RightCurly">
-            <property name="option" value="same"/>
-            <property name="tokens"
-                      value="LITERAL_TRY,LITERAL_CATCH,LITERAL_FINALLY,LITERAL_IF,LITERAL_ELSE"/>
-        </module>
-        <module name="EmptyBlock">
-            <property name="option" value="text"/>
-            <property name="tokens"
-                      value="LITERAL_CATCH,LITERAL_FINALLY,LITERAL_TRY,LITERAL_SYNCHRONIZED"/>
-        </module>
-        <module name="EmptyCatchBlock">
-            <property name="exceptionVariableName" value="expected|ignored"/>
-        </module>
-
-        <!-- Statements -->
+        <!-- Statements: a formatter places a brace, it does not require one. -->
         <module name="OneStatementPerLine"/>
-        <module name="MultipleVariableDeclarations"/>
         <module name="EmptyStatement"/>
-        <module name="EqualsHashCode"/>
-        <module name="MissingSwitchDefault"/>
-        <module name="FallThrough"/>
-        <module name="SimplifyBooleanExpression"/>
-        <module name="SimplifyBooleanReturn"/>
         <module name="UpperEll"/>
         <module name="ArrayTypeStyle"/>
-        <module name="ModifierOrder"/>
-        <module name="RedundantModifier"/>
         <module name="NoFinalizer"/>
 
         <!-- Declarations -->
-        <module name="FinalClass"/>
-        <module name="HideUtilityClassConstructor"/>
         <module name="InterfaceIsType"/>
         <module name="VisibilityModifier">
             <property name="protectedAllowed" value="true"/>
@@ -95,6 +62,12 @@
         <module name="OuterTypeFilename"/>
         <module name="PackageDeclaration"/>
         <module name="PackageName"/>
+
+        <!-- An empty catch block is only legal when the variable says the
+             exception was considered, and PMD cannot see the name. -->
+        <module name="EmptyCatchBlock">
+            <property name="exceptionVariableName" value="expected|ignored"/>
+        </module>
 
         <!-- Naming. Test methods carry a test<Behavior>_<Case> name by
              convention, so underscores are legal there and only there: the
@@ -122,17 +95,9 @@
         </module>
         <module name="ConstantName"/>
 
-        <!-- The contributor guide states these; nothing enforced them, so a
-             review had to. The console package is the one place a daemon
-             writes to the terminal on purpose, and it does so through these
-             three classes. -->
-        <module name="RegexpSinglelineJava">
-            <property name="id" value="noPrintStackTrace"/>
-            <property name="format" value="\.printStackTrace\s*\("/>
-            <property name="ignoreComments" value="true"/>
-            <property name="message"
-                      value="log with a level and the exception message instead of printStackTrace()"/>
-        </module>
+        <!-- The contributor guide states these; nothing else enforces them.
+             The console package is the one place a daemon writes to the
+             terminal on purpose, and it does so through these classes. -->
         <module name="RegexpSinglelineJava">
             <property name="id" value="noSystemOutOutsideConsole"/>
             <property name="format" value="System\.(out|err)\.print"/>
@@ -147,7 +112,10 @@
         </module>
 
         <!-- Size. A method over these limits has to be decomposed, not
-             annotated: they are the amount a reader can hold at once. -->
+             annotated: they are the amount a reader can hold at once. The
+             method-length, statement-count and complexity limits stay until
+             PMD's NcssCount and CyclomaticComplexity are switched on for
+             them, so neither tool has a window where nobody is checking. -->
         <module name="MethodLength">
             <property name="max" value="100"/>
             <property name="countEmpty" value="false"/>
@@ -158,9 +126,6 @@
         </module>
         <module name="CyclomaticComplexity">
             <property name="max" value="10"/>
-        </module>
-        <module name="NestedIfDepth">
-            <property name="max" value="4"/>
         </module>
         <module name="NestedForDepth">
             <property name="max" value="4"/>

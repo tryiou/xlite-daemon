@@ -256,7 +256,7 @@ public final class CoinInstance {
 
     public AddressBalance generateAddress(boolean updateConfig) {
         AddressBalance addressKeyPair = getWalletHelper().generateAddress();
-        LegacyAddress address = (LegacyAddress) addressKeyPair.getAddress();
+        LegacyAddress address = addressKeyPair.getAddress();
         addressKeyPairs.add(addressKeyPair);
         LOGGER.finer(
                 "[wallet] Generated new address, have "
