@@ -124,11 +124,9 @@
            ArrayIsStoredDirectly                        9
            ImplicitFunctionalInterface                  7
            AvoidReassigningParameters                   6
-           PreserveStackTrace                           5
            UseCollectionIsEmpty                         5
            MethodReturnsInternalArray                   4
            AvoidReassigningLoopVariables                2
-           UnusedFormalParameter                        2
            UseTryWithResources                          1
            ForLoopVariableCount                         1
            AbstractClassWithoutAbstractMethod           1
@@ -144,11 +142,9 @@
         <exclude name="ArrayIsStoredDirectly"/>
         <exclude name="ImplicitFunctionalInterface"/>
         <exclude name="AvoidReassigningParameters"/>
-        <exclude name="PreserveStackTrace"/>
         <exclude name="UseCollectionIsEmpty"/>
         <exclude name="MethodReturnsInternalArray"/>
         <exclude name="AvoidReassigningLoopVariables"/>
-        <exclude name="UnusedFormalParameter"/>
         <exclude name="UseTryWithResources"/>
         <exclude name="ForLoopVariableCount"/>
         <exclude name="AbstractClassWithoutAbstractMethod"/>

@@ -60,12 +60,17 @@ public final class CoinConfigRegistry {
             try {
                 load(warmed);
             } catch (RuntimeException fallbackFailure) {
-                throw new IllegalStateException(
-                        "upstream ("
-                                + first.getMessage()
-                                + "); cache fallback also failed: "
-                                + fallbackFailure.getMessage(),
-                        first);
+                IllegalStateException failure =
+                        new IllegalStateException(
+                                "upstream ("
+                                        + first.getMessage()
+                                        + "); cache fallback also failed: "
+                                        + fallbackFailure.getMessage(),
+                                first);
+                // Both failures matter and a cause slot holds one: suppress the second so neither
+                // trace is lost.
+                failure.addSuppressed(fallbackFailure);
+                throw failure;
             }
             LOGGER.log(
                     Level.WARNING,

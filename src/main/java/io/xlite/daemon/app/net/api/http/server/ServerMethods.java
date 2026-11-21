@@ -83,7 +83,7 @@ final class ServerMethods {
                 "ping",
                 params -> RpcResponse.ok(1L),
                 "help",
-                this::help);
+                params -> help());
     }
 
     /**
@@ -118,7 +118,7 @@ final class ServerMethods {
         return RpcResponse.ok(true);
     }
 
-    private JsonObject help(JsonArray params) {
+    private JsonObject help() {
         return RpcResponse.ok(
                 "JSON-RPC server for "
                         + CoinTickerUtils.tickerToString(coin.getTicker())

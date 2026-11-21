@@ -103,6 +103,24 @@ class CoinConfigRegistryFallbackTest {
     }
 
     @Test
+    void testFallbackFailureIsAttachedNotFlattened(@TempDir Path root) {
+        // A manifest alone is a warm cache: the fallback attempt runs, then fails on the missing
+        // confs. Both failures matter, so the second must survive as a suppressed exception.
+        CoinConfigCache cache = CoinConfigCache.forSource(root, DEAD_UPSTREAM);
+        cache.storeManifest(MANIFEST);
+        IllegalStateException e =
+                assertThrows(
+                        IllegalStateException.class,
+                        () -> CoinConfigRegistry.loadWithFallback(DEAD_UPSTREAM, cache));
+        assertTrue(
+                e.getMessage().contains("cache fallback also failed"),
+                "the failure names both attempts, got: " + e.getMessage());
+        assertEquals(
+                1, e.getSuppressed().length, "the fallback failure is attached, not flattened");
+        assertNotNull(e.getCause(), "and the upstream failure stays the cause");
+    }
+
+    @Test
     void testHealthyLoadNeedsNoFallback(@TempDir Path dir) throws Exception {
         Files.createDirectories(dir.resolve("xbridge-confs"));
         Files.writeString(dir.resolve("manifest-latest.json"), MANIFEST);

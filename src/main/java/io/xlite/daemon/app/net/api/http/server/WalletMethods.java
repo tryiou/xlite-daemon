@@ -31,7 +31,7 @@ final class WalletMethods {
     Map<String, RpcMethod> methods() {
         return Map.of(
                 "listtransactions", this::listTransactions,
-                "historystatus", this::historyStatus,
+                "historystatus", params -> historyStatus(),
                 "getaddressesbyaccount", this::addressesByAccount,
                 "getnewaddress", this::newAddress,
                 "importprivkey", this::importPrivateKey,
@@ -84,7 +84,7 @@ final class WalletMethods {
         return filtered;
     }
 
-    private JsonObject historyStatus(JsonArray params) {
+    private JsonObject historyStatus() {
         JsonObject status = new JsonObject();
         HistoryEngine engine = coin.getHistoryEngine();
         status.addProperty("native", engine != null);

@@ -88,8 +88,9 @@ public class KeyHandler {
         try {
             MNEMONIC_CODE = new MnemonicCode();
         } catch (IOException e) {
-            throw new ExceptionInInitializerError(
-                    "Failed to load BIP39 word list: " + e.getMessage());
+            // The JVM wraps a failed static initializer in ExceptionInInitializerError and keeps
+            // this as its cause, so the word list failure stays in the trace.
+            throw new IllegalStateException("Failed to load BIP39 word list", e);
         }
     }
 
@@ -319,8 +320,7 @@ public class KeyHandler {
             }
             return hex.toString().toCharArray();
         } catch (Exception e) {
-            throw new RuntimeException(
-                    "Failed to compute SHA-256 for legacy migration" + e.getMessage());
+            throw new RuntimeException("Failed to compute SHA-256 for legacy migration", e);
         } finally {
             if (hash != null) {
                 Arrays.fill(hash, (byte) 0);
@@ -354,7 +354,7 @@ public class KeyHandler {
                 Arrays.fill(raw, (byte) 0);
             }
         } catch (Exception e) {
-            throw new RuntimeException("Failed to derive encryption key" + e.getMessage());
+            throw new RuntimeException("Failed to derive encryption key", e);
         } finally {
             spec.clearPassword();
         }
@@ -379,7 +379,7 @@ public class KeyHandler {
                 new String(Base64.encode(encrypted), StandardCharsets.UTF_8)
             };
         } catch (Exception e) {
-            throw new RuntimeException("Failed to encrypt seed" + e.getMessage());
+            throw new RuntimeException("Failed to encrypt seed", e);
         }
     }
 
