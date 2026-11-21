@@ -121,7 +121,6 @@
            JUnit5TestShouldBePackagePrivate            34
            UseVarargs                                  28
            LiteralsFirstInComparisons                  23
-           UnusedLocalVariable                         10
            ArrayIsStoredDirectly                        9
            ImplicitFunctionalInterface                  7
            AvoidReassigningParameters                   6
@@ -130,7 +129,6 @@
            MethodReturnsInternalArray                   4
            AvoidReassigningLoopVariables                2
            UnusedFormalParameter                        2
-           SimplifiableTestAssertion                    2
            UseTryWithResources                          1
            ForLoopVariableCount                         1
            AbstractClassWithoutAbstractMethod           1
@@ -143,7 +141,6 @@
         <exclude name="JUnit5TestShouldBePackagePrivate"/>
         <exclude name="UseVarargs"/>
         <exclude name="LiteralsFirstInComparisons"/>
-        <exclude name="UnusedLocalVariable"/>
         <exclude name="ArrayIsStoredDirectly"/>
         <exclude name="ImplicitFunctionalInterface"/>
         <exclude name="AvoidReassigningParameters"/>
@@ -152,7 +149,6 @@
         <exclude name="MethodReturnsInternalArray"/>
         <exclude name="AvoidReassigningLoopVariables"/>
         <exclude name="UnusedFormalParameter"/>
-        <exclude name="SimplifiableTestAssertion"/>
         <exclude name="UseTryWithResources"/>
         <exclude name="ForLoopVariableCount"/>
         <exclude name="AbstractClassWithoutAbstractMethod"/>

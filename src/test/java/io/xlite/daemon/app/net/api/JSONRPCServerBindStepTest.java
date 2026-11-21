@@ -69,9 +69,9 @@ public class JSONRPCServerBindStepTest {
     public void testExhaustedWindowFailsWithoutBinding() throws Exception {
         int held = freePort();
         // Hold the base port plus the whole two-port window.
-        try (ServerSocket first = hold(held);
-                ServerSocket second = hold(held + 1);
-                ServerSocket third = hold(held + 2)) {
+        try (ServerSocket ignoredFirst = hold(held);
+                ServerSocket ignoredSecond = hold(held + 1);
+                ServerSocket ignoredThird = hold(held + 2)) {
             JSONRPCServer server =
                     new JSONRPCServer(
                             mock(CoinInstance.class),

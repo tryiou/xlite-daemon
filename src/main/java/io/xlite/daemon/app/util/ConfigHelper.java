@@ -470,9 +470,10 @@ public final class ConfigHelper {
         synchronized (MIGRATION_LOCK) {
             File base = new File(baseDir);
             ensureDirectory(base, "base config");
+            // Bound for its scope only: closing it releases the lock, nothing reads it.
             try (RandomAccessFile lockRaf =
                             new RandomAccessFile(new File(base, MIGRATION_LOCK_FILE), "rw");
-                    FileLock migrationLock = acquireMigrationLock(lockRaf, base)) {
+                    FileLock ignoredMigrationLock = acquireMigrationLock(lockRaf, base)) {
                 // Blocking acquire is intentional: the loser waits, then finds the source
                 // already reconciled. A second daemon only ever blocks here during an
                 // in-progress large copy.

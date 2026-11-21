@@ -78,7 +78,7 @@ class JSONRPCMasterServerTest {
     @DisplayName("a held port is stepped over, and the port that bound is recorded")
     void testHeldPortIsSteppedOverAndRecorded() throws Exception {
         int held = freePort();
-        try (ServerSocket holder = hold(held)) {
+        try (ServerSocket ignoredHolder = hold(held)) {
             ConfigHelper config = masterConfig(held);
             JSONRPCMasterServer server = new JSONRPCMasterServer(config, 3);
             server.start();
@@ -124,9 +124,9 @@ class JSONRPCMasterServerTest {
     @DisplayName("an exhausted window leaves no listener and rewrites nothing")
     void testExhaustedWindowLeavesNoListener() throws Exception {
         int base = freePort();
-        try (ServerSocket first = hold(base);
-                ServerSocket second = hold(base + 1);
-                ServerSocket third = hold(base + 2)) {
+        try (ServerSocket ignoredFirst = hold(base);
+                ServerSocket ignoredSecond = hold(base + 1);
+                ServerSocket ignoredThird = hold(base + 2)) {
             ConfigHelper config = masterConfig(base);
             JSONRPCMasterServer server = new JSONRPCMasterServer(config, 2);
             server.start();
