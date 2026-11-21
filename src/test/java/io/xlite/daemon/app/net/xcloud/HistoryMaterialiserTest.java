@@ -51,13 +51,13 @@ class HistoryMaterialiserTest {
 
         List<Transaction> rows = rows("t1", 1);
 
-        assertEquals(1, rows.size());
-        assertEquals("receive", rows.get(0).getCategory());
-        assertEquals(WALLET, rows.get(0).getAddress());
-        assertEquals(500.0, rows.get(0).getValue());
-        assertEquals(0.0, rows.get(0).getFee());
-        assertEquals(1, rows.get(0).getBlockheight());
-        assertEquals(1000, rows.get(0).getTime());
+        assertEquals(1, rows.size(), "one output was received");
+        assertEquals("receive", rows.get(0).getCategory(), "category");
+        assertEquals(WALLET, rows.get(0).getAddress(), "the wallet's own address");
+        assertEquals(500.0, rows.get(0).getValue(), "the full output, positive");
+        assertEquals(0.0, rows.get(0).getFee(), "a receive pays no fee");
+        assertEquals(1, rows.get(0).getBlockheight(), "the height the history reported");
+        assertEquals(1000, rows.get(0).getTime(), "the block time");
     }
 
     @Test
@@ -77,10 +77,10 @@ class HistoryMaterialiserTest {
         List<Transaction> rows = rows("t1", 1);
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals("send", rows.get(0).getCategory());
-        assertEquals("X", rows.get(0).getAddress());
-        assertEquals(-10.0, rows.get(0).getValue());
-        assertEquals(-90.0, rows.get(0).getFee(), 1e-10);
+        assertEquals("send", rows.get(0).getCategory(), "a send, not a receive");
+        assertEquals("X", rows.get(0).getAddress(), "the foreign address it paid");
+        assertEquals(-10.0, rows.get(0).getValue(), "the foreign output, negative");
+        assertEquals(-90.0, rows.get(0).getFee(), 1e-10, "the change is not the fee");
     }
 
     @Test
@@ -93,9 +93,9 @@ class HistoryMaterialiserTest {
 
         List<Transaction> rows = rows("t1", 1);
 
-        assertEquals(1, rows.size());
-        assertEquals(-10.0, rows.get(0).getValue());
-        assertEquals(-990.0, rows.get(0).getFee(), 1e-10);
+        assertEquals(1, rows.size(), "one foreign output, one row");
+        assertEquals(-10.0, rows.get(0).getValue(), "the foreign output, negative");
+        assertEquals(-990.0, rows.get(0).getFee(), 1e-10, "everything else the input carried");
     }
 
     @Test
@@ -117,10 +117,10 @@ class HistoryMaterialiserTest {
         assertEquals(2, rows.size(), rows.toString());
         Transaction toB = find(rows, "B");
         Transaction toX = find(rows, "X");
-        assertEquals(-400.0, toB.getValue());
-        assertEquals(-10.0, toB.getFee(), 1e-10);
-        assertEquals(-90.0, toX.getValue());
-        assertEquals(0.0, toX.getFee());
+        assertEquals(-400.0, toB.getValue(), "the larger foreign output");
+        assertEquals(-10.0, toB.getFee(), 1e-10, "the fee lands on the larger row");
+        assertEquals(-90.0, toX.getValue(), "the smaller foreign output");
+        assertEquals(0.0, toX.getFee(), "and carries no fee of its own");
     }
 
     @Test
@@ -140,7 +140,7 @@ class HistoryMaterialiserTest {
                                 WALLET_HASH_X,
                                 List.of(new TxRef("t1", 1), new TxRef("t1", 1)));
 
-        assertEquals(1, rows.size());
+        assertEquals(1, rows.size(), "the duplicate entry was merged");
     }
 
     @Test
@@ -164,8 +164,8 @@ class HistoryMaterialiserTest {
                                 WALLET_HASH_X,
                                 List.of(new TxRef("t1", 1), new TxRef("bad", 2)));
 
-        assertEquals(1, rows.size());
-        assertEquals("t1", rows.get(0).getTxid());
+        assertEquals(1, rows.size(), "the readable transaction still produced its row");
+        assertEquals("t1", rows.get(0).getTxid(), "and it is the readable one");
     }
 
     @Test
@@ -179,11 +179,11 @@ class HistoryMaterialiserTest {
 
         List<Transaction> rows = rows("m1", 0);
 
-        assertEquals(1, rows.size());
-        assertEquals(0, rows.get(0).getBlockheight());
-        assertEquals(0, rows.get(0).getConfirmations());
-        assertEquals(1_700_000_000, rows.get(0).getTime());
-        assertNull(rows.get(0).getBlockhash());
+        assertEquals(1, rows.size(), "a mempool transaction is still a row");
+        assertEquals(0, rows.get(0).getBlockheight(), "it has no height yet");
+        assertEquals(0, rows.get(0).getConfirmations(), "and no confirmations");
+        assertEquals(1_700_000_000, rows.get(0).getTime(), "the node's own time is used");
+        assertNull(rows.get(0).getBlockhash(), "and it names no block");
     }
 
     /**
@@ -207,11 +207,11 @@ class HistoryMaterialiserTest {
         List<Transaction> rows = rows("t1", 1);
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals("send", rows.get(0).getCategory());
-        assertEquals(WALLET, rows.get(0).getAddress());
-        assertEquals(0.0, rows.get(0).getValue());
-        assertEquals(-0.5, rows.get(0).getFee());
-        assertEquals(0, rows.get(0).getVout());
+        assertEquals("send", rows.get(0).getCategory(), "a spend, not a receive");
+        assertEquals(WALLET, rows.get(0).getAddress(), "the wallet's own address");
+        assertEquals(0.0, rows.get(0).getValue(), "no value left the wallet");
+        assertEquals(-0.5, rows.get(0).getFee(), "the fee is the whole story");
+        assertEquals(0, rows.get(0).getVout(), "the output it names");
     }
 
     /** The row names the largest own output, so a reader can follow it on chain. */
@@ -231,8 +231,8 @@ class HistoryMaterialiserTest {
         List<Transaction> rows = rows("t1", 1);
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals(1, rows.get(0).getVout());
-        assertEquals(-1.0, rows.get(0).getFee());
+        assertEquals(1, rows.get(0).getVout(), "the 899.0 output, not the 100.0 one");
+        assertEquals(-1.0, rows.get(0).getFee(), "1000.0 in, 999.0 out");
     }
 
     /** One transaction, one row: a wallet spending from several addresses reports it once. */
@@ -260,8 +260,8 @@ class HistoryMaterialiserTest {
         // Exactly one of the two passes owns the row, so the merged snapshot holds one.
         assertEquals(1, first.size() + second.size(), first + " / " + second);
         List<Transaction> owning = first.isEmpty() ? second : first;
-        assertEquals(0.0, owning.get(0).getValue());
-        assertEquals(-1.0, owning.get(0).getFee());
+        assertEquals(0.0, owning.get(0).getValue(), "no value left the wallet");
+        assertEquals(-1.0, owning.get(0).getFee(), "the fee the two inputs paid");
     }
 
     /** A transaction that pays someone else is not a self-transfer and gets no zero row. */
@@ -281,8 +281,8 @@ class HistoryMaterialiserTest {
         List<Transaction> rows = rows("t1", 1);
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals(-10.0, rows.get(0).getValue());
-        assertEquals(-1.0, rows.get(0).getFee());
+        assertEquals(-10.0, rows.get(0).getValue(), "the foreign output, negative");
+        assertEquals(-1.0, rows.get(0).getFee(), "no zero row was added");
     }
 
     @Test
@@ -296,9 +296,9 @@ class HistoryMaterialiserTest {
 
         List<Transaction> rows = rows("t1", 1);
 
-        assertEquals(1, rows.size());
-        assertEquals("receive", rows.get(0).getCategory());
-        assertEquals(WALLET, rows.get(0).getAddress());
+        assertEquals(1, rows.size(), "the output was matched to the wallet");
+        assertEquals("receive", rows.get(0).getCategory(), "category");
+        assertEquals(WALLET, rows.get(0).getAddress(), "the wallet's own spelling, not the peer's");
     }
 
     @Test
@@ -325,9 +325,9 @@ class HistoryMaterialiserTest {
                                 List.of(new TxRef("t1", 1)));
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals("send", rows.get(0).getCategory());
-        assertEquals("X", rows.get(0).getAddress());
-        assertEquals(-10.0, rows.get(0).getValue());
+        assertEquals("send", rows.get(0).getCategory(), "a spend to a foreign address");
+        assertEquals("X", rows.get(0).getAddress(), "the foreign address it paid");
+        assertEquals(-10.0, rows.get(0).getValue(), "the foreign output, negative");
     }
 
     @Test
@@ -388,9 +388,9 @@ class HistoryMaterialiserTest {
 
         assertEquals(1, merged.size(), merged.toString());
         Transaction send = merged.values().iterator().next();
-        assertEquals("send", send.getCategory());
-        assertEquals(-10.0, send.getValue());
-        assertEquals(-5.0, send.getFee(), 1e-10);
+        assertEquals("send", send.getCategory(), "one send row");
+        assertEquals(-10.0, send.getValue(), "the whole foreign output");
+        assertEquals(-5.0, send.getFee(), 1e-10, "the fee of both inputs");
     }
 
     @Test
@@ -414,11 +414,13 @@ class HistoryMaterialiserTest {
                 materialiser.rows(WALLET, WALLET_HASH_X, List.of(new TxRef("t1", 1)));
 
         assertEquals(1, rows.size(), rows.toString());
-        assertEquals("1LegacySpelling", rows.get(0).getAddress());
+        assertEquals("1LegacySpelling", rows.get(0).getAddress(), "the wallet's spelling");
     }
 
     private Transaction find(List<Transaction> rows, String address) {
-        assertTrue(rows.stream().anyMatch(row -> address.equals(row.getAddress())));
+        assertTrue(
+                rows.stream().anyMatch(row -> address.equals(row.getAddress())),
+                "no row for " + address + " in " + rows);
         return rows.stream()
                 .filter(row -> address.equals(row.getAddress()))
                 .findFirst()

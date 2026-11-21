@@ -28,13 +28,13 @@ class CoinConfigTest {
     @Test
     void testTypedAccessorsParseShippedValues() {
         CoinConfig c = sample();
-        assertEquals(48, c.addressPrefix());
-        assertEquals(50, c.scriptPrefix());
-        assertEquals(176, c.secretPrefix());
-        assertEquals(100_000_000L, c.coinFactor());
-        assertEquals(10L, c.feePerByte());
-        assertEquals(5000L, c.minTxFee());
-        assertEquals(9332, c.port());
+        assertEquals(48, c.addressPrefix(), "address prefix");
+        assertEquals(50, c.scriptPrefix(), "script prefix");
+        assertEquals(176, c.secretPrefix(), "secret prefix");
+        assertEquals(100_000_000L, c.coinFactor(), "coin factor");
+        assertEquals(10L, c.feePerByte(), "fee per byte");
+        assertEquals(5000L, c.minTxFee(), "minimum transaction fee");
+        assertEquals(9332, c.port(), "port");
     }
 
     @Test
@@ -45,7 +45,7 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "Xcoin", "", Map.of("A", "1")).feePerByte());
         assertTrue(
                 e.getMessage().contains("[X] missing required config key 'FeePerByte'"),
-                e.getMessage());
+                "the failure names the ticker and key, got: " + e.getMessage());
     }
 
     @Test
@@ -58,21 +58,22 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "Xcoin", "", bad).feePerByte());
         assertTrue(
                 e.getMessage().contains("[X] config key 'FeePerByte' is not a number: 'abc'"),
-                e.getMessage());
+                "the failure quotes the bad value, got: " + e.getMessage());
     }
 
     @Test
     void testTxWithTimeFieldAbsentFalseTrueFalseMalformedThrows() {
         // Opt-in flag: 33 fleet confs lack the key entirely.
-        assertFalse(sample().txWithTimeField());
+        assertFalse(sample().txWithTimeField(), "an absent key means no time field");
 
         Map<String, String> on = new LinkedHashMap<>();
         on.put("TxWithTimeField", "true");
-        assertTrue(new CoinConfig("X", "X", "", on).txWithTimeField());
+        assertTrue(new CoinConfig("X", "X", "", on).txWithTimeField(), "the literal true opts in");
 
         Map<String, String> off = new LinkedHashMap<>();
         off.put("TxWithTimeField", "false");
-        assertFalse(new CoinConfig("X", "X", "", off).txWithTimeField());
+        assertFalse(
+                new CoinConfig("X", "X", "", off).txWithTimeField(), "the literal false opts out");
 
         Map<String, String> bad = new LinkedHashMap<>();
         bad.put("TxWithTimeField", "yes");
@@ -80,18 +81,23 @@ class CoinConfigTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> new CoinConfig("X", "X", "", bad).txWithTimeField());
-        assertTrue(e.getMessage().contains("'TxWithTimeField' is not true/false"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("'TxWithTimeField' is not true/false"),
+                "the failure names the bad value, got: " + e.getMessage());
     }
 
     @Test
     void testDustAmountRequiredZeroIsAValueAndMalformedThrows() {
         // Zero is a real floor: Firo's daemon rejects nothing, and its conf
         // carries DustAmount=0. Only a missing key is "unspecified".
-        assertEquals(0L, sample().dustAmount());
+        assertEquals(0L, sample().dustAmount(), "an absent key has no dust floor");
 
         Map<String, String> withDust = new LinkedHashMap<>();
         withDust.put("DustAmount", "5460");
-        assertEquals(5460L, new CoinConfig("X", "X", "", withDust).dustAmount());
+        assertEquals(
+                5460L,
+                new CoinConfig("X", "X", "", withDust).dustAmount(),
+                "a declared floor is read as a value");
 
         Map<String, String> absent = new LinkedHashMap<>();
         IllegalStateException missing =
@@ -100,7 +106,7 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "X", "", absent).dustAmount());
         assertTrue(
                 missing.getMessage().contains("missing required config key 'DustAmount'"),
-                missing.getMessage());
+                "the failure names the missing key, got: " + missing.getMessage());
 
         Map<String, String> badDust = new LinkedHashMap<>();
         badDust.put("DustAmount", "zero");
@@ -108,7 +114,9 @@ class CoinConfigTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> new CoinConfig("X", "X", "", badDust).dustAmount());
-        assertTrue(e.getMessage().contains("'DustAmount' is not a number"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("'DustAmount' is not a number"),
+                "the failure names the value, got: " + e.getMessage());
     }
 
     @Test
@@ -121,13 +129,13 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "X", "", bad).port());
         assertTrue(
                 e.getMessage().contains("[X] config key 'Port' exceeds the int range"),
-                e.getMessage());
+                "the failure names the key and the range, got: " + e.getMessage());
     }
 
     @Test
     @DisplayName("TxVersion is read from configuration, never defaulted")
     void testTxVersionRequiredAndReadFromConfiguration() {
-        assertEquals(2, sample().txVersion());
+        assertEquals(2, sample().txVersion(), "the configured transaction version");
 
         Map<String, String> absent = new LinkedHashMap<>();
         IllegalStateException missing =
@@ -136,7 +144,7 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "X", "", absent).txVersion());
         assertTrue(
                 missing.getMessage().contains("missing required config key 'TxVersion'"),
-                missing.getMessage());
+                "the failure names the missing key, got: " + missing.getMessage());
 
         Map<String, String> bad = new LinkedHashMap<>();
         bad.put("TxVersion", "one");
@@ -147,7 +155,7 @@ class CoinConfigTest {
                         () -> new CoinConfig("X", "X", "", bad).txVersion());
         assertTrue(
                 malformed.getMessage().contains("'TxVersion' is not a number"),
-                malformed.getMessage());
+                "the failure quotes the bad value, got: " + malformed.getMessage());
     }
 
     @Test
@@ -169,7 +177,9 @@ class CoinConfigTest {
                                 CoinConfigGate.validate(
                                         new CoinConfig("LTC", "Litecoin", "ltc--test", missing)),
                         "TxVersion is a BCF-supplied value, not something the daemon may default");
-        assertTrue(absent.getMessage().contains("TxVersion"), absent.getMessage());
+        assertTrue(
+                absent.getMessage().contains("TxVersion"),
+                "the failure names the key, got: " + absent.getMessage());
 
         for (String value : new String[] {"0", "-1", "two"}) {
             Map<String, String> bad = gateValid("false");
@@ -182,7 +192,9 @@ class CoinConfigTest {
                                     CoinConfigGate.validate(
                                             new CoinConfig("LTC", "Litecoin", "ltc--test", bad)),
                             "TxVersion=" + value + " must be rejected");
-            assertTrue(e.getMessage().contains("TxVersion"), e.getMessage());
+            assertTrue(
+                    e.getMessage().contains("TxVersion"),
+                    "the failure names the key, got: " + e.getMessage());
         }
     }
 
@@ -232,8 +244,12 @@ class CoinConfigTest {
                         IllegalStateException.class,
                         () -> CoinConfigGate.validate(bad),
                         "a malformed TxWithTimeField must be rejected at load");
-        assertTrue(e.getMessage().contains("coin config rejected"), e.getMessage());
-        assertTrue(e.getMessage().contains("TxWithTimeField"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("coin config rejected"),
+                "the failure says the config was rejected, got: " + e.getMessage());
+        assertTrue(
+                e.getMessage().contains("TxWithTimeField"),
+                "and names the offending key, got: " + e.getMessage());
     }
 
     @Test

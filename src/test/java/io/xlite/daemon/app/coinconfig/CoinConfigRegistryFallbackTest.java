@@ -74,9 +74,12 @@ class CoinConfigRegistryFallbackTest {
         CoinConfigCache cache = warmCache(root, DEAD_UPSTREAM);
         CoinConfigRegistry.loadWithFallback(DEAD_UPSTREAM, cache);
         Map<String, CoinConfig> all = CoinConfigRegistry.list();
-        assertEquals(2, all.size());
-        assertEquals(48, all.get("LTC").addressPrefix());
-        assertEquals(cache.dir().toString(), CoinConfigRegistry.loadedSource());
+        assertEquals(2, all.size(), "both cached configs are served");
+        assertEquals(48, all.get("LTC").addressPrefix(), "with their own values");
+        assertEquals(
+                cache.dir().toString(),
+                CoinConfigRegistry.loadedSource(),
+                "and the source is reported as the cache");
     }
 
     @Test
@@ -86,8 +89,10 @@ class CoinConfigRegistryFallbackTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> CoinConfigRegistry.loadWithFallback(DEAD_UPSTREAM, cache));
-        assertTrue(e.getMessage().contains("Cannot fetch"), e.getMessage());
-        assertTrue(CoinConfigRegistry.list().isEmpty());
+        assertTrue(
+                e.getMessage().contains("Cannot fetch"),
+                "the failure names the fetch, got: " + e.getMessage());
+        assertTrue(CoinConfigRegistry.list().isEmpty(), "and the registry stays empty");
     }
 
     @Test
@@ -104,6 +109,6 @@ class CoinConfigRegistryFallbackTest {
         Files.writeString(dir.resolve("xbridge-confs").resolve("litecoin--v1.conf"), LTC_CONF);
         Files.writeString(dir.resolve("xbridge-confs").resolve("doge--v1.conf"), DOGE_CONF);
         CoinConfigRegistry.loadWithFallback(dir.toString(), null);
-        assertEquals(2, CoinConfigRegistry.list().size());
+        assertEquals(2, CoinConfigRegistry.list().size(), "a healthy source loads both coins");
     }
 }

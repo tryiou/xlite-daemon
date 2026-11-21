@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
 import io.xlite.daemon.app.net.CoinInstance;
@@ -54,10 +55,10 @@ class PeerServiceNodeAssociationTest extends TestHelper {
                                 .port(41414)
                                 .build()));
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the configured coin is available");
         char[] password = getPassword().toCharArray();
         try {
-            assertNull(coin.init(password, getMnemonic(), false));
+            assertNull(coin.init(password, getMnemonic(), false), "the fixture wallet initialises");
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -93,7 +94,7 @@ class PeerServiceNodeAssociationTest extends TestHelper {
 
     @Test
     void aPeerHasNoServiceNodeUntilAPingArrives() {
-        assertNull(peer().getServiceNode());
+        assertNull(peer().getServiceNode(), "a fresh peer knows of no service node");
     }
 
     @Test
@@ -104,25 +105,25 @@ class PeerServiceNodeAssociationTest extends TestHelper {
         peer.setServiceNode(ping("other.test", 1111, "DOGE"));
 
         ServiceNodePing recorded = peer.getServiceNode();
-        assertNotNull(recorded);
-        assertEquals("sn.test", recorded.host());
-        assertEquals(55744, recorded.port());
-        assertTrue(recorded.advertises("BLOCK"));
-        assertFalse(recorded.advertises("DOGE"));
+        assertNotNull(recorded, "the first ping was recorded");
+        assertEquals("sn.test", recorded.host(), "the first host, not the later one");
+        assertEquals(55744, recorded.port(), "the first port, not the later one");
+        assertTrue(recorded.advertises("BLOCK"), "the first ping's wallet");
+        assertFalse(recorded.advertises("DOGE"), "the later ping did not rename the node");
     }
 
     @Test
     void thePingCarriesTheEndpointsDiscoveryNeeds() {
         ServiceNodePing ping = ping("sn.test", 55744, "BLOCK", "SYS");
-        assertTrue(ping.hasXRouterEndpoint());
-        assertEquals(List.of("BLOCK", "SYS"), ping.wallets());
+        assertTrue(ping.hasXRouterEndpoint(), "the ping advertises an XRouter endpoint");
+        assertEquals(List.of("BLOCK", "SYS"), ping.wallets(), "both advertised wallets");
     }
 
     @Test
     void aServiceNodeMessageKeepsCommandAndPayload() {
         ServiceNodeMessage message = new ServiceNodeMessage(params, "snlp", new byte[] {1, 2, 3});
-        assertEquals("snlp", message.getCommand());
-        assertEquals(3, message.getPayload().length);
+        assertEquals("snlp", message.getCommand(), "command");
+        assertEquals(3, message.getPayload().length, "payload length");
     }
 
     @Test
@@ -136,8 +137,11 @@ class PeerServiceNodeAssociationTest extends TestHelper {
         assertNotNull(
                 peer.getPluginConfig("adapter"),
                 "the config handshake must record the plugins it just parsed");
-        assertEquals(2, peer.getPluginConfig("adapter").getParamTypes().size());
-        assertEquals(1, peer.getPluginConfigurations().size());
+        assertEquals(
+                2,
+                peer.getPluginConfig("adapter").getParamTypes().size(),
+                "the adapter's declared parameter types");
+        assertEquals(1, peer.getPluginConfigurations().size(), "one plugin was recorded");
     }
 
     @Test
@@ -146,8 +150,8 @@ class PeerServiceNodeAssociationTest extends TestHelper {
         peer.setxRouterConfiguration(config("[Main]\nclientrequestlimit=50\n"));
         peer.parsePlugins(plugins("adapter", "parameters=string,string\nfee=0\n"));
 
-        assertEquals(50, peer.xrouterLimitFor(walletKey("xrGetBlockCount")));
-        assertEquals(50, peer.xrouterLimitFor(pluginKey("adapter")));
+        assertEquals(50, peer.xrouterLimitFor(walletKey("xrGetBlockCount")), "wallet commands");
+        assertEquals(50, peer.xrouterLimitFor(pluginKey("adapter")), "a plugin that declared none");
     }
 
     @Test
@@ -156,8 +160,9 @@ class PeerServiceNodeAssociationTest extends TestHelper {
         peer.setxRouterConfiguration(config("[Main]\nclientrequestlimit=50\n"));
         peer.parsePlugins(plugins("adapter", "parameters=string,string\nclientrequestlimit=200\n"));
 
-        assertEquals(200, peer.xrouterLimitFor(pluginKey("adapter")));
-        assertEquals(50, peer.xrouterLimitFor(walletKey("xrGetBlockHash")));
+        assertEquals(200, peer.xrouterLimitFor(pluginKey("adapter")), "the plugin's own spacing");
+        assertEquals(
+                50, peer.xrouterLimitFor(walletKey("xrGetBlockHash")), "wallet commands keep main");
     }
 
     @Test
@@ -167,7 +172,8 @@ class PeerServiceNodeAssociationTest extends TestHelper {
 
         assertEquals(
                 XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT,
-                peer.xrouterLimitFor(walletKey("xrGetBlockCount")));
+                peer.xrouterLimitFor(walletKey("xrGetBlockCount")),
+                "a node that published no spacing is left unpaced");
     }
 
     @Test

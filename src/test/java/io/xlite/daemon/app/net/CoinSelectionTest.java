@@ -21,16 +21,20 @@ class CoinSelectionTest {
     void blockSelectsTheMasterWallet() {
         CoinSelection.select(List.of("block"));
 
-        assertTrue(CoinSelection.isSelected(CoinTicker.BLOCKNET));
-        assertFalse(CoinSelection.isSelected(CoinTicker.BITCOIN));
-        assertEquals(List.of(CoinTicker.BLOCKNET), CoinSelection.coins());
+        assertTrue(CoinSelection.isSelected(CoinTicker.BLOCKNET), "blocknet is selected");
+        assertFalse(CoinSelection.isSelected(CoinTicker.BITCOIN), "bitcoin is not");
+        assertEquals(
+                List.of(CoinTicker.BLOCKNET), CoinSelection.coins(), "only blocknet is served");
     }
 
     @Test
     void severalTickersKeepTheEnumOrder() {
         CoinSelection.select(List.of("DOGE", "BLOCK"));
 
-        assertEquals(List.of(CoinTicker.BLOCKNET, CoinTicker.DOGECOIN), CoinSelection.coins());
+        assertEquals(
+                List.of(CoinTicker.BLOCKNET, CoinTicker.DOGECOIN),
+                CoinSelection.coins(),
+                "the result follows the enum order, not the argument order");
     }
 
     @Test
@@ -40,12 +44,19 @@ class CoinSelectionTest {
                         IllegalArgumentException.class,
                         () -> CoinSelection.select(List.of("NOPE")));
 
-        assertTrue(error.getMessage().contains("NOPE"));
-        assertTrue(error.getMessage().contains("BLOCK"));
+        assertTrue(
+                error.getMessage().contains("NOPE"),
+                "the failure names the unknown ticker, got: " + error.getMessage());
+        assertTrue(
+                error.getMessage().contains("BLOCK"),
+                "and lists the known ones, got: " + error.getMessage());
     }
 
     @Test
     void anEmptySelectionMeansEveryCoin() {
-        assertEquals(CoinTicker.coins().size(), CoinSelection.coins().size());
+        assertEquals(
+                CoinTicker.coins().size(),
+                CoinSelection.coins().size(),
+                "an empty selection means every coin");
     }
 }

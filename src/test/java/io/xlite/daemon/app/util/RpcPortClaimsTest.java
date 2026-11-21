@@ -65,7 +65,10 @@ class RpcPortClaimsTest {
         // first port would let a coin take the port the master then needs.
         Set<Integer> claimed = RpcPortClaims.excluding("BLOCK", 9955, 9956, 9957);
 
-        assertEquals(Set.of(9955, 9956, 9957), claimed);
+        assertEquals(
+                Set.of(9955, 9956, 9957),
+                claimed,
+                "the master's whole window is reserved, not just its first port");
     }
 
     @Test
@@ -76,7 +79,7 @@ class RpcPortClaimsTest {
         // a master pinned anywhere must still be off-limits to a coin.
         Set<Integer> claimed = RpcPortClaims.excluding("BLOCK", 9977);
 
-        assertEquals(Set.of(9977), claimed);
+        assertEquals(Set.of(9977), claimed, "the configured master port is claimed");
     }
 
     @Test
@@ -101,8 +104,8 @@ class RpcPortClaimsTest {
 
         // BLOCK claims 41414 and 41417; a sibling must avoid both.
         Set<Integer> claimed = RpcPortClaims.excluding("LTC", MASTER_PORT);
-        assertTrue(claimed.contains(41414));
-        assertTrue(claimed.contains(41417));
+        assertTrue(claimed.contains(41414), "BLOCK's configured port");
+        assertTrue(claimed.contains(41417), "and its derived listener port");
     }
 
     @Test
@@ -112,9 +115,9 @@ class RpcPortClaimsTest {
 
         int[] candidates = RpcPorts.candidates(base, 10, excluded);
 
-        assertEquals(base + 2, candidates[0]);
+        assertEquals(base + 2, candidates[0], "the two excluded neighbours are skipped");
         for (int c : candidates) {
-            assertFalse(excluded.contains(c));
+            assertFalse(excluded.contains(c), "candidate " + c + " is not excluded");
             assertTrue(c >= base && c <= base + 20, "candidate " + c + " drifted");
         }
     }

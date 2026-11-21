@@ -63,7 +63,7 @@ class SatsDivisorCallSiteTest {
     @DisplayName("a stored amount is divided by the coin's own factor")
     void testStoredAmountUsesOwnFactor() {
         UTXO six = new UTXO(CoinTicker.PIVX, ADDR, TXID, 0, 100, 100_000L);
-        assertEquals(0.1, six.getAmount(), 1e-9);
+        assertEquals(0.1, six.getAmount(), 1e-9, "a 6-decimal coin divides by 1e6");
 
         UTXO eight = new UTXO(CoinTicker.BLOCKNET, ADDR, TXID, 0, 100, 100_000L);
         assertEquals(0.001, eight.getAmount(), 1e-12, "an 8-decimal coin keeps the 1e8 divisor");
@@ -92,15 +92,26 @@ class SatsDivisorCallSiteTest {
     @Test
     @DisplayName("whole coins to base units uses the coin's own factor")
     void testFromWholeCoinsUsesOwnFactor() {
-        assertEquals(100_000L, Sats.fromWholeCoins(0.1, SIX_DECIMAL));
-        assertEquals(10_000_000L, Sats.fromWholeCoins(0.1, EIGHT_DECIMAL));
+        assertEquals(100_000L, Sats.fromWholeCoins(0.1, SIX_DECIMAL), "0.1 whole coins of 1e6");
+        assertEquals(
+                10_000_000L,
+                Sats.fromWholeCoins(0.1, EIGHT_DECIMAL),
+                "the same 0.1 of an 8-decimal coin");
     }
 
     @Test
     @DisplayName("base units to whole coins uses the coin's own factor")
     void testToWholeCoinsUsesOwnFactor() {
-        assertEquals(0.1, Sats.toWholeCoins(100_000L, SIX_DECIMAL), 1e-12);
-        assertEquals(0.001, Sats.toWholeCoins(100_000L, EIGHT_DECIMAL), 1e-15);
+        assertEquals(
+                0.1,
+                Sats.toWholeCoins(100_000L, SIX_DECIMAL),
+                1e-12,
+                "100000 base units of a 6-decimal coin");
+        assertEquals(
+                0.001,
+                Sats.toWholeCoins(100_000L, EIGHT_DECIMAL),
+                1e-15,
+                "the same base units of an 8-decimal coin");
         assertNotEquals(
                 Sats.toWholeCoins(100_000L, SIX_DECIMAL),
                 Sats.toWholeCoins(100_000L, EIGHT_DECIMAL),
@@ -110,9 +121,9 @@ class SatsDivisorCallSiteTest {
     @Test
     @DisplayName("decimal places follow the coin's own factor")
     void testDecimalPlacesFollowFactor() {
-        assertEquals(6, Sats.decimalPlaces(SIX_DECIMAL));
-        assertEquals(8, Sats.decimalPlaces(EIGHT_DECIMAL));
-        assertEquals(0, Sats.decimalPlaces(1L));
+        assertEquals(6, Sats.decimalPlaces(SIX_DECIMAL), "a 1e6 factor is 6 places");
+        assertEquals(8, Sats.decimalPlaces(EIGHT_DECIMAL), "a 1e8 factor is 8 places");
+        assertEquals(0, Sats.decimalPlaces(1L), "a factor of one has no fractional places");
     }
 
     @Test

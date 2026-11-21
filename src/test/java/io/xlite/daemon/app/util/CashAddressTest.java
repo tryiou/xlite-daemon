@@ -43,21 +43,30 @@ class CashAddressTest {
     void decodesSpecificationP2pkhVectors() {
         assertEquals(
                 "1BpEi6DfDAUFd7GtittLSdBeYJvcoaVggu",
-                legacy("bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a").toBase58());
+                legacy("bitcoincash:qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a").toBase58(),
+                "the first P2PKH vector");
         assertEquals(
                 "1KXrWXciRDZUpQwQmuM1DbwsKDLYAYsVLR",
-                legacy("bitcoincash:qr95sy3j9xwd2ap32xkykttr4cvcu7as4y0qverfuy").toBase58());
+                legacy("bitcoincash:qr95sy3j9xwd2ap32xkykttr4cvcu7as4y0qverfuy").toBase58(),
+                "the second P2PKH vector");
         assertEquals(
                 "16w1D5WRVKJuZUsSRzdLp9w3YGcgoxDXb",
-                legacy("bitcoincash:qqq3728yw0y47sqn6l2na30mcw6zm78dzqre909m2r").toBase58());
+                legacy("bitcoincash:qqq3728yw0y47sqn6l2na30mcw6zm78dzqre909m2r").toBase58(),
+                "the third P2PKH vector");
     }
 
     /** The specification's P2SH example decodes to the script-hash legacy form. */
     @Test
     void decodesSpecificationP2shVector() {
         LegacyAddress decoded = legacy("bitcoincash:ppm2qsznhks23z7629mms6s4cwef74vcwvn0h829pq");
-        assertEquals("3CWFddi6m4ndiGyKqzYvsFYagqDLPVMTzC", decoded.toBase58());
-        assertEquals(Script.ScriptType.P2SH, decoded.getOutputScriptType());
+        assertEquals(
+                "3CWFddi6m4ndiGyKqzYvsFYagqDLPVMTzC",
+                decoded.toBase58(),
+                "the P2SH vector decodes to its script-hash form");
+        assertEquals(
+                Script.ScriptType.P2SH,
+                decoded.getOutputScriptType(),
+                "and it is a script address");
     }
 
     /**
@@ -70,8 +79,13 @@ class CashAddressTest {
         String legacyAddress = legacy(canonical).toBase58();
 
         assertEquals(
-                legacyAddress, legacy("qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a").toBase58());
-        assertEquals(legacyAddress, legacy(canonical.toUpperCase(Locale.ROOT)).toBase58());
+                legacyAddress,
+                legacy("qpm2qsznhks23z7629mms6s4cwef74vcwvy22gdx6a").toBase58(),
+                "a prefixless address is accepted");
+        assertEquals(
+                legacyAddress,
+                legacy(canonical.toUpperCase(Locale.ROOT)).toBase58(),
+                "an upper-case spelling names the same key");
     }
 
     /** A checksum that does not verify is not an address. */
@@ -107,9 +121,10 @@ class CashAddressTest {
     /** Only BCH declares a CashAddr spelling; every other coin has none. */
     @Test
     void prefixIsDeclaredForBchOnly() {
-        assertEquals("bitcoincash", CompiledCoinSupplement.cashAddrPrefix("BCH"));
-        assertEquals("", CompiledCoinSupplement.cashAddrPrefix("LTC"));
-        assertEquals("", CompiledCoinSupplement.cashAddrPrefix("BLOCK"));
+        assertEquals(
+                "bitcoincash", CompiledCoinSupplement.cashAddrPrefix("BCH"), "BCH declares one");
+        assertEquals("", CompiledCoinSupplement.cashAddrPrefix("LTC"), "LTC declares none");
+        assertEquals("", CompiledCoinSupplement.cashAddrPrefix("BLOCK"), "BLOCK declares none");
     }
 
     /**
@@ -124,8 +139,11 @@ class CashAddressTest {
         Address fromCashAddr = Utility.parseAddress(params(), "BCH", cashAddr);
         Address fromLegacy = Utility.parseAddress(params(), "BCH", legacyAddress);
 
-        assertEquals(fromLegacy, fromCashAddr);
-        assertEquals(legacyAddress, ((LegacyAddress) fromCashAddr).toBase58());
+        assertEquals(fromLegacy, fromCashAddr, "both spellings decode to the same address");
+        assertEquals(
+                legacyAddress,
+                ((LegacyAddress) fromCashAddr).toBase58(),
+                "and to the legacy spelling");
     }
 
     /** A different key is a different address, whichever spelling is used. */
@@ -135,7 +153,7 @@ class CashAddressTest {
         Address second =
                 Utility.parseAddress(params(), "BCH", "1BhE14f5z2Gyb8PVmtHChPjpk64YUDmakK");
 
-        assertNotEquals(first, second);
+        assertNotEquals(first, second, "two different keys are two different addresses");
     }
 
     /** A coin without a CashAddr HRP does not accept the spelling. */
@@ -143,6 +161,7 @@ class CashAddressTest {
     void coinWithoutCashAddrPrefixRejectsTheSpelling() {
         assertNull(
                 Utility.parseAddress(
-                        params(), "LTC", "bitcoincash:qrnpanqz45mmudmvs9mfzjnc64tfpk9ggsurdxwm85"));
+                        params(), "LTC", "bitcoincash:qrnpanqz45mmudmvs9mfzjnc64tfpk9ggsurdxwm85"),
+                "a coin with no CashAddr prefix refuses the spelling");
     }
 }

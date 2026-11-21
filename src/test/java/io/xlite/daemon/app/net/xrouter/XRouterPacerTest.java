@@ -95,7 +95,7 @@ class XRouterPacerTest {
 
         List<Long> ordered = new ArrayList<>(slots);
         Collections.sort(ordered);
-        assertEquals(senders, ordered.size());
+        assertEquals(senders, ordered.size(), "every sender landed a slot");
         for (int i = 1; i < ordered.size(); i++) {
             assertTrue(
                     ordered.get(i) - ordered.get(i - 1) >= 100,
@@ -133,7 +133,7 @@ class XRouterPacerTest {
                         XRouterConfiguration.UNDECLARED_CLIENT_REQUEST_LIMIT,
                         clock::millis);
 
-        assertEquals(first, second);
+        assertEquals(first, second, "an undeclared limit leaves the second send immediate");
         assertTrue(clock.sleeps.isEmpty(), "a node that declared no limit is not paced");
     }
 
@@ -141,7 +141,8 @@ class XRouterPacerTest {
     void aWalletCommandIsKeyedTheWayTheNodeKeysIt() {
         XRouterPacer.Key key = XRouterPacer.of("xrGetBlockCount", Map.of("currency", "BLOCK"));
 
-        assertEquals("BLOCK::xrGetBlockCount", key.fq());
+        assertEquals(
+                "BLOCK::xrGetBlockCount", key.fq(), "currency and command, as the node keys it");
         assertNull(key.plugin(), "a wallet command is not a plugin call");
     }
 
@@ -149,12 +150,15 @@ class XRouterPacerTest {
     void aPluginCallIsKeyedByNameAndCarriesTheNameForResolution() {
         XRouterPacer.Key key = XRouterPacer.of("xrService", Map.of("command", "adapter"));
 
-        assertEquals("xrs::adapter", key.fq());
-        assertEquals("adapter", key.plugin());
+        assertEquals("xrs::adapter", key.fq(), "a plugin call is keyed by the plugin name");
+        assertEquals("adapter", key.plugin(), "and keeps the name for resolution");
     }
 
     @Test
     void aCommandWithNoCurrencyOrPluginIsKeyedOnItsOwnName() {
-        assertEquals("xrGetConfig", XRouterPacer.of("xrGetConfig", Map.of("addr", "self")).fq());
+        assertEquals(
+                "xrGetConfig",
+                XRouterPacer.of("xrGetConfig", Map.of("addr", "self")).fq(),
+                "a call with neither currency nor plugin is keyed on its own name");
     }
 }

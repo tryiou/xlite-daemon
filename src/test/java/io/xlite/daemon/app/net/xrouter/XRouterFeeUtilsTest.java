@@ -52,7 +52,10 @@ class XRouterFeeUtilsTest {
 
     @Test
     void aCommandWithNoSectionAndNoMainFeeIsFree() {
-        assertEquals(0.0, feeFor("[Main]\nhost=sn.example.org\n", "xrGetBlockCount", "BLOCK"));
+        assertEquals(
+                0.0,
+                feeFor("[Main]\nhost=sn.example.org\n", "xrGetBlockCount", "BLOCK"),
+                "a node that declares no fee charges nothing");
     }
 
     @Test
@@ -62,7 +65,8 @@ class XRouterFeeUtilsTest {
                 feeFor(
                         "[Main]\nhost=sn.example.org\n\n[xrGetBlockCount]\nfee=0.001\n",
                         "xrGetBlockCount",
-                        "BLOCK"));
+                        "BLOCK"),
+                "the command section's fee is used");
     }
 
     @Test
@@ -81,7 +85,8 @@ class XRouterFeeUtilsTest {
                         fee=0.01
                         """,
                         "xrGetBlockCount",
-                        "BLOCK"));
+                        "BLOCK"),
+                "the coin section outranks the bare command section");
     }
 
     @Test
@@ -103,14 +108,16 @@ class XRouterFeeUtilsTest {
                         fee=0.05
                         """,
                         "xrGetBlockCount",
-                        "BLOCK"));
+                        "BLOCK"),
+                "the fully qualified section is the most specific");
     }
 
     @Test
     void mainFeeAppliesWhenNoCommandSectionExists() {
         assertEquals(
                 0.02,
-                feeFor("[Main]\nhost=sn.example.org\nfee=0.02\n", "xrGetBlockCount", "BLOCK"));
+                feeFor("[Main]\nhost=sn.example.org\nfee=0.02\n", "xrGetBlockCount", "BLOCK"),
+                "the main fee is the fallback");
     }
 
     @Test
@@ -119,7 +126,10 @@ class XRouterFeeUtilsTest {
                 peerWithPlugins("[Main]\nhost=sn.example.org\nfee=0.02\n", "adapter", "fee=0.5\n");
         XRouterConfiguration config = peer.getxRouterConfiguration();
 
-        assertEquals(0.5, XRouterFeeUtils.resolveFee(peer, config, "xrService", "adapter"));
+        assertEquals(
+                0.5,
+                XRouterFeeUtils.resolveFee(peer, config, "xrService", "adapter"),
+                "the plugin's own fee outranks the main fee");
     }
 
     @Test
@@ -131,7 +141,10 @@ class XRouterFeeUtilsTest {
                         "parameters=string\n");
         XRouterConfiguration config = peer.getxRouterConfiguration();
 
-        assertEquals(0.02, XRouterFeeUtils.resolveFee(peer, config, "xrService", "adapter"));
+        assertEquals(
+                0.02,
+                XRouterFeeUtils.resolveFee(peer, config, "xrService", "adapter"),
+                "a plugin that declares no fee is charged the main fee");
     }
 
     @Test
@@ -149,7 +162,8 @@ class XRouterFeeUtilsTest {
                                         fee=0
                                         """)),
                         "xrGetBlockCount",
-                        "BLOCK"));
+                        "BLOCK"),
+                "a declared fee of zero is free, not a missing entry");
     }
 
     @Test
@@ -157,7 +171,8 @@ class XRouterFeeUtilsTest {
         assertEquals(
                 "nohash;nofee",
                 XRouterFeeUtils.getXRouterFeeTx(
-                        peerWith(parsed("[Main]\nhost=sn.example.org\n")), "xrService", "adapter"));
+                        peerWith(parsed("[Main]\nhost=sn.example.org\n")), "xrService", "adapter"),
+                "a command with no entry is free");
     }
 
     @Test
@@ -174,7 +189,8 @@ class XRouterFeeUtilsTest {
                         "adapter", "parameters=string\n");
         plugin.parsePluginConfig();
 
-        assertEquals(OptionalDouble.empty(), plugin.declaredFee());
+        assertEquals(
+                OptionalDouble.empty(), plugin.declaredFee(), "a plugin with no fee declares none");
     }
 
     @Test
@@ -183,6 +199,9 @@ class XRouterFeeUtilsTest {
                 new XRouterConfiguration.XRouterPluginConfiguration("adapter", "fee=abc\n");
         plugin.parsePluginConfig();
 
-        assertEquals(OptionalDouble.empty(), plugin.declaredFee());
+        assertEquals(
+                OptionalDouble.empty(),
+                plugin.declaredFee(),
+                "an unparseable fee is no fee, not a zero one");
     }
 }

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.net.CoinInstance;
 import io.xlite.daemon.app.net.CoinTicker;
@@ -29,10 +30,11 @@ class IssuedCountRecoveryTest extends TestHelper {
         commonSetup();
 
         coinInstance = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coinInstance);
+        assertNotNull(coinInstance, "the blocknet wallet is available");
         char[] pw = getPassword().toCharArray();
         try {
-            assertNull(coinInstance.init(pw, getMnemonic(), false));
+            assertNull(
+                    coinInstance.init(pw, getMnemonic(), false), "the fixture wallet initialises");
         } finally {
             Arrays.fill(pw, '\0');
         }
@@ -100,15 +102,15 @@ class IssuedCountRecoveryTest extends TestHelper {
     void theHighestUsedReceiveIndexPlusOneWins() {
         IssuedCountRecovery recovery = recovery(new FakeClient(used(9), 10, null));
 
-        assertEquals(10, recovery.recover(2));
-        assertTrue(recovery.wasComplete());
+        assertEquals(10, recovery.recover(2), "the highest used index plus one wins");
+        assertTrue(recovery.wasComplete(), "a used address was found");
     }
 
     @Test
     void theLocalCountIsNeverLowered() {
         IssuedCountRecovery recovery = recovery(new FakeClient(used(1), 2, null));
 
-        assertEquals(876, recovery.recover(876));
+        assertEquals(876, recovery.recover(876), "a local count above the chain is kept");
     }
 
     @Test
@@ -116,10 +118,16 @@ class IssuedCountRecoveryTest extends TestHelper {
         FakeClient client = new FakeClient(used(null, 1500), 2000, null);
         IssuedCountRecovery recovery = recovery(client);
 
-        assertEquals(1501, recovery.recover(0));
-        assertTrue(recovery.wasComplete());
-        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP, client.askedGaps.get(0));
-        assertEquals(IssuedCountRecovery.DEFAULT_SCAN_GAP * 2, client.askedGaps.get(1));
+        assertEquals(1501, recovery.recover(0), "the first used index plus one");
+        assertTrue(recovery.wasComplete(), "the scan reached a used address");
+        assertEquals(
+                IssuedCountRecovery.DEFAULT_SCAN_GAP,
+                client.askedGaps.get(0),
+                "the first window is the default gap");
+        assertEquals(
+                IssuedCountRecovery.DEFAULT_SCAN_GAP * 2,
+                client.askedGaps.get(1),
+                "and it doubles when nothing is found");
     }
 
     @Test
@@ -127,20 +135,22 @@ class IssuedCountRecoveryTest extends TestHelper {
         FakeClient client = new FakeClient(used((Integer) null), 0, null);
         IssuedCountRecovery recovery = recovery(client);
 
-        assertEquals(0, recovery.recover(0));
-        assertFalse(recovery.wasComplete());
-        assertEquals(5, client.askedGaps.size());
+        assertEquals(0, recovery.recover(0), "nothing was found, so nothing is derived");
+        assertFalse(recovery.wasComplete(), "a scan that found nothing is not complete");
+        assertEquals(
+                5, client.askedGaps.size(), "the scan stops after the capped number of windows");
         assertEquals(
                 IssuedCountRecovery.MAX_SCAN_GAP,
-                client.askedGaps.get(client.askedGaps.size() - 1));
+                client.askedGaps.get(client.askedGaps.size() - 1),
+                "and the last window is capped");
     }
 
     @Test
     void aLocalCountIsTrustedWhenNoUsedAddressIsFound() {
         IssuedCountRecovery recovery = recovery(new FakeClient(used((Integer) null), 0, null));
 
-        assertEquals(7, recovery.recover(7));
-        assertTrue(recovery.wasComplete());
+        assertEquals(7, recovery.recover(7), "with no used address the local count stands");
+        assertTrue(recovery.wasComplete(), "a complete scan that found nothing is still complete");
     }
 
     @Test
@@ -150,8 +160,8 @@ class IssuedCountRecoveryTest extends TestHelper {
 
         recovery.recover(5_000);
 
-        assertEquals(1, client.askedGaps.size());
-        assertEquals(5_001, client.askedGaps.get(0));
+        assertEquals(1, client.askedGaps.size(), "only one window is asked for");
+        assertEquals(5_001, client.askedGaps.get(0), "the local count sets the window size");
     }
 
     @Test
@@ -159,7 +169,7 @@ class IssuedCountRecoveryTest extends TestHelper {
         IssuedCountRecovery recovery =
                 recovery(new FakeClient(used(0), 0, new XCloudException(0, 0, "refused", null)));
 
-        assertEquals(12, recovery.recover(12));
-        assertFalse(recovery.wasComplete());
+        assertEquals(12, recovery.recover(12), "a provider failure keeps the local count");
+        assertFalse(recovery.wasComplete(), "and the recovery is not complete");
     }
 }

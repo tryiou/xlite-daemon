@@ -39,8 +39,8 @@ class ProviderProbeSyncTest {
     void aSyncedIndexIsReady() throws Exception {
         ProviderProbe probe = probe(true);
         try {
-            assertEquals(ProviderStatus.READY, probe.status());
-            assertTrue(probe.isReady());
+            assertEquals(ProviderStatus.READY, probe.status(), "a synced index is ready");
+            assertTrue(probe.isReady(), "and reports itself usable");
         } finally {
             probe.close();
         }
@@ -61,7 +61,7 @@ class ProviderProbeSyncTest {
         try {
             probe.start();
             awaitStatus(probe, ProviderStatus.THROTTLED);
-            assertFalse(probe.isReady());
+            assertFalse(probe.isReady(), "a throttled probe is not ready");
         } finally {
             probe.close();
         }
@@ -73,15 +73,15 @@ class ProviderProbeSyncTest {
         while (probe.status() != expected && System.currentTimeMillis() < deadline) {
             Thread.sleep(10);
         }
-        assertEquals(expected, probe.status());
+        assertEquals(expected, probe.status(), "the probe settled on the awaited status");
     }
 
     @Test
     void aCatchingUpIndexIsNotReady() throws Exception {
         ProviderProbe probe = probe(false);
         try {
-            assertEquals(ProviderStatus.SYNCING, probe.status());
-            assertFalse(probe.isReady());
+            assertEquals(ProviderStatus.SYNCING, probe.status(), "a catching-up index is syncing");
+            assertFalse(probe.isReady(), "and is not ready");
         } finally {
             probe.close();
         }

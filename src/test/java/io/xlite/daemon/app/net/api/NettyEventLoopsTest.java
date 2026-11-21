@@ -47,9 +47,9 @@ public class NettyEventLoopsTest {
         EventLoopGroup first = NettyEventLoops.shared();
         EventLoopGroup second = NettyEventLoops.shared();
 
-        assertNotNull(first);
+        assertNotNull(first, "the shared group exists");
         assertSame(first, second, "every listener must borrow the same group");
-        assertFalse(first.isShuttingDown());
+        assertFalse(first.isShuttingDown(), "and it is live");
     }
 
     @Test
@@ -68,15 +68,15 @@ public class NettyEventLoopsTest {
             retiring.deinit();
             retiring.join(5000);
 
-            assertFalse(retiring.isAlive());
-            assertTrue(sibling.isAlive());
+            assertFalse(retiring.isAlive(), "the retired listener is gone");
+            assertTrue(sibling.isAlive(), "its sibling is still running");
             assertFalse(
                     group.isShuttingDown(),
                     "retiring one listener must not retire the shared group");
             // The sibling must still accept connections on its own socket.
             try (Socket probe = new Socket()) {
                 probe.connect(Loopback.socket(sibling.port()), 2000);
-                assertTrue(probe.isConnected());
+                assertTrue(probe.isConnected(), "the sibling still accepts connections");
             }
         } finally {
             sibling.deinit();
@@ -127,19 +127,20 @@ public class NettyEventLoopsTest {
         EventLoopGroup before = NettyEventLoops.shared();
 
         Future<?> termination = NettyEventLoops.shutdown(0, 2000);
-        assertNotNull(termination);
+        assertNotNull(termination, "shutdown hands back a termination future");
         termination.awaitUninterruptibly(5000);
 
-        assertTrue(before.isShuttingDown());
+        assertTrue(before.isShuttingDown(), "the old group is shutting down");
         assertTrue(before.isTerminated(), "shutdown must terminate every worker");
 
         EventLoopGroup after = NettyEventLoops.shared();
         assertNotSame(before, after, "the holder must recreate after shutdown");
-        assertFalse(after.isShuttingDown());
+        assertFalse(after.isShuttingDown(), "the fresh group is live");
 
         // Leave the process in the state the rest of the suite expects: a
         // live, usable group.
         NettyEventLoops.shutdown(0, 2000).awaitUninterruptibly(5000);
-        assertFalse(NettyEventLoops.shared().isShuttingDown());
+        assertFalse(
+                NettyEventLoops.shared().isShuttingDown(), "the suite is left with a live group");
     }
 }

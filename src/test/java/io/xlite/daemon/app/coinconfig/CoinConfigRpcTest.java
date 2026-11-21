@@ -79,8 +79,11 @@ public class CoinConfigRpcTest {
     public void testNotLoadedReturnsMinusOne(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         JsonObject resp = call("getCoins", new JsonArray());
-        assertEquals(-1, resp.getAsJsonObject("error").get("code").getAsInt());
-        assertTrue(resp.get("result").isJsonNull());
+        assertEquals(
+                -1,
+                resp.getAsJsonObject("error").get("code").getAsInt(),
+                "an unloaded registry answers -1");
+        assertTrue(resp.get("result").isJsonNull(), "and carries no result");
     }
 
     @Test
@@ -137,15 +140,19 @@ public class CoinConfigRpcTest {
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray a = call("listCoins", new JsonArray()).getAsJsonArray("result");
         JsonArray b = call("getCoins", new JsonArray()).getAsJsonArray("result");
-        assertEquals(a.toString(), b.toString());
+        assertEquals(a.toString(), b.toString(), "the alias answers exactly the same rows");
     }
 
     @Test
     public void testCaseInsensitive(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
-        assertTrue(call("GETCOINS", new JsonArray()).get("error").isJsonNull());
-        assertTrue(call("ListCoins", new JsonArray()).get("error").isJsonNull());
+        assertTrue(
+                call("GETCOINS", new JsonArray()).get("error").isJsonNull(),
+                "an upper-case method name is accepted");
+        assertTrue(
+                call("ListCoins", new JsonArray()).get("error").isJsonNull(),
+                "and a mixed-case one");
     }
 
     @Test
@@ -154,8 +161,14 @@ public class CoinConfigRpcTest {
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray p = new JsonArray();
         p.add("extra");
-        assertEquals(-1, call("getCoins", p).getAsJsonObject("error").get("code").getAsInt());
-        assertEquals(-1, call("getCoins", null).getAsJsonObject("error").get("code").getAsInt());
+        assertEquals(
+                -1,
+                call("getCoins", p).getAsJsonObject("error").get("code").getAsInt(),
+                "a parameter is refused");
+        assertEquals(
+                -1,
+                call("getCoins", null).getAsJsonObject("error").get("code").getAsInt(),
+                "and so is a null parameter list");
     }
 
     private static void assertFullDto(JsonObject coin) {
@@ -176,7 +189,7 @@ public class CoinConfigRpcTest {
             assertTrue(coin.has(key), "missing " + key);
         }
         if (!coin.get("dustAmount").isJsonNull()) {
-            assertTrue(coin.get("dustAmount").getAsLong() >= 0);
+            assertTrue(coin.get("dustAmount").getAsLong() >= 0, "a dust floor is never negative");
         }
     }
 

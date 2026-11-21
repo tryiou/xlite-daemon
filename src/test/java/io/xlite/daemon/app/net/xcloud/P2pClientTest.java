@@ -115,9 +115,10 @@ class P2pClientTest {
         FakeCommands commands = new FakeCommands();
         commands.answer("4868485");
 
-        assertEquals("4868485", String.valueOf(client(commands, peer()).blockCount()));
-        assertEquals(List.of("xrGetBlockCount"), commands.calls);
-        assertEquals(List.of("BLOCK"), commands.currencies);
+        assertEquals(
+                "4868485", String.valueOf(client(commands, peer()).blockCount()), "block count");
+        assertEquals(List.of("xrGetBlockCount"), commands.calls, "one chain call");
+        assertEquals(List.of("BLOCK"), commands.currencies, "for the wallet's own coin");
     }
 
     @Test
@@ -127,9 +128,9 @@ class P2pClientTest {
 
         String hash = client(commands, peer()).blockHash(0);
 
-        assertEquals("00000000000000000062c1e3d3e0b0", hash);
-        assertEquals(List.of("xrGetBlockHash"), commands.calls);
-        assertEquals(List.of("0"), commands.arguments.get(0));
+        assertEquals("00000000000000000062c1e3d3e0b0", hash, "the hash the node answered");
+        assertEquals(List.of("xrGetBlockHash"), commands.calls, "one chain call");
+        assertEquals(List.of("0"), commands.arguments.get(0), "the height as a string");
     }
 
     @Test
@@ -139,9 +140,10 @@ class P2pClientTest {
 
         JsonElement block = client(commands, peer()).block("aa", 0);
 
-        assertEquals("xrGetBlock", commands.calls.get(0));
-        assertEquals(List.of("aa", "0"), commands.arguments.get(0));
-        assertEquals("aa", block.getAsJsonObject().get("hash").getAsString());
+        assertEquals("xrGetBlock", commands.calls.get(0), "the chain call");
+        assertEquals(List.of("aa", "0"), commands.arguments.get(0), "hash and verbosity");
+        assertEquals(
+                "aa", block.getAsJsonObject().get("hash").getAsString(), "the body is returned");
     }
 
     @Test
@@ -151,8 +153,8 @@ class P2pClientTest {
 
         client(commands, peer()).rawMempool(true);
 
-        assertEquals(List.of("xrGetRawMempool"), commands.calls);
-        assertEquals(List.of("true"), commands.arguments.get(0));
+        assertEquals(List.of("xrGetRawMempool"), commands.calls, "one chain call");
+        assertEquals(List.of("true"), commands.arguments.get(0), "the verbose flag as a string");
     }
 
     @Test
@@ -162,11 +164,12 @@ class P2pClientTest {
 
         List<JsonObject> bodies = client(commands, peer()).transactions(List.of("aa", "cc", "bb"));
 
-        assertEquals(List.of("xrGetTransactions"), commands.calls);
-        assertEquals(List.of("aa", "cc", "bb"), commands.arguments.get(0));
-        assertEquals(2, bodies.size());
-        assertEquals("aa", bodies.get(0).get("txid").getAsString());
-        assertEquals("bb", bodies.get(1).get("txid").getAsString());
+        assertEquals(List.of("xrGetTransactions"), commands.calls, "one call for the whole set");
+        assertEquals(
+                List.of("aa", "cc", "bb"), commands.arguments.get(0), "the txids as asked for");
+        assertEquals(2, bodies.size(), "the error entry is not a body");
+        assertEquals("aa", bodies.get(0).get("txid").getAsString(), "the first body");
+        assertEquals("bb", bodies.get(1).get("txid").getAsString(), "the second body");
     }
 
     @Test
@@ -174,10 +177,10 @@ class P2pClientTest {
         FakeCommands commands = new FakeCommands();
         commands.answer("txid");
 
-        assertEquals("txid", client(commands, peer()).sendTransaction("0100"));
+        assertEquals("txid", client(commands, peer()).sendTransaction("0100"), "the node's answer");
 
-        assertEquals(List.of("xrSendTransaction"), commands.calls);
-        assertEquals(List.of("0100"), commands.arguments.get(0));
+        assertEquals(List.of("xrSendTransaction"), commands.calls, "one chain call");
+        assertEquals(List.of("0100"), commands.arguments.get(0), "the raw transaction");
     }
 
     @Test
@@ -191,16 +194,17 @@ class P2pClientTest {
 
         List<ChainClient.Reply> replies = client(commands, peer()).electrumBatch(calls);
 
-        assertEquals(List.of("adapter"), commands.calls);
-        assertEquals("adapter", commands.currencies.get(0));
+        assertEquals(List.of("adapter"), commands.calls, "one adapter call for the batch");
+        assertEquals("adapter", commands.currencies.get(0), "the adapter service");
         List<?> arguments = commands.arguments.get(0);
-        assertEquals("BLOCK", arguments.get(0));
+        assertEquals("BLOCK", arguments.get(0), "the coin the index serves");
         JsonArray forwarded = JsonParser.parseString((String) arguments.get(1)).getAsJsonArray();
         assertEquals(
                 "blockchain.scripthash.listunspent",
-                forwarded.get(0).getAsJsonObject().get("method").getAsString());
-        assertEquals(1, replies.size());
-        assertTrue(replies.get(0).ok());
+                forwarded.get(0).getAsJsonObject().get("method").getAsString(),
+                "the verb, forwarded untouched");
+        assertEquals(1, replies.size(), "one reply for one call");
+        assertTrue(replies.get(0).ok(), "and it succeeded");
     }
 
     @Test
@@ -218,7 +222,7 @@ class P2pClientTest {
 
         assertTrue(replies.get(0).ok(), "the first item answered");
         assertTrue(replies.get(1).error() != null, "the second item carries its own refusal");
-        assertEquals(-32600, replies.get(1).error().code());
+        assertEquals(-32600, replies.get(1).error().code(), "the refusal's own code");
     }
 
     @Test
@@ -229,7 +233,8 @@ class P2pClientTest {
         JsonElement answer =
                 client(commands, peer()).electrum("blockchain.headers.subscribe", new JsonArray());
 
-        assertEquals(42, answer.getAsJsonObject().get("height").getAsInt());
+        assertEquals(
+                42, answer.getAsJsonObject().get("height").getAsInt(), "the result is unwrapped");
     }
 
     @Test
@@ -240,8 +245,12 @@ class P2pClientTest {
         XCloudException error =
                 assertThrows(XCloudException.class, () -> client(commands, peer()).blockCount());
 
-        assertTrue(error.getMessage().contains("xrGetBlockCount"));
-        assertTrue(error.getMessage().contains("no reply"));
+        assertTrue(
+                error.getMessage().contains("xrGetBlockCount"),
+                "the failure names the command, got: " + error.getMessage());
+        assertTrue(
+                error.getMessage().contains("no reply"),
+                "and carries the node's reason, got: " + error.getMessage());
     }
 
     @Test
@@ -253,8 +262,10 @@ class P2pClientTest {
         XCloudException error =
                 assertThrows(XCloudException.class, () -> client(commands, peer()).blockCount());
 
-        assertEquals(-1, error.code());
-        assertTrue(error.getMessage().contains("No connector"));
+        assertEquals(-1, error.code(), "the node's own code");
+        assertTrue(
+                error.getMessage().contains("No connector"),
+                "the node's message is carried, got: " + error.getMessage());
     }
 
     @Test
@@ -264,7 +275,9 @@ class P2pClientTest {
                         XCloudException.class,
                         () -> new P2pClient("BLOCK", () -> null, () -> null).blockCount());
 
-        assertTrue(error.getMessage().contains("no XRouter connection"));
+        assertTrue(
+                error.getMessage().contains("no XRouter connection"),
+                "an unlocked wallet with no connection says so, got: " + error.getMessage());
     }
 
     @Test
@@ -274,13 +287,16 @@ class P2pClientTest {
                         XCloudException.class,
                         () -> new P2pClient("BLOCK", P2pClientTest::peer, () -> null).blockCount());
 
-        assertTrue(error.getMessage().contains("not unlocked"));
+        assertTrue(
+                error.getMessage().contains("not unlocked"),
+                "a wallet with no signer says so, got: " + error.getMessage());
     }
 
     @Test
     void anUnconnectedProviderDescribesItselfWithoutAnEndpoint() {
         assertEquals(
                 "p2p:BLOCK (no connection)",
-                new P2pClient("BLOCK", () -> null, () -> null).describe());
+                new P2pClient("BLOCK", () -> null, () -> null).describe(),
+                "an unconnected provider still describes itself");
     }
 }

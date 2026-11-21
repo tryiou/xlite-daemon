@@ -57,8 +57,12 @@ class CoinConfigDivisorTest {
         cfgs.put("BLOCK", config("BLOCK", "Blocknet", EIGHT_DECIMAL));
         CoinConfigRegistry.loadForTest(cfgs);
 
-        assertEquals(SIX_DECIMAL, CoinConfigRegistry.get("PIVX").coinFactor());
-        assertEquals(EIGHT_DECIMAL, CoinConfigRegistry.get("BLOCK").coinFactor());
+        assertEquals(
+                SIX_DECIMAL, CoinConfigRegistry.get("PIVX").coinFactor(), "PIVX uses six decimals");
+        assertEquals(
+                EIGHT_DECIMAL,
+                CoinConfigRegistry.get("BLOCK").coinFactor(),
+                "BLOCK uses eight decimals");
     }
 
     @Test

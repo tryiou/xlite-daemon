@@ -48,7 +48,8 @@ class AppTest {
     void testResolve_EnvOverrideWinsOnLinux() {
         assertEquals(
                 "/tmp/xlite-sandbox/data",
-                App.resolveUserConfigDir("/tmp/xlite-sandbox/data", "Linux", USER_HOME, APPDATA));
+                App.resolveUserConfigDir("/tmp/xlite-sandbox/data", "Linux", USER_HOME, APPDATA),
+                "the env override is used verbatim on linux");
     }
 
     @Test
@@ -59,7 +60,8 @@ class AppTest {
         assertEquals(
                 expected.getPath(),
                 App.resolveUserConfigDir(
-                        "/tmp/xlite-sandbox/data", "Windows 11", USER_HOME, APPDATA));
+                        "/tmp/xlite-sandbox/data", "Windows 11", USER_HOME, APPDATA),
+                "the env override is used verbatim on windows");
     }
 
     @Test
@@ -68,7 +70,8 @@ class AppTest {
         File expected = new File("/tmp/xlite-sandbox/data").getAbsoluteFile();
         assertEquals(
                 expected.getPath(),
-                App.resolveUserConfigDir("/tmp/xlite-sandbox/data", "Mac OS X", USER_HOME, null));
+                App.resolveUserConfigDir("/tmp/xlite-sandbox/data", "Mac OS X", USER_HOME, null),
+                "the env override is used verbatim on mac");
     }
 
     @Test
@@ -77,12 +80,16 @@ class AppTest {
         for (String blank : new String[] {null, "", "   "}) {
             assertEquals(
                     USER_HOME + File.separator + ".config",
-                    App.resolveUserConfigDir(blank, "Linux", USER_HOME, APPDATA));
+                    App.resolveUserConfigDir(blank, "Linux", USER_HOME, APPDATA),
+                    "a blank override falls back to the linux default");
             assertEquals(
-                    APPDATA, App.resolveUserConfigDir(blank, "Windows 11", USER_HOME, APPDATA));
+                    APPDATA,
+                    App.resolveUserConfigDir(blank, "Windows 11", USER_HOME, APPDATA),
+                    "a blank override falls back to the windows default");
             assertEquals(
                     USER_HOME + File.separator + "Library" + File.separator + "Application Support",
-                    App.resolveUserConfigDir(blank, "Mac OS X", USER_HOME, null));
+                    App.resolveUserConfigDir(blank, "Mac OS X", USER_HOME, null),
+                    "a blank override falls back to the mac default");
         }
     }
 
@@ -91,7 +98,8 @@ class AppTest {
     void testResolve_UnknownOsFallsBackToDotConfig() {
         assertEquals(
                 USER_HOME + File.separator + ".config",
-                App.resolveUserConfigDir(null, "sunos", USER_HOME, APPDATA));
+                App.resolveUserConfigDir(null, "sunos", USER_HOME, APPDATA),
+                "an unknown os name falls back to the linux default");
     }
 
     @Test
@@ -101,7 +109,8 @@ class AppTest {
         assertEquals(
                 expected.getPath(),
                 App.resolveUserConfigDir(
-                        "  /tmp/xlite-sandbox/data  ", "Linux", USER_HOME, APPDATA));
+                        "  /tmp/xlite-sandbox/data  ", "Linux", USER_HOME, APPDATA),
+                "a padded override is trimmed before use");
     }
 
     @Test

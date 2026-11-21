@@ -61,8 +61,11 @@ class XRouterConfigurationTest {
 
         config.parseConfig();
 
-        assertEquals("sn.example.org", config.getHost());
-        assertEquals(List.of("BLOCK", "LTC"), config.getSupportedWallets());
+        assertEquals("sn.example.org", config.getHost(), "the host is trimmed");
+        assertEquals(
+                List.of("BLOCK", "LTC"),
+                config.getSupportedWallets(),
+                "the wallet tokens are trimmed and the empty one dropped");
     }
 
     @Test
@@ -73,7 +76,7 @@ class XRouterConfigurationTest {
 
         config.parseConfig();
 
-        assertEquals("a\tb", config.getFeeAddress());
+        assertEquals("a\tb", config.getFeeAddress(), "the escape stays literal inside the value");
     }
 
     @Test
@@ -91,8 +94,8 @@ class XRouterConfigurationTest {
 
         config.parseConfig();
 
-        assertTrue(config.getSupportedWallets().isEmpty());
-        assertEquals(0.0, config.commandFee("xrGetBlockCount", "BLOCK"));
+        assertTrue(config.getSupportedWallets().isEmpty(), "no wallets are declared");
+        assertEquals(0.0, config.commandFee("xrGetBlockCount", "BLOCK"), "and no fee is charged");
     }
 
     @Test
@@ -110,7 +113,7 @@ class XRouterConfigurationTest {
 
         config.parseConfig();
 
-        assertEquals(50, config.getClientRequestLimit());
+        assertEquals(50, config.getClientRequestLimit(), "the published spacing is read");
     }
 
     @Test
@@ -134,7 +137,7 @@ class XRouterConfigurationTest {
 
         plugin.parsePluginConfig();
 
-        assertEquals(200, plugin.getClientRequestLimit());
+        assertEquals(200, plugin.getClientRequestLimit(), "the plugin's own spacing outranks main");
     }
 
     @Test

@@ -52,6 +52,9 @@ class XRouterCommandUtilsTest {
 
     @Test
     void anIdTheNodeDoesNotKnowDecodesToInvalid() {
-        assertEquals("xrInvalid", XRouterCommandUtils.commandIdToString(9999));
+        assertEquals(
+                "xrInvalid",
+                XRouterCommandUtils.commandIdToString(9999),
+                "an unknown id decodes to the invalid command");
     }
 }

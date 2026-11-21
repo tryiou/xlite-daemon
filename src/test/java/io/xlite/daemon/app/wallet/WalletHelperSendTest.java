@@ -114,8 +114,8 @@ class WalletHelperSendTest {
         NetworkParameters params = paramsFor("LTC");
         UTXO out =
                 WalletHelper.createTransactionOutput(CoinTicker.LITECOIN, LTC_P2PKH, 0.005, params);
-        assertEquals(LTC_P2PKH, out.getAddress());
-        assertEquals(500_000L, out.getValue());
+        assertEquals(LTC_P2PKH, out.getAddress(), "the litecoin address is kept");
+        assertEquals(500_000L, out.getValue(), "0.005 LTC in base units");
     }
 
     @Test
@@ -124,16 +124,16 @@ class WalletHelperSendTest {
         UTXO out =
                 WalletHelper.createTransactionOutput(
                         CoinTicker.DASHCOIN, DASH_P2PKH, 0.005, params);
-        assertEquals(DASH_P2PKH, out.getAddress());
-        assertEquals(500_000L, out.getValue());
+        assertEquals(DASH_P2PKH, out.getAddress(), "the dash address is kept");
+        assertEquals(500_000L, out.getValue(), "0.005 DASH in base units");
     }
 
     @Test
     void testCreateTransactionOutput_PivxP2PKH() {
         NetworkParameters params = paramsFor("PIVX");
         UTXO out = WalletHelper.createTransactionOutput(CoinTicker.PIVX, PIVX_P2PKH, 0.2, params);
-        assertEquals(PIVX_P2PKH, out.getAddress());
-        assertEquals(20_000_000L, out.getValue());
+        assertEquals(PIVX_P2PKH, out.getAddress(), "the pivx address is kept");
+        assertEquals(20_000_000L, out.getValue(), "0.2 PIVX in base units");
     }
 
     @Test
@@ -153,10 +153,11 @@ class WalletHelperSendTest {
         String p2sh = LegacyAddress.fromScriptHash(params, hash).toBase58();
         assertEquals(
                 Script.ScriptType.P2SH,
-                LegacyAddress.fromBase58(params, p2sh).getOutputScriptType());
+                LegacyAddress.fromBase58(params, p2sh).getOutputScriptType(),
+                "the coin's own params parse the P2SH address back");
         UTXO out = WalletHelper.createTransactionOutput(ticker, p2sh, 0.001, params);
-        assertEquals(p2sh, out.getAddress());
-        assertEquals(100_000L, out.getValue());
+        assertEquals(p2sh, out.getAddress(), "the P2SH address is kept");
+        assertEquals(100_000L, out.getValue(), "0.001 in base units");
     }
 
     @Test
@@ -164,8 +165,8 @@ class WalletHelperSendTest {
         NetworkParameters params = paramsFor("BLOCK");
         String p2pkh = LegacyAddress.fromPubKeyHash(params, new byte[20]).toBase58();
         UTXO out = WalletHelper.createTransactionOutput(CoinTicker.BLOCKNET, p2pkh, 0.05, params);
-        assertEquals(p2pkh, out.getAddress());
-        assertEquals(5_000_000L, out.getValue());
+        assertEquals(p2pkh, out.getAddress(), "the blocknet address is kept");
+        assertEquals(5_000_000L, out.getValue(), "0.05 BLOCK in base units");
     }
 
     @Test
@@ -177,7 +178,8 @@ class WalletHelperSendTest {
         UTXO out =
                 WalletHelper.createTransactionOutput(
                         CoinTicker.LITECOIN, LTC_P2PKH, 0.00050001, params);
-        assertEquals(50_001L, out.getValue());
+        assertEquals(
+                50_001L, out.getValue(), "a double just below the value still rounds to nearest");
     }
 
     @Test
@@ -216,7 +218,7 @@ class WalletHelperSendTest {
                 ConfigurableNetworkParameters.from(
                         CoinConfigRegistry.get(CoinTickerUtils.tickerToString(CoinTicker.VERGE)));
         UTXO out = WalletHelper.createTransactionOutput(CoinTicker.VERGE, XVG_P2PKH, 0.1, params);
-        assertEquals(XVG_P2PKH, out.getAddress());
-        assertEquals(100_000L, out.getValue());
+        assertEquals(XVG_P2PKH, out.getAddress(), "the verge address is kept");
+        assertEquals(100_000L, out.getValue(), "0.1 of a 6-decimal coin is 100000 base units");
     }
 }

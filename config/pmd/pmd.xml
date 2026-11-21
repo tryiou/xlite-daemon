@@ -116,7 +116,6 @@
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           UnitTestAssertionsShouldIncludeMessage     858
            AvoidUsingHardCodedIP                       54
            LooseCoupling                               37
            JUnit5TestShouldBePackagePrivate            34
@@ -139,7 +138,6 @@
          ======================================================== -->
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
-        <exclude name="UnitTestAssertionsShouldIncludeMessage"/>
         <exclude name="AvoidUsingHardCodedIP"/>
         <exclude name="LooseCoupling"/>
         <exclude name="JUnit5TestShouldBePackagePrivate"/>

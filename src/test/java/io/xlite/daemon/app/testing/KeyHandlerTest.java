@@ -89,7 +89,10 @@ public class KeyHandlerTest {
     @Test
     @Order(1)
     void testPasswordStrengthTooShort() {
-        assertEquals(SCORE_TOO_SHORT, KeyHandler.calculatePasswordStrength("short".toCharArray()));
+        assertEquals(
+                SCORE_TOO_SHORT,
+                KeyHandler.calculatePasswordStrength("short".toCharArray()),
+                "a five-character password is too short to score");
     }
 
     @Test
@@ -98,7 +101,8 @@ public class KeyHandlerTest {
         // 1 (8-9 chars) + 2 (lowercase) = 3
         assertEquals(
                 SCORE_EIGHT_LOWERCASE_ONLY,
-                KeyHandler.calculatePasswordStrength("eightchr".toCharArray()));
+                KeyHandler.calculatePasswordStrength("eightchr".toCharArray()),
+                "eight lowercase characters score length plus lowercase");
     }
 
     @Test
@@ -117,7 +121,8 @@ public class KeyHandlerTest {
         // 2 (10+ chars) + 2 (digit) + 2 (lowercase) = 6
         assertEquals(
                 SCORE_TEN_LOWER_DIGIT,
-                KeyHandler.calculatePasswordStrength("tenchars12".toCharArray()));
+                KeyHandler.calculatePasswordStrength("tenchars12".toCharArray()),
+                "ten characters with a digit and lowercase score three bonuses");
     }
 
     @Test
@@ -125,7 +130,8 @@ public class KeyHandlerTest {
     void testPasswordStrengthAllCriteria() {
         assertEquals(
                 SCORE_ALL_CRITERIA,
-                KeyHandler.calculatePasswordStrength("StrongPass123!".toCharArray()));
+                KeyHandler.calculatePasswordStrength("StrongPass123!".toCharArray()),
+                "a password meeting every criterion scores the maximum");
     }
 
     // =========================================================================
@@ -136,9 +142,9 @@ public class KeyHandlerTest {
     @Order(6)
     void testMnemonicFromStringNormal() {
         List<String> result = KeyHandler.getMnemonicFromString(TEST_MNEMONIC);
-        assertEquals(12, result.size());
-        assertEquals("one", result.get(0));
-        assertEquals("burst", result.get(11));
+        assertEquals(12, result.size(), "the fixture mnemonic has twelve words");
+        assertEquals("one", result.get(0), "first word");
+        assertEquals("burst", result.get(11), "last word");
     }
 
     @Test
@@ -146,8 +152,8 @@ public class KeyHandlerTest {
     void testMnemonicFromStringExtraWhitespace() {
         // Leading, trailing, and double spaces must all be collapsed.
         List<String> result = KeyHandler.getMnemonicFromString("  one  two  three  ");
-        assertEquals(3, result.size());
-        assertEquals("one", result.get(0));
+        assertEquals(3, result.size(), "the extra whitespace does not add words");
+        assertEquals("one", result.get(0), "the first word is unchanged");
     }
 
     // =========================================================================
@@ -210,13 +216,15 @@ public class KeyHandlerTest {
         char[] importPass = TEST_PASSPHRASE.toCharArray();
         char[] readPass = TEST_PASSPHRASE.toCharArray();
         try {
-            assertTrue(KeyHandler.importFromMnemonic(TEST_MNEMONIC_LIST, importPass));
+            assertTrue(
+                    KeyHandler.importFromMnemonic(TEST_MNEMONIC_LIST, importPass),
+                    "the fixture mnemonic imports");
 
             List<String> seed = KeyHandler.getBaseSeed(readPass);
             assertNotNull(seed, "Seed must be recoverable with the correct passphrase");
-            assertEquals(12, seed.size());
-            assertEquals("one", seed.get(0));
-            assertEquals("burst", seed.get(11));
+            assertEquals(12, seed.size(), "the mnemonic's twelve words come back");
+            assertEquals("one", seed.get(0), "first word");
+            assertEquals("burst", seed.get(11), "last word");
         } finally {
             Arrays.fill(importPass, '\0');
             Arrays.fill(readPass, '\0');
@@ -269,7 +277,7 @@ public class KeyHandlerTest {
 
             assertTrue(testBackupDir.exists(), "Backups directory must be created");
             File[] backups = testBackupDir.listFiles();
-            assertNotNull(backups);
+            assertNotNull(backups, "the backup directory is listable");
             assertTrue(
                     backups.length > 0,
                     "At least one backup file must exist after a second import");
@@ -291,7 +299,7 @@ public class KeyHandlerTest {
         try {
             List<String> seed = KeyHandler.getBaseSeed(passphrase);
             assertNotNull(seed, "Legacy wallet must be decryptable with the correct passphrase");
-            assertEquals(12, seed.size());
+            assertEquals(12, seed.size(), "the legacy wallet's twelve words come back");
         } finally {
             Arrays.fill(passphrase, '\0');
         }
@@ -323,8 +331,8 @@ public class KeyHandlerTest {
         char[] passphrase = TEST_PASSPHRASE.toCharArray();
         try {
             List<String> seed = KeyHandler.getBaseSeed(passphrase);
-            assertNotNull(seed);
-            assertEquals(12, seed.size());
+            assertNotNull(seed, "the legacy wallet decrypts before migration");
+            assertEquals(12, seed.size(), "the legacy wallet's twelve words come back");
         } finally {
             Arrays.fill(passphrase, '\0');
         }
@@ -334,7 +342,7 @@ public class KeyHandlerTest {
         File dataDir = new File(ConfigHelper.getLocalDataDirectory());
         File[] legacyBackups =
                 dataDir.listFiles((dir, name) -> name.startsWith("key-backup-legacy-"));
-        assertNotNull(legacyBackups);
+        assertNotNull(legacyBackups, "the data directory is listable");
         assertTrue(
                 legacyBackups.length > 0,
                 "A timestamped legacy backup must be created during migration");

@@ -12,13 +12,15 @@ class SecureTokensTest {
     void producesUrlSafeBase64WithoutPadding() {
         String token = SecureTokens.urlSafe(24);
 
-        assertTrue(token.matches("[A-Za-z0-9_-]+"), token);
+        assertTrue(
+                token.matches("[A-Za-z0-9_-]+"), "only URL-safe Base64 characters, got: " + token);
         assertEquals(32, token.length(), "24 bytes encode to 32 Base64 characters");
     }
 
     @Test
     void successiveTokensDiffer() {
-        assertNotEquals(SecureTokens.urlSafe(32), SecureTokens.urlSafe(32));
+        assertNotEquals(
+                SecureTokens.urlSafe(32), SecureTokens.urlSafe(32), "two draws must not collide");
     }
 
     @Test

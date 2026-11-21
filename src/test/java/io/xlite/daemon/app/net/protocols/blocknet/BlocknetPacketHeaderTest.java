@@ -27,9 +27,9 @@ class BlocknetPacketHeaderTest {
         BlocknetPacketHeader parsed =
                 new BlocknetPacketHeader(header("version", 70000, new byte[] {1, 2, 3, 4}));
 
-        assertEquals("version", parsed.getCommand());
-        assertEquals(70000, parsed.getLength());
-        assertArrayEquals(new byte[] {1, 2, 3, 4}, parsed.getChecksum());
+        assertEquals("version", parsed.getCommand(), "the command is read");
+        assertEquals(70000, parsed.getLength(), "the length is little-endian");
+        assertArrayEquals(new byte[] {1, 2, 3, 4}, parsed.getChecksum(), "the checksum is read");
     }
 
     @Test
@@ -37,7 +37,7 @@ class BlocknetPacketHeaderTest {
         BlocknetPacketHeader parsed =
                 new BlocknetPacketHeader(header("abcdefghijkl", 1, new byte[] {0, 0, 0, 0}));
 
-        assertEquals("abcdefghijkl", parsed.getCommand());
+        assertEquals("abcdefghijkl", parsed.getCommand(), "twelve bytes fill the field exactly");
     }
 
     @Test
@@ -48,7 +48,8 @@ class BlocknetPacketHeaderTest {
         byte[] read = parsed.getChecksum();
         read[0] = 0;
 
-        assertArrayEquals(source, parsed.getChecksum());
+        assertArrayEquals(
+                source, parsed.getChecksum(), "mutating the copy leaves the field intact");
     }
 
     @Test
@@ -60,7 +61,10 @@ class BlocknetPacketHeaderTest {
         parsed.setChecksum(checksum);
         checksum[0] = 0;
 
-        assertArrayEquals(new byte[] {4, 3, 2, 1}, parsed.getChecksum());
+        assertArrayEquals(
+                new byte[] {4, 3, 2, 1},
+                parsed.getChecksum(),
+                "mutating the caller's array leaves the field intact");
     }
 
     @Test

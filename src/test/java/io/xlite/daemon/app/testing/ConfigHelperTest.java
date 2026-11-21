@@ -40,20 +40,20 @@ class ConfigHelperTest extends TestHelper {
         // We can verify this by checking if the config directory exists and has files
         String localDataDir = ConfigHelper.getLocalDataDirectory();
         File settingsDir = new File(localDataDir, "settings");
-        assertTrue(settingsDir.exists());
+        assertTrue(settingsDir.exists(), "the settings directory is created");
 
         // Check if config file exists by trying to read it
         File configFile = new File(settingsDir, "config-test.json");
-        assertTrue(configFile.exists());
+        assertTrue(configFile.exists(), "the coin's config file is created");
     }
 
     @Test
     void testDefaultConfigurationValues() {
-        assertFalse(configHelper.isRpcEnabled());
-        assertEquals("", configHelper.getRpcUsername());
-        assertEquals("", configHelper.getRpcPassword());
-        assertEquals(-1000, configHelper.getRpcPort());
-        assertEquals(0, configHelper.getAddressCount());
+        assertFalse(configHelper.isRpcEnabled(), "a fresh config leaves rpc off");
+        assertEquals("", configHelper.getRpcUsername(), "username");
+        assertEquals("", configHelper.getRpcPassword(), "password");
+        assertEquals(-1000, configHelper.getRpcPort(), "an unset port");
+        assertEquals(0, configHelper.getAddressCount(), "an unset address count");
     }
 
     @Test
@@ -62,7 +62,8 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertTrue(reloadedConfig.isRpcEnabled());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                reloadedConfig.isRpcEnabled(), "rpc stays enabled across a reload");
     }
 
     @Test
@@ -75,8 +76,8 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertEquals(username, reloadedConfig.getRpcUsername());
-        assertEquals(password, reloadedConfig.getRpcPassword());
+        assertEquals(username, reloadedConfig.getRpcUsername(), "username round-trips");
+        assertEquals(password, reloadedConfig.getRpcPassword(), "password round-trips");
     }
 
     @Test
@@ -86,7 +87,7 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertEquals(port, reloadedConfig.getRpcPort());
+        assertEquals(port, reloadedConfig.getRpcPort(), "the port round-trips");
     }
 
     @Test
@@ -96,19 +97,20 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertEquals(addressCount, reloadedConfig.getAddressCount());
+        assertEquals(addressCount, reloadedConfig.getAddressCount(), "the count round-trips");
     }
 
     @Test
     void testValidAuth() {
-        assertFalse(configHelper.validAuth());
+        assertFalse(configHelper.validAuth(), "no credentials yet");
 
         configHelper.setRpcUsername("user");
         configHelper.setRpcPassword("pass");
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertTrue(reloadedConfig.validAuth());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                reloadedConfig.validAuth(), "both credentials are present");
     }
 
     @Test
@@ -118,7 +120,7 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertFalse(reloadedConfig.validAuth());
+        assertFalse(reloadedConfig.validAuth(), "an empty username is not valid auth");
     }
 
     @Test
@@ -128,16 +130,17 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper reloadedConfig = new ConfigHelper("test");
-        assertFalse(reloadedConfig.validAuth());
+        assertFalse(reloadedConfig.validAuth(), "an empty password is not valid auth");
     }
 
     @Test
     void testConfigDirectoryCreation() {
         String localDataDir = ConfigHelper.getLocalDataDirectory();
-        assertNotNull(localDataDir);
+        assertNotNull(localDataDir, "the data directory resolved");
 
         File settingsDir = new File(localDataDir, "settings");
-        assertTrue(settingsDir.exists() || settingsDir.mkdirs());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                settingsDir.exists() || settingsDir.mkdirs(), "the settings directory is usable");
     }
 
     @Test
@@ -147,8 +150,9 @@ class ConfigHelperTest extends TestHelper {
         configHelper.writeConfig();
 
         ConfigHelper newConfig = new ConfigHelper("test");
-        assertTrue(newConfig.isRpcEnabled());
-        assertEquals(100, newConfig.getAddressCount());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                newConfig.isRpcEnabled(), "rpc stays enabled across a reload");
+        assertEquals(100, newConfig.getAddressCount(), "the address count round-trips");
     }
 
     @Test
@@ -176,11 +180,12 @@ class ConfigHelperTest extends TestHelper {
 
         ConfigHelper loadedConfig = new ConfigHelper("test");
 
-        assertTrue(loadedConfig.isRpcEnabled());
-        assertEquals("testuser", loadedConfig.getRpcUsername());
-        assertEquals("testpass", loadedConfig.getRpcPassword());
-        assertEquals(9000, loadedConfig.getRpcPort());
-        assertEquals(25, loadedConfig.getAddressCount());
+        org.junit.jupiter.api.Assertions.assertTrue(
+                loadedConfig.isRpcEnabled(), "rpc enabled as the file said");
+        assertEquals("testuser", loadedConfig.getRpcUsername(), "username");
+        assertEquals("testpass", loadedConfig.getRpcPassword(), "password");
+        assertEquals(9000, loadedConfig.getRpcPort(), "port");
+        assertEquals(25, loadedConfig.getAddressCount(), "address count");
     }
 
     @Test
@@ -198,21 +203,22 @@ class ConfigHelperTest extends TestHelper {
         ConfigHelper loaded = new ConfigHelper("test");
         String rewritten = Files.readString(configFile.toPath());
 
-        assertFalse(rewritten.contains("feeperbyte"));
-        assertFalse(rewritten.contains("mintxfee"));
-        assertTrue(loaded.isRpcEnabled());
-        assertEquals("u", loaded.getRpcUsername());
-        assertEquals("p", loaded.getRpcPassword());
-        assertEquals(9001, loaded.getRpcPort());
-        assertEquals(7, loaded.getAddressCount());
+        assertFalse(rewritten.contains("feeperbyte"), "the legacy fee key was dropped");
+        assertFalse(rewritten.contains("mintxfee"), "the legacy min-fee key was dropped");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                loaded.isRpcEnabled(), "the rest of the settings survived");
+        assertEquals("u", loaded.getRpcUsername(), "username");
+        assertEquals("p", loaded.getRpcPassword(), "password");
+        assertEquals(9001, loaded.getRpcPort(), "port");
+        assertEquals(7, loaded.getAddressCount(), "address count");
     }
 
     @Test
     void testMasterAndBlockAlwaysEnabled() throws IOException {
         ConfigHelper master = new ConfigHelper(ConfigHelper.MASTER_TICKER);
         ConfigHelper block = new ConfigHelper("BLOCK");
-        assertTrue(master.isRpcEnabled());
-        assertTrue(block.isRpcEnabled());
+        assertTrue(master.isRpcEnabled(), "the master endpoint is always enabled");
+        assertTrue(block.isRpcEnabled(), "and so is blocknet");
 
         File settingsDir = new File(ConfigHelper.getLocalDataDirectory(), "settings");
         File masterFile = new File(settingsDir, "config-master.json");
@@ -220,10 +226,17 @@ class ConfigHelperTest extends TestHelper {
         Files.writeString(masterFile.toPath(), "{\"rpcEnabled\":false}");
         Files.writeString(blockFile.toPath(), "{\"rpcEnabled\":false}");
 
-        assertTrue(new ConfigHelper(ConfigHelper.MASTER_TICKER).isRpcEnabled());
-        assertTrue(new ConfigHelper("BLOCK").isRpcEnabled());
-        assertTrue(Files.readString(masterFile.toPath()).contains("\"rpcEnabled\": true"));
-        assertTrue(Files.readString(blockFile.toPath()).contains("\"rpcEnabled\": true"));
+        org.junit.jupiter.api.Assertions.assertTrue(
+                new ConfigHelper(ConfigHelper.MASTER_TICKER).isRpcEnabled(),
+                "a stored false cannot disable the master endpoint");
+        org.junit.jupiter.api.Assertions.assertTrue(
+                new ConfigHelper("BLOCK").isRpcEnabled(), "a stored false cannot disable blocknet");
+        assertTrue(
+                Files.readString(masterFile.toPath()).contains("\"rpcEnabled\": true"),
+                "the master config is rewritten as enabled");
+        assertTrue(
+                Files.readString(blockFile.toPath()).contains("\"rpcEnabled\": true"),
+                "and so is the block config");
     }
 
     @Test
@@ -244,7 +257,8 @@ class ConfigHelperTest extends TestHelper {
             // Act: trigger migration via getLocalDataDirectory
             String returned = ConfigHelper.getLocalDataDirectory();
             org.junit.jupiter.api.Assertions.assertTrue(
-                    returned.endsWith("xlite-daemon" + File.separator));
+                    returned.endsWith("xlite-daemon" + File.separator),
+                    "the resolved data dir names the new home, got: " + returned);
 
             // Assert: legacy content migrated to new location
             Path migratedFile = newDir.resolve("settings").resolve("config-legacy.json");
@@ -253,7 +267,9 @@ class ConfigHelperTest extends TestHelper {
             org.junit.jupiter.api.Assertions.assertTrue(
                     Files.exists(migratedFile), "legacy file must be migrated to new dir");
             assertEquals(
-                    content, new String(Files.readAllBytes(migratedFile), StandardCharsets.UTF_8));
+                    content,
+                    new String(Files.readAllBytes(migratedFile), StandardCharsets.UTF_8),
+                    "the legacy bytes were carried over unchanged");
             org.junit.jupiter.api.Assertions.assertFalse(
                     Files.exists(oldDir), "old CloudChains dir must be moved (not remain)");
         } finally {
@@ -287,7 +303,8 @@ class ConfigHelperTest extends TestHelper {
                     Files.exists(mergedFile), "disjoint legacy file must be merged into new dir");
             assertEquals(
                     "{\"a\":1}",
-                    new String(Files.readAllBytes(mergedFile), StandardCharsets.UTF_8));
+                    new String(Files.readAllBytes(mergedFile), StandardCharsets.UTF_8),
+                    "the merged file keeps its own bytes");
             org.junit.jupiter.api.Assertions.assertTrue(
                     Files.exists(newFile), "existing new file must be kept");
             org.junit.jupiter.api.Assertions.assertFalse(
@@ -327,7 +344,9 @@ class ConfigHelperTest extends TestHelper {
             org.junit.jupiter.api.Assertions.assertTrue(
                     Files.exists(resumed), "interrupted migration must resume and complete");
             assertEquals(
-                    "{\"b\":2}", new String(Files.readAllBytes(resumed), StandardCharsets.UTF_8));
+                    "{\"b\":2}",
+                    new String(Files.readAllBytes(resumed), StandardCharsets.UTF_8),
+                    "the resumed file carries the legacy bytes");
             org.junit.jupiter.api.Assertions.assertFalse(
                     Files.exists(oldDir), "legacy dir must be archived after resume");
         } finally {
@@ -420,7 +439,8 @@ class ConfigHelperTest extends TestHelper {
             assertThrows(IllegalStateException.class, ConfigHelper::getLocalDataDirectory);
             // Nothing was archived over or deleted, and the refused merge
             // copied nothing: the legacy source is intact for manual recovery.
-            org.junit.jupiter.api.Assertions.assertTrue(Files.exists(oldDir));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    Files.exists(oldDir), "the legacy source is left intact for recovery");
             org.junit.jupiter.api.Assertions.assertFalse(
                     Files.exists(newDir.resolve("settings").resolve("config-old.json")),
                     "refusal must leave the live dir untouched");
@@ -452,9 +472,12 @@ class ConfigHelperTest extends TestHelper {
                     Files.exists(staging.resolve("junk.tmp")),
                     "stale staging content must not leak into the data dir");
             Path migrated = newDir.resolve("settings").resolve("config-a.json");
-            org.junit.jupiter.api.Assertions.assertTrue(Files.exists(migrated));
+            org.junit.jupiter.api.Assertions.assertTrue(
+                    Files.exists(migrated), "the source file was migrated after the redo");
             assertEquals(
-                    "{\"a\":1}", new String(Files.readAllBytes(migrated), StandardCharsets.UTF_8));
+                    "{\"a\":1}",
+                    new String(Files.readAllBytes(migrated), StandardCharsets.UTF_8),
+                    "the migrated file carries the legacy bytes");
             org.junit.jupiter.api.Assertions.assertFalse(
                     Files.exists(oldDir), "legacy dir must be archived after redo");
         } finally {

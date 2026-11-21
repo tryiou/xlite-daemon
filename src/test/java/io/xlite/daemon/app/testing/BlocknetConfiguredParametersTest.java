@@ -132,7 +132,10 @@ class BlocknetConfiguredParametersTest extends TestHelper {
 
         // One class serves every coin, so a fix to it reaches Blocknet too and
         // no per-coin class can drift out of step with the configuration.
-        assertEquals(ConfigurableNetworkParameters.class, params.getClass());
+        assertEquals(
+                ConfigurableNetworkParameters.class,
+                params.getClass(),
+                "blocknet uses the config-driven parameter class");
         assertEquals(
                 ADDRESS_PREFIX, params.getAddressHeader(), "address prefix from configuration");
         assertEquals(P2SH_PREFIX, params.getP2SHHeader(), "p2sh prefix from configuration");
@@ -246,7 +249,10 @@ class BlocknetConfiguredParametersTest extends TestHelper {
             // Falling back to in-code constants would hide a missing coin, so
             // the failure has to be reported rather than papered over.
             assertNotNull(err, "a coin with no configuration must not start");
-            assertEquals(CoinInstance.CoinError.CoinErrorCode.UNSUPPORTEDCOIN, err.getCode());
+            assertEquals(
+                    CoinInstance.CoinError.CoinErrorCode.UNSUPPORTEDCOIN,
+                    err.getCode(),
+                    "the failure is an unsupported-coin error");
         } finally {
             Arrays.fill(pw, '\0');
         }

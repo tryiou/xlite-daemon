@@ -56,8 +56,8 @@ class CoinConfigSourceLocalTest {
     @Test
     void testConfEntriesExposeFullRawMap() {
         CoinConfig ltc = ltcConfig();
-        assertEquals("Litecoin", ltc.getConfEntries().get("Title"));
-        assertTrue(ltc.getConfEntries().containsKey("TxVersion"));
+        assertEquals("Litecoin", ltc.getConfEntries().get("Title"), "the raw Title entry");
+        assertTrue(ltc.getConfEntries().containsKey("TxVersion"), "the raw map keeps TxVersion");
     }
 
     @Test
@@ -97,10 +97,10 @@ class CoinConfigSourceLocalTest {
                 TxVersion=1
                 """);
         Map<String, CoinConfig> all = new CoinConfigSource(dir.toString()).loadAll();
-        assertEquals(2, all.size());
-        assertTrue(all.containsKey("LTC"));
-        assertTrue(all.containsKey("BLOCK"));
-        assertEquals(10L, all.get("LTC").feePerByte());
+        assertEquals(2, all.size(), "both manifest entries load");
+        assertTrue(all.containsKey("LTC"), "LTC is one of them");
+        assertTrue(all.containsKey("BLOCK"), "BLOCK is the other");
+        assertEquals(10L, all.get("LTC").feePerByte(), "LTC's configured fee");
     }
 
     @Test
@@ -109,7 +109,9 @@ class CoinConfigSourceLocalTest {
                 new CoinConfigSource(
                         Paths.get("..", "no-such-bcf-dir").toAbsolutePath().normalize().toString());
         IllegalStateException e = assertThrows(IllegalStateException.class, bad::loadAll);
-        assertTrue(e.getMessage().contains("Cannot read"));
+        assertTrue(
+                e.getMessage().contains("Cannot read"),
+                "the failure says the source could not be read, got: " + e.getMessage());
     }
 
     @Test
@@ -125,7 +127,9 @@ class CoinConfigSourceLocalTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> new CoinConfigSource(dir.toString()).loadAll());
-        assertTrue(e.getMessage().contains("has no [LTC] section"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("has no [LTC] section"),
+                "the failure names the missing section, got: " + e.getMessage());
     }
 
     @Test
@@ -138,9 +142,9 @@ class CoinConfigSourceLocalTest {
         Files.writeString(dir.resolve("xbridge-confs").resolve("a.conf"), "[LTC]\nK=V1\n");
         Files.writeString(dir.resolve("xbridge-confs").resolve("b.conf"), "[LTC]\nK=V2\n");
         Map<String, CoinConfig> all = new CoinConfigSource(dir.toString()).loadAll();
-        assertEquals(1, all.size());
-        assertEquals("B", all.get("LTC").getBlockchain());
-        assertEquals("V2", all.get("LTC").getConfEntries().get("K"));
+        assertEquals(1, all.size(), "one entry survives the duplicate");
+        assertEquals("B", all.get("LTC").getBlockchain(), "the last entry's blockchain wins");
+        assertEquals("V2", all.get("LTC").getConfEntries().get("K"), "and its conf body wins");
     }
 
     @Test
@@ -150,8 +154,12 @@ class CoinConfigSourceLocalTest {
                 assertThrows(
                         IllegalStateException.class,
                         () -> new CoinConfigSource(dir.toString()).loadAll());
-        assertTrue(e.getMessage().startsWith("manifest:"), e.getMessage());
-        assertTrue(e.getMessage().contains("contracts"), e.getMessage());
+        assertTrue(
+                e.getMessage().startsWith("manifest:"),
+                "the failure names the manifest, got: " + e.getMessage());
+        assertTrue(
+                e.getMessage().contains("contracts"),
+                "and the expected shape, got: " + e.getMessage());
     }
 
     @Test
@@ -175,6 +183,7 @@ class CoinConfigSourceLocalTest {
                 TxVersion=1
                 """);
         Map<String, CoinConfig> all = new CoinConfigSource(dir.toString()).loadAll();
-        assertEquals(30, all.get("DOGE").addressPrefix());
+        assertEquals(
+                30, all.get("DOGE").addressPrefix(), "the wrapped manifest's entry still loads");
     }
 }

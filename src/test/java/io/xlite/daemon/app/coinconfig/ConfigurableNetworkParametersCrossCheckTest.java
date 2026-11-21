@@ -83,8 +83,8 @@ class ConfigurableNetworkParametersCrossCheckTest {
                 HDKeyDerivation.deriveChildKey(
                         HDKeyDerivation.createMasterPrivateKey(seed), new ChildNumber(0, true));
 
-        assertTrue(key.serializePubB58(params).startsWith("xpub"));
-        assertTrue(key.serializePrivB58(params).startsWith("xprv"));
+        assertTrue(key.serializePubB58(params).startsWith("xpub"), "a public key is an xpub");
+        assertTrue(key.serializePrivB58(params).startsWith("xprv"), "a private key is an xprv");
     }
 
     @Test
@@ -108,12 +108,12 @@ class ConfigurableNetworkParametersCrossCheckTest {
                                 .port(2222)
                                 .build());
 
-        assertEquals(11L, WalletHelper.getFeePerByte(a));
-        assertEquals(22L, WalletHelper.getMinTxFee(a));
-        assertEquals(33L, WalletHelper.getFeePerByte(b));
-        assertEquals(44L, WalletHelper.getMinTxFee(b));
-        assertEquals(30, a.getAddressHeader());
-        assertEquals(60, b.getAddressHeader());
+        assertEquals(11L, WalletHelper.getFeePerByte(a), "a's fee per byte");
+        assertEquals(22L, WalletHelper.getMinTxFee(a), "a's minimum fee");
+        assertEquals(33L, WalletHelper.getFeePerByte(b), "b's fee per byte");
+        assertEquals(44L, WalletHelper.getMinTxFee(b), "b's minimum fee");
+        assertEquals(30, a.getAddressHeader(), "a's address header");
+        assertEquals(60, b.getAddressHeader(), "b's address header");
         // The supply ceiling is deliberately not asserted here. It is derived
         // from the supplement's supply, not from the configuration, so it is
         // neither configuration data nor something a config-driven test should
@@ -340,8 +340,12 @@ class ConfigurableNetworkParametersCrossCheckTest {
         IllegalStateException e =
                 assertThrows(
                         IllegalStateException.class, () -> ConfigurableNetworkParameters.from(bad));
-        assertTrue(e.getMessage().contains("coin config rejected"), e.getMessage());
-        assertTrue(e.getMessage().contains("out of byte range"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("coin config rejected"),
+                "the failure says the config was rejected, got: " + e.getMessage());
+        assertTrue(
+                e.getMessage().contains("out of byte range"),
+                "and names the offending value, got: " + e.getMessage());
     }
 
     @Test

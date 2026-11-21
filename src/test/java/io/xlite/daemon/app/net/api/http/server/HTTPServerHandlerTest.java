@@ -153,9 +153,14 @@ class HTTPServerHandlerTest {
                         HttpMethod.POST,
                         "/",
                         "{\"method\":\"historystatus\",\"params\":[]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
+        assertEquals(
+                HttpResponseStatus.OK,
+                response.status(),
+                "a local method must answer while the provider is down");
         JsonObject result = envelopeOf(response).getAsJsonObject("result");
-        assertFalse(result.get("native").getAsBoolean());
+        assertFalse(
+                result.get("native").getAsBoolean(),
+                "the answer is the daemon's own, not a provider's");
     }
 
     @Test
@@ -166,8 +171,11 @@ class HTTPServerHandlerTest {
                         HttpMethod.POST,
                         "/",
                         "{\"method\":\"listunspent\",\"params\":[]}");
-        assertEquals(HttpResponseStatus.SERVICE_UNAVAILABLE, response.status());
-        assertEquals(-1112, errorCode(response));
+        assertEquals(
+                HttpResponseStatus.SERVICE_UNAVAILABLE,
+                response.status(),
+                "chain data must answer 503 while the provider is down");
+        assertEquals(-1112, errorCode(response), "and the code must say why");
     }
 
     @Test
@@ -178,86 +186,88 @@ class HTTPServerHandlerTest {
                         HttpMethod.POST,
                         "/",
                         "{\"method\":\"nosuchmethod\",\"params\":[]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-32601, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "unknown method is an RPC error");
+        assertEquals(-32601, errorCode(response), "method not found, not a bad request");
     }
 
     @Test
     void gettxoutDoesNotNestAnUpstreamEnvelope() {
         FullHttpResponse response =
                 post("{\"method\":\"gettxout\",\"params\":[\"" + TXID + "\",0]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
+        assertEquals(HttpResponseStatus.OK, response.status(), "the call itself succeeded");
         JsonObject envelope = envelopeOf(response);
         assertTrue(envelope.get("result").isJsonNull(), "the upstream failure leaked into result");
-        assertEquals(-5, errorCode(response));
+        assertEquals(-5, errorCode(response), "the upstream error is reported as the error");
     }
 
     @Test
     void testBadHexDecodeReturns1007Envelope() {
         FullHttpResponse response =
                 post("{\"method\":\"decoderawtransaction\",\"params\":[\"zz\"]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1007, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "a bad hex string is an RPC error");
+        assertEquals(-1007, errorCode(response), "bad hex decode");
     }
 
     @Test
     void testGetBlockHashStringHeightReturnsMinusOneEnvelope() {
         FullHttpResponse response = post("{\"method\":\"getblockhash\",\"params\":[\"abc\"]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "a bad height is an RPC error");
+        assertEquals(-1, errorCode(response), "the height did not parse");
     }
 
     @Test
     void testGetTxOutSwappedTypesReturnsMinusOneEnvelope() {
         FullHttpResponse response =
                 post("{\"method\":\"gettxout\",\"params\":[0,\"" + TXID + "\"]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "swapped types are an RPC error");
+        assertEquals(-1, errorCode(response), "the txid was not a string");
     }
 
     @Test
     void testCreateRawTransactionStringParamsReturnsMinusOneEnvelope() {
         FullHttpResponse response =
                 post("{\"method\":\"createrawtransaction\",\"params\":[\"[{}]\",\"{}\"]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "string params are an RPC error");
+        assertEquals(-1, errorCode(response), "the params did not parse");
     }
 
     @Test
     void testMissingParamsTreatedAsEmpty() {
         FullHttpResponse response = post("{\"method\":\"ping\"}");
-        assertEquals(HttpResponseStatus.OK, response.status());
+        assertEquals(HttpResponseStatus.OK, response.status(), "a call without params is served");
         JsonObject envelope = envelopeOf(response);
-        assertEquals(1, envelope.get("result").getAsInt());
-        assertTrue(envelope.get("error").isJsonNull());
+        assertEquals(1, envelope.get("result").getAsInt(), "ping answers 1");
+        assertTrue(envelope.get("error").isJsonNull(), "and carries no error");
     }
 
     @Test
     void testNullParamsTreatedAsEmpty() {
         FullHttpResponse response = post("{\"method\":\"ping\",\"params\":null}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(1, envelopeOf(response).get("result").getAsInt());
+        assertEquals(HttpResponseStatus.OK, response.status(), "null params are served");
+        assertEquals(1, envelopeOf(response).get("result").getAsInt(), "ping answers 1");
     }
 
     @Test
     void testNonArrayParamsReturns1001Envelope() {
         FullHttpResponse response = post("{\"method\":\"ping\",\"params\":\"foo\"}");
-        assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
-        assertEquals(-1001, errorCode(response));
+        assertEquals(
+                HttpResponseStatus.BAD_REQUEST, response.status(), "params that are not an array");
+        assertEquals(-1001, errorCode(response), "and the code says the params were rejected");
     }
 
     @Test
     void testMissingMethodReturns1001Envelope() {
         FullHttpResponse response = post("{\"params\":[]}");
-        assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
-        assertEquals(-1001, errorCode(response));
+        assertEquals(
+                HttpResponseStatus.BAD_REQUEST, response.status(), "a call with no method at all");
+        assertEquals(-1001, errorCode(response), "and the code says the request was rejected");
     }
 
     @Test
     void testUnknownMethodReturns32601Envelope() {
         FullHttpResponse response = post("{\"method\":\"nosuchmethod\",\"params\":[]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-32601, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "unknown method is an RPC error");
+        assertEquals(-32601, errorCode(response), "method not found");
     }
 
     /**
@@ -315,14 +325,15 @@ class HTTPServerHandlerTest {
                                 "sendtransaction",
                                 "signmessage",
                                 "verifymessage")),
-                listed);
+                listed,
+                "help must list exactly the methods the dispatcher serves");
     }
 
     @Test
     void testInvalidJsonReturns1001Envelope() {
         FullHttpResponse response = post("this is not json");
-        assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
-        assertEquals(-1001, errorCode(response));
+        assertEquals(HttpResponseStatus.BAD_REQUEST, response.status(), "a body that is not JSON");
+        assertEquals(-1001, errorCode(response), "and the code says the request was rejected");
     }
 
     /**
@@ -336,7 +347,10 @@ class HTTPServerHandlerTest {
         List<LogRecord> records =
                 captureLogs(() -> {
                     FullHttpResponse response = post(body);
-                    assertEquals(HttpResponseStatus.BAD_REQUEST, response.status());
+                    assertEquals(
+                            HttpResponseStatus.BAD_REQUEST,
+                            response.status(),
+                            "a truncated body is rejected");
                 });
         assertFalse(records.isEmpty(), "no log record was captured");
         assertFalse(
@@ -378,15 +392,16 @@ class HTTPServerHandlerTest {
     @Test
     void testValidateAddressObjectParamReturnsMinusOneEnvelope() {
         FullHttpResponse response = post("{\"method\":\"validateaddress\",\"params\":[{}]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1, errorCode(response));
+        assertEquals(
+                HttpResponseStatus.OK, response.status(), "an object argument is an RPC error");
+        assertEquals(-1, errorCode(response), "the address was not a string");
     }
 
     @Test
     void testGetNewAddressExtraParamsReturnsMinusOneEnvelope() {
         FullHttpResponse response = post("{\"method\":\"getnewaddress\",\"params\":[\"x\",\"y\"]}");
-        assertEquals(HttpResponseStatus.OK, response.status());
-        assertEquals(-1, errorCode(response));
+        assertEquals(HttpResponseStatus.OK, response.status(), "extra arguments are an RPC error");
+        assertEquals(-1, errorCode(response), "the call takes no arguments");
     }
 
     private static final Map<String, String> BASE_PARAMS =

@@ -81,10 +81,10 @@ class CoinConfigSourceRemoteTest {
         CoinConfigSource src = new CoinConfigSource(BASE);
         src.setRemoteFetch(stub);
         Map<String, CoinConfig> all = src.loadAll();
-        assertEquals(2, all.size());
-        assertTrue(all.containsKey("LTC"));
-        assertTrue(all.containsKey("DOGE"));
-        assertEquals("litecoin--v0.21.1", all.get("LTC").getVerId());
+        assertEquals(2, all.size(), "only the supported tickers load");
+        assertTrue(all.containsKey("LTC"), "LTC is supported");
+        assertTrue(all.containsKey("DOGE"), "DOGE is supported");
+        assertEquals("litecoin--v0.21.1", all.get("LTC").getVerId(), "LTC's version id");
         for (String url : stub.calls) {
             assertFalse(url.contains("fake--v1.conf"), "FAKE must never be fetched: " + url);
             assertFalse(url.contains("part--v1.conf"), "PART must never be fetched: " + url);
@@ -101,7 +101,9 @@ class CoinConfigSourceRemoteTest {
         CoinConfigSource src = new CoinConfigSource(BASE);
         src.setRemoteFetch(stub);
         IllegalStateException e = assertThrows(IllegalStateException.class, src::loadAll);
-        assertTrue(e.getMessage().contains("no loadable entries"));
+        assertTrue(
+                e.getMessage().contains("no loadable entries"),
+                "the failure says why nothing loaded, got: " + e.getMessage());
         assertEquals(1, stub.calls.size(), "only the manifest is fetched, got " + stub.calls);
     }
 
@@ -186,11 +188,13 @@ class CoinConfigSourceRemoteTest {
         stub.bodies.put(BASE + "/xbridge-confs/litecoin--v1.conf", LTC_CONF_V1);
         stub.bodies.put(BASE + "/xbridge-confs/doge--v1.conf", DOGE_CONF);
         Map<String, CoinConfig> all = cachedSource(root, manifest, confs, stub).loadAll();
-        assertEquals(2, all.size());
-        assertEquals(10L, all.get("LTC").feePerByte());
-        assertEquals(1000L, all.get("DOGE").minTxFee());
+        assertEquals(2, all.size(), "both cached configs load");
+        assertEquals(10L, all.get("LTC").feePerByte(), "LTC's cached fee");
+        assertEquals(1000L, all.get("DOGE").minTxFee(), "DOGE's cached minimum fee");
         assertEquals(1, stub.calls.size(), "only the manifest is fetched, got " + stub.calls);
-        assertTrue(stub.calls.get(0).endsWith("manifest-latest.json"));
+        assertTrue(
+                stub.calls.get(0).endsWith("manifest-latest.json"),
+                "the one call is the manifest, got: " + stub.calls.get(0));
     }
 
     @Test
@@ -230,8 +234,8 @@ class CoinConfigSourceRemoteTest {
         StubFetch stub = new StubFetch();
         stub.bodies.put(BASE + "/manifest-latest.json", newManifest);
         Map<String, CoinConfig> all = cachedSource(root, oldManifest, oldConfs, stub).loadAll();
-        assertEquals(1, all.size());
-        assertTrue(all.containsKey("LTC"));
+        assertEquals(1, all.size(), "only the bumped coin loads");
+        assertTrue(all.containsKey("LTC"), "and it is the one whose version changed");
         for (String url : stub.calls) {
             assertFalse(url.contains("doge--v1.conf"), "removed ticker must never be fetched");
         }
@@ -288,7 +292,7 @@ class CoinConfigSourceRemoteTest {
         second.setRemoteFetch(jittered);
         Map<String, CoinConfig> a = first.loadAll();
         Map<String, CoinConfig> b = second.loadAll();
-        assertEquals(11, a.size());
+        assertEquals(11, a.size(), "every supported ticker loaded");
         assertEquals(a, b, "parallel fetch must be deterministic across runs");
         assertEquals(
                 new ArrayList<>(a.keySet()),
@@ -376,14 +380,17 @@ class CoinConfigSourceRemoteTest {
         src.setRemoteFetch(stub);
         src.setCache(cache);
         IllegalStateException e = assertThrows(IllegalStateException.class, src::loadAll);
-        assertTrue(e.getMessage().contains("no loadable entries"), e.getMessage());
+        assertTrue(
+                e.getMessage().contains("no loadable entries"),
+                "the failure says why nothing loaded, got: " + e.getMessage());
         assertEquals(
                 oldManifest,
                 cache.cachedManifest().orElseThrow(AssertionError::new),
                 "failed load must leave the last-good manifest for fallback");
         assertEquals(
                 LTC_CONF_V1,
-                cache.cachedConf("litecoin--v1.conf").orElseThrow(AssertionError::new));
+                cache.cachedConf("litecoin--v1.conf").orElseThrow(AssertionError::new),
+                "and the last-good conf for fallback");
     }
 
     @Test
@@ -399,12 +406,12 @@ class CoinConfigSourceRemoteTest {
         CoinConfigSource first = new CoinConfigSource(BASE);
         first.setRemoteFetch(stub);
         first.setCache(CoinConfigCache.forSource(root, BASE));
-        assertEquals(1, first.loadAll().size());
+        assertEquals(1, first.loadAll().size(), "the first source loads its one conf");
         int callsAfterFirst = stub.calls.size();
         CoinConfigSource second = new CoinConfigSource(base2);
         second.setRemoteFetch(stub);
         second.setCache(CoinConfigCache.forSource(root, base2));
-        assertEquals(1, second.loadAll().size());
+        assertEquals(1, second.loadAll().size(), "the second source loads its one conf");
         assertEquals(
                 callsAfterFirst + 2,
                 stub.calls.size(),

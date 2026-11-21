@@ -1,5 +1,7 @@
 package io.xlite.daemon.app.testing;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -176,18 +178,20 @@ public abstract class TestHelper {
     /** Cleans up test data and resets CoinInstance state. */
     protected static void clean() {
         CoinInstance.getCoinInstances().clear();
-        assertTrue(deleteDir(new File(ConfigHelper.getLocalDataDirectory())));
+        assertTrue(
+                deleteDir(new File(ConfigHelper.getLocalDataDirectory())),
+                "the test data directory must be removed");
         String base =
                 ConfigHelper.getConfigDir() == null || ConfigHelper.getConfigDir().trim().isEmpty()
                         ? App.getUserConfigDir()
                         : ConfigHelper.getConfigDir();
         File migrationLock = new File(base, ConfigHelper.MIGRATION_LOCK_FILE);
         if (migrationLock.exists()) {
-            assertTrue(migrationLock.delete());
+            assertTrue(migrationLock.delete(), "a leftover migration lock must be removed");
         }
         File staging = new File(base, ConfigHelper.MIGRATION_STAGING_NAME);
         if (staging.exists()) {
-            assertTrue(deleteDir(staging));
+            assertTrue(deleteDir(staging), "a leftover staging directory must be removed");
         }
     }
 
@@ -222,18 +226,5 @@ public abstract class TestHelper {
     protected static boolean noDups(List<String> list) {
         HashSet<String> set = new HashSet<>(list);
         return list.size() == set.size();
-    }
-
-    /**
-     * Asserts that a condition is true. This is a simple assertion method to avoid importing JUnit
-     * in the helper.
-     *
-     * @param condition The condition to assert
-     * @throws AssertionError if the condition is false
-     */
-    protected static void assertTrue(boolean condition) {
-        if (!condition) {
-            throw new AssertionError("Expected true but was false");
-        }
     }
 }

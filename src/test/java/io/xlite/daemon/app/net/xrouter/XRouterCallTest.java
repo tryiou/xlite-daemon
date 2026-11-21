@@ -124,7 +124,7 @@ class XRouterCallTest {
 
         String reply = new XRouterCall(peer.peer(), 5).exchange(request("uuid-1"));
 
-        assertEquals("4110826", reply);
+        assertEquals("4110826", reply, "the reply body is handed back");
         assertEquals(0, peer.listenerCount(), "the listener must be removed after the reply");
     }
 
@@ -149,7 +149,9 @@ class XRouterCallTest {
                         XRouterException.class,
                         () -> new XRouterCall(peer.peer(), 5).exchange(request("uuid-1")));
 
-        assertTrue(error.getMessage().contains("empty reply"));
+        assertTrue(
+                error.getMessage().contains("empty reply"),
+                "the failure names the empty reply, got: " + error.getMessage());
     }
 
     /**

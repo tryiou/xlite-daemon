@@ -73,7 +73,10 @@ class ConsoleMenuStartupFlagsTest {
                             "test-password"
                         });
 
-        assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
+        assertEquals(
+                List.of("--password", "test-password"),
+                menu.applyStartupFlags(),
+                "the flag is consumed and the wallet arguments are left alone");
     }
 
     @Test
@@ -93,11 +96,20 @@ class ConsoleMenuStartupFlagsTest {
 
         List<String> walletArguments = menu.applyStartupFlags();
 
-        assertEquals(List.of("--password", "test-password"), walletArguments);
-        assertTrue(DiscoveryService.getInstance().hasFixedProviders());
-        assertEquals(2, DiscoveryService.getInstance().providersFor("BLOCK").size());
-        assertTrue(CoinSelection.isSelected(CoinTicker.BLOCKNET));
-        assertFalse(CoinSelection.isSelected(CoinTicker.BITCOIN));
+        assertEquals(
+                List.of("--password", "test-password"),
+                walletArguments,
+                "the coin flags are consumed, nothing is passed on");
+        assertTrue(
+                DiscoveryService.getInstance().hasFixedProviders(),
+                "the provider flag was applied");
+        assertEquals(
+                2,
+                DiscoveryService.getInstance().providersFor("BLOCK").size(),
+                "both provider URLs are recorded");
+        assertTrue(CoinSelection.isSelected(CoinTicker.BLOCKNET), "the coins flag selects BLOCK");
+        assertFalse(
+                CoinSelection.isSelected(CoinTicker.BITCOIN), "and leaves the other coins alone");
     }
 
     @Test
@@ -112,7 +124,10 @@ class ConsoleMenuStartupFlagsTest {
                             "test-password"
                         });
 
-        assertEquals(List.of("--password", "test-password"), menu.applyStartupFlags());
+        assertEquals(
+                List.of("--password", "test-password"),
+                menu.applyStartupFlags(),
+                "the discovery flags are consumed alongside the provider ones");
     }
 
     @Test
@@ -122,7 +137,10 @@ class ConsoleMenuStartupFlagsTest {
 
         List<String> walletArguments = menu.applyStartupFlags();
 
-        assertEquals(List.of("--password", "test-password"), walletArguments);
+        assertEquals(
+                List.of("--password", "test-password"),
+                walletArguments,
+                "the p2p flag is consumed");
         assertTrue(XCloudTransport.isP2p(), "the flag must reach the transport");
     }
 }

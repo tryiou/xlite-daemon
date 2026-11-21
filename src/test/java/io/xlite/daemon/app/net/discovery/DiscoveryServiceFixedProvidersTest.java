@@ -22,9 +22,15 @@ class DiscoveryServiceFixedProvidersTest {
 
         DiscoveryService.getInstance().setFixedProviders(List.of(endpoint));
 
-        assertTrue(DiscoveryService.getInstance().hasFixedProviders());
-        assertEquals(List.of(endpoint), DiscoveryService.getInstance().providersFor("BLOCK"));
-        assertEquals(List.of(endpoint), DiscoveryService.getInstance().providersFor("DOGE"));
+        assertTrue(DiscoveryService.getInstance().hasFixedProviders(), "the fixed set is in use");
+        assertEquals(
+                List.of(endpoint),
+                DiscoveryService.getInstance().providersFor("BLOCK"),
+                "a fixed endpoint serves every coin");
+        assertEquals(
+                List.of(endpoint),
+                DiscoveryService.getInstance().providersFor("DOGE"),
+                "including one it was not listed for");
     }
 
     @Test
@@ -34,7 +40,10 @@ class DiscoveryServiceFixedProvidersTest {
 
         DiscoveryService.getInstance().setFixedProviders(List.of());
 
-        assertFalse(DiscoveryService.getInstance().hasFixedProviders());
-        assertTrue(DiscoveryService.getInstance().providersFor("BLOCK").isEmpty());
+        assertFalse(
+                DiscoveryService.getInstance().hasFixedProviders(), "discovery is back in charge");
+        assertTrue(
+                DiscoveryService.getInstance().providersFor("BLOCK").isEmpty(),
+                "and no fixed endpoint is served");
     }
 }

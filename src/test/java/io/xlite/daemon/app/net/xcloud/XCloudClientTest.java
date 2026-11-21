@@ -2,7 +2,6 @@ package io.xlite.daemon.app.net.xcloud;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -56,11 +55,11 @@ class XCloudClientTest {
 
         ChainClient.Ping ping = client.ping();
 
-        assertEquals("BLOCK", ping.ticker());
-        assertEquals("genesis-hash", ping.genesis());
-        assertEquals(500, ping.height());
-        assertEquals(498, ping.indexHeight());
-        assertTrue(ping.inSync());
+        assertEquals("BLOCK", ping.ticker(), "the ping names the coin");
+        assertEquals("genesis-hash", ping.genesis(), "genesis comes from server.features");
+        assertEquals(500, ping.height(), "the height comes from the chain call");
+        assertEquals(498, ping.indexHeight(), "the index height comes from the adapter");
+        assertTrue(ping.inSync(), "a two-block lag is in sync");
     }
 
     @Test
@@ -70,7 +69,7 @@ class XCloudClientTest {
                     + "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"height\":900,\"hex\":\"00\"}}]");
         provider.get("/xr/BLOCK/xrgetblockcount", "1000");
 
-        assertFalse(client.ping().inSync());
+        assertFalse(client.ping().inSync(), "a hundred-block lag is out of sync");
     }
 
     @Test
@@ -88,10 +87,10 @@ class XCloudClientTest {
                                 new ChainClient.Call(
                                         "blockchain.scripthash.get_history", args("bb"))));
 
-        assertTrue(replies.get(0).ok());
-        assertEquals(1, replies.get(0).value().getAsJsonArray().size());
-        assertFalse(replies.get(1).ok());
-        assertEquals(-32600, replies.get(1).error().code());
+        assertTrue(replies.get(0).ok(), "the answered item succeeded");
+        assertEquals(1, replies.get(0).value().getAsJsonArray().size(), "and carries its result");
+        assertFalse(replies.get(1).ok(), "the refused item failed");
+        assertEquals(-32600, replies.get(1).error().code(), "with its own error code");
     }
 
     @Test
@@ -106,7 +105,9 @@ class XCloudClientTest {
                                         List.of(
                                                 new ChainClient.Call(
                                                         "server.ping", new JsonArray()))));
-        assertTrue(error.getMessage().contains("Unsupported call"));
+        assertTrue(
+                error.getMessage().contains("Unsupported call"),
+                "the proxy's own message is carried, got: " + error.getMessage());
     }
 
     @Test
@@ -115,8 +116,9 @@ class XCloudClientTest {
 
         client.electrum("server.ping", new JsonArray());
 
-        assertEquals("BLOCK", provider.bridgeBody().get(0).getAsString());
-        assertTrue(provider.bridgeBody().get(1).isJsonArray());
+        assertEquals(
+                "BLOCK", provider.bridgeBody().get(0).getAsString(), "the ticker leads the body");
+        assertTrue(provider.bridgeBody().get(1).isJsonArray(), "and the envelope follows it");
     }
 
     @Test
@@ -127,8 +129,8 @@ class XCloudClientTest {
 
         ChainClient.Used used = client.xpubUsed("xpub-test", 1000);
 
-        assertEquals(3, used.highestUsedIndex());
-        assertEquals(1000, used.derivedCount());
+        assertEquals(3, used.highestUsedIndex(), "the highest used index is read");
+        assertEquals(1000, used.derivedCount(), "the derived count is read");
     }
 
     @Test
@@ -139,8 +141,8 @@ class XCloudClientTest {
 
         List<JsonObject> found = client.transactions(List.of("aa", "bb"));
 
-        assertEquals(1, found.size());
-        assertEquals("aa", found.get(0).get("txid").getAsString());
+        assertEquals(1, found.size(), "the undecodable item is skipped");
+        assertEquals("aa", found.get(0).get("txid").getAsString(), "the decodable one is returned");
     }
 
     @Test
@@ -148,7 +150,7 @@ class XCloudClientTest {
         provider.get("/xr/BLOCK/xrgetblockcount", "{\"error\":{\"code\":-1,\"message\":\"nope\"}}");
 
         XCloudException error = assertThrows(XCloudException.class, () -> client.blockCount());
-        assertEquals(-1, error.code());
+        assertEquals(-1, error.code(), "the chain's own error code is carried");
     }
 
     private static JsonArray args(String value) {
@@ -268,7 +270,7 @@ class XCloudClientTest {
             try {
                 server.close();
             } catch (IOException ignored) {
-                assertNotNull(ignored);
+                // The helper socket may already be closed; that is not a test failure.
             }
             threads.shutdownNow();
         }

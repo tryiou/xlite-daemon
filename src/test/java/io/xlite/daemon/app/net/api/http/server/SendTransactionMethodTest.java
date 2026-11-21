@@ -91,18 +91,30 @@ class SendTransactionMethodTest {
     @Test
     @DisplayName("the dry-run flag is off unless explicitly requested")
     void testDryRunFlagDefaultsOff() {
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 2));
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params(), 2));
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "false"), 2));
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "0"), 2));
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 2),
+                "no flag argument at all");
+        assertFalse(SendTransactionMethod.parseDryRunFlag(params(), 2), "no parameters at all");
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "false"), 2),
+                "the literal false");
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "0"), 2),
+                "the zero spelling of false");
     }
 
     @Test
     @DisplayName("the dry-run flag accepts the same true/1 spellings as the verbose flag")
     void testDryRunFlagAcceptsTrueAndOne() {
-        assertTrue(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "true"), 2));
-        assertTrue(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "TRUE"), 2));
-        assertTrue(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "1"), 2));
+        assertTrue(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "true"), 2),
+                "the literal true");
+        assertTrue(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "TRUE"), 2),
+                "the spelling is case-insensitive");
+        assertTrue(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01, "1"), 2),
+                "the one spelling of true");
     }
 
     @Test
@@ -112,7 +124,9 @@ class SendTransactionMethodTest {
         // from a two-parameter call is how a pre-flag caller keeps working, so
         // that is what is asserted -- not that a boolean can be scraped out of
         // the address or amount, which are never booleans.
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 2));
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 2),
+                "a two-parameter call is not a dry run");
     }
 
     @Test
@@ -141,7 +155,9 @@ class SendTransactionMethodTest {
         // RPC and the caller gets no response at all.
         JsonArray withNull = params("addr", 0.01);
         withNull.add(com.google.gson.JsonNull.INSTANCE);
-        assertFalse(SendTransactionMethod.parseDryRunFlag(withNull, 2));
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(withNull, 2),
+                "a JSON null flag is not a dry run");
     }
 
     @Test
@@ -170,7 +186,9 @@ class SendTransactionMethodTest {
     @Test
     @DisplayName("an index past the end of the parameter list is not a dry run")
     void testDryRunFlagToleratesAbsentIndex() {
-        assertFalse(SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 7));
+        assertFalse(
+                SendTransactionMethod.parseDryRunFlag(params("addr", 0.01), 7),
+                "an index past the end is not a dry run");
     }
 
     @Test
@@ -185,14 +203,17 @@ class SendTransactionMethodTest {
                 SendTransactionMethod.buildDryRunResult(
                         params, XVG_COIN_UNIT, hex, built(100_000L, tx));
 
-        assertTrue(result.get("dryRun").getAsBoolean());
-        assertEquals(hex, result.get("hex").getAsString());
+        assertTrue(result.get("dryRun").getAsBoolean(), "the payload marks itself a dry run");
+        assertEquals(hex, result.get("hex").getAsString(), "the returned bytes are the ones built");
         // Independently recomputed: the txid must be the double-SHA256 of the
         // returned bytes, reversed. A txid computed from the in-memory
         // transaction would not match for time-field coins.
         String expected =
                 Sha256Hash.wrapReversed(Sha256Hash.hashTwice(tx.bitcoinSerialize())).toString();
-        assertEquals(expected, result.get("txid").getAsString());
+        assertEquals(
+                expected,
+                result.get("txid").getAsString(),
+                "the txid is the double-SHA256 of the returned bytes");
     }
 
     @Test
@@ -214,11 +235,12 @@ class SendTransactionMethodTest {
                 SendTransactionMethod.buildDryRunResult(
                         params, XVG_COIN_UNIT, hex, built(120_000L, tx));
 
-        assertEquals(120_000L, result.get("feeSats").getAsLong());
-        assertEquals(0.12, result.get("fee").getAsDouble(), 1e-9);
-        assertEquals(XVG_FEE_PER_BYTE, result.get("feePerByte").getAsLong());
-        assertEquals(XVG_MIN_TX_FEE, result.get("minTxFee").getAsLong());
-        assertEquals(XVG_COIN_UNIT, result.get("coinUnit").getAsLong());
+        assertEquals(120_000L, result.get("feeSats").getAsLong(), "the fee actually charged");
+        assertEquals(0.12, result.get("fee").getAsDouble(), 1e-9, "the charged fee in whole coins");
+        assertEquals(
+                XVG_FEE_PER_BYTE, result.get("feePerByte").getAsLong(), "the coin's per-byte rate");
+        assertEquals(XVG_MIN_TX_FEE, result.get("minTxFee").getAsLong(), "the coin's minimum fee");
+        assertEquals(XVG_COIN_UNIT, result.get("coinUnit").getAsLong(), "the coin's divisor");
     }
 
     @Test
@@ -238,7 +260,11 @@ class SendTransactionMethodTest {
                 SendTransactionMethod.buildDryRunResult(
                         params, XVG_COIN_UNIT, hex, built(100_000L, tx));
 
-        assertEquals(0.1, result.get("fee").getAsDouble(), 1e-9);
+        assertEquals(
+                0.1,
+                result.get("fee").getAsDouble(),
+                1e-9,
+                "the fee is divided by the coin's own unit, not 1e8");
     }
 
     @Test
@@ -261,9 +287,12 @@ class SendTransactionMethodTest {
                 SendTransactionMethod.buildDryRunResult(
                         params, XVG_COIN_UNIT, hex, built(100_000L, tx));
 
-        assertEquals(2, result.get("inputs").getAsInt());
-        assertEquals(1, result.get("outputs").getAsInt());
-        assertEquals(tx.bitcoinSerialize().length, result.get("sizeBytes").getAsInt());
+        assertEquals(2, result.get("inputs").getAsInt(), "both inputs are counted");
+        assertEquals(1, result.get("outputs").getAsInt(), "the one output is counted");
+        assertEquals(
+                tx.bitcoinSerialize().length,
+                result.get("sizeBytes").getAsInt(),
+                "the size is the serialised length");
     }
 
     private static String bytesToHex(byte[] bytes) {
@@ -287,7 +316,10 @@ class SendTransactionMethodTest {
         envelope.addProperty("txid", "abc123");
         JsonObject response = new JsonObject();
         SendTransactionMethod.buildSendFallbackResult(response, envelope);
-        assertEquals(envelope, response.get("result"));
-        assertTrue(response.get("error").isJsonNull());
+        assertEquals(
+                envelope,
+                response.get("result"),
+                "the envelope is the result, not a version string");
+        assertTrue(response.get("error").isJsonNull(), "and the response carries no error");
     }
 }

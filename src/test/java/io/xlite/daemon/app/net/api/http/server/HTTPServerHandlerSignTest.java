@@ -148,7 +148,7 @@ class HTTPServerHandlerSignTest {
             String parentTxid = "11".repeat(32);
             utxo = new UTXO(ticker, address.toBase58(), parentTxid, 0, 100, 10_000_000L);
             addressBalance = new AddressBalance(address, key.getPrivateKeyEncoded(params));
-            assertTrue(addressBalance.addUtxo(utxo));
+            assertTrue(addressBalance.addUtxo(utxo), "the fixture utxo is added to the balance");
 
             Transaction tx = new Transaction(params);
             tx.setVersion(txVersion);
@@ -279,9 +279,12 @@ class HTTPServerHandlerSignTest {
             JsonObject result = envelope(response).getAsJsonObject("result");
             assertNotNull(result, "a valid parent must produce a signed transaction");
             String wireHex = result.get("hex").getAsString();
-            assertTrue(result.get("complete").getAsBoolean());
+            assertTrue(result.get("complete").getAsBoolean(), "the signed transaction is complete");
 
-            assertEquals(parentNTime, TxTimeField.parentNTime(bytes(wireHex)));
+            assertEquals(
+                    parentNTime,
+                    TxTimeField.parentNTime(bytes(wireHex)),
+                    "the parent's nTime is carried into the signed bytes");
             assertEquals(
                     1,
                     parseWire(CoinTicker.VERGE, fixture.params, wireHex).getVersion(),
@@ -323,7 +326,10 @@ class HTTPServerHandlerSignTest {
 
             JsonObject envelope = envelope(response);
             assertTrue(envelope.get("result").isJsonNull(), "no hex may be returned");
-            assertEquals(-6, envelope.getAsJsonObject("error").get("code").getAsInt());
+            assertEquals(
+                    -6,
+                    envelope.getAsJsonObject("error").get("code").getAsInt(),
+                    "an unfetchable parent is the wallet's own error code");
         }
     }
 
@@ -338,8 +344,14 @@ class HTTPServerHandlerSignTest {
 
             JsonObject result = envelope(response).getAsJsonObject("result");
             String wireHex = result.get("hex").getAsString();
-            assertEquals(2, parseWire(CoinTicker.PKOIN, fixture.params, wireHex).getVersion());
-            assertEquals(INCOMING_NTIME, TxTimeField.parentNTime(bytes(wireHex)));
+            assertEquals(
+                    2,
+                    parseWire(CoinTicker.PKOIN, fixture.params, wireHex).getVersion(),
+                    "pocketcoin's version 2 is preserved");
+            assertEquals(
+                    INCOMING_NTIME,
+                    TxTimeField.parentNTime(bytes(wireHex)),
+                    "the incoming nTime is carried through");
             assertSignatureCovers(CoinTicker.PKOIN, fixture, wireHex, INCOMING_NTIME);
             verify(httpClient, never()).getRawTransaction(any(), anyString(), anyBoolean());
         }
@@ -357,7 +369,7 @@ class HTTPServerHandlerSignTest {
             JsonObject result = envelope(response).getAsJsonObject("result");
             Transaction signed =
                     parseWire(CoinTicker.LITECOIN, fixture.params, result.get("hex").getAsString());
-            assertEquals(2, signed.getVersion());
+            assertEquals(2, signed.getVersion(), "the configured version survives signing");
             verify(httpClient, never()).getRawTransaction(any(), anyString(), anyBoolean());
         }
     }
@@ -438,7 +450,7 @@ class HTTPServerHandlerSignTest {
             JsonObject result = envelope(response).getAsJsonObject("result");
             Transaction signed =
                     parseWire(CoinTicker.LITECOIN, fixture.params, result.get("hex").getAsString());
-            assertEquals(123_456L, signed.getLockTime());
+            assertEquals(123_456L, signed.getLockTime(), "the lock time survives signing");
         }
     }
 }

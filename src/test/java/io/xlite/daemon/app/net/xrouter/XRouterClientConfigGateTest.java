@@ -54,7 +54,9 @@ class XRouterClientConfigGateTest {
                         XRouterException.class,
                         () -> client.service(peerWithConfig(false), "adapter", List.of()));
 
-        assertTrue(error.getMessage().contains("no XRouter config"));
+        assertTrue(
+                error.getMessage().contains("no XRouter config"),
+                "the failure names the missing config, got: " + error.getMessage());
     }
 
     @Test
@@ -67,7 +69,9 @@ class XRouterClientConfigGateTest {
                         () -> client.service(peerWithConfig(true), "adapter", List.of()));
 
         // It passed the gate; null means the packet manager built nothing to send.
-        assertTrue(error.getMessage().contains("no request message"));
+        assertTrue(
+                error.getMessage().contains("no request message"),
+                "the config gate was passed, got: " + error.getMessage());
     }
 
     @Test
@@ -79,6 +83,8 @@ class XRouterClientConfigGateTest {
                         XRouterException.class,
                         () -> client.getBlockCount(peerWithConfig(false), "BLOCK"));
 
-        assertTrue(error.getMessage().contains("no request message"));
+        assertTrue(
+                error.getMessage().contains("no request message"),
+                "a chain call is not gated on XRouter config, got: " + error.getMessage());
     }
 }

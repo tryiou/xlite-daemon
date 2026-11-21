@@ -40,8 +40,11 @@ class XCloudTransportTest {
     void theFlagSelectsTheP2pTransport() {
         XCloudTransport.useP2p(true);
 
-        assertTrue(XCloudTransport.isP2p());
-        assertInstanceOf(P2pClient.class, XCloudTransport.factory().create(ENDPOINT, "BLOCK"));
+        assertTrue(XCloudTransport.isP2p(), "the flag selects p2p");
+        assertInstanceOf(
+                P2pClient.class,
+                XCloudTransport.factory().create(ENDPOINT, "BLOCK"),
+                "and the factory builds the p2p client");
     }
 
     @Test

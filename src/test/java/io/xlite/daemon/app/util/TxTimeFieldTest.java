@@ -59,21 +59,25 @@ class TxTimeFieldTest {
         byte[] standard = hex(REJECTED_SEND_HEX);
         // Live parent nTime 1790537953 -> LE e1 70 b9 6a.
         byte[] wired = TxTimeField.insertNTime(standard, 1790537953L);
-        assertEquals(standard.length + 4, wired.length);
+        assertEquals(standard.length + 4, wired.length, "the nTime field adds four bytes");
         // version preserved, nTime LE32 follows, rest shifted by 4
         assertArrayEquals(
                 new byte[] {0x01, 0x00, 0x00, 0x00, (byte) 0xe1, 0x70, (byte) 0xb9, 0x6a},
-                Arrays.copyOf(wired, 8));
+                Arrays.copyOf(wired, 8),
+                "nTime is little-endian and follows the version");
         assertArrayEquals(
                 Arrays.copyOfRange(standard, 4, standard.length),
-                Arrays.copyOfRange(wired, 8, wired.length));
+                Arrays.copyOfRange(wired, 8, wired.length),
+                "everything after the version is shifted, not altered");
     }
 
     @Test
     void testStripInvertsInsert() {
         byte[] standard = hex(REJECTED_SEND_HEX);
         assertArrayEquals(
-                standard, TxTimeField.stripNTime(TxTimeField.insertNTime(standard, 1790537953L)));
+                standard,
+                TxTimeField.stripNTime(TxTimeField.insertNTime(standard, 1790537953L)),
+                "stripping undoes the insert");
     }
 
     @Test
@@ -97,8 +101,14 @@ class TxTimeFieldTest {
 
     @Test
     void testParentNTimeReadsLiveParents() {
-        assertEquals(1790537953L, TxTimeField.parentNTime(hex(PARENT_A63F_PREFIX)));
-        assertEquals(1790537395L, TxTimeField.parentNTime(hex(PARENT_2D05_PREFIX)));
+        assertEquals(
+                1790537953L,
+                TxTimeField.parentNTime(hex(PARENT_A63F_PREFIX)),
+                "the parent's live nTime");
+        assertEquals(
+                1790537395L,
+                TxTimeField.parentNTime(hex(PARENT_2D05_PREFIX)),
+                "a second parent's live nTime");
     }
 
     @Test
@@ -112,14 +122,24 @@ class TxTimeFieldTest {
         // nTime above wall-clock, or the node rejects input-time > tx-time.
         assertEquals(
                 1890540887L,
-                TxTimeField.spendNTime(1790540887L, Arrays.asList(1890540887L, 1790537395L)));
+                TxTimeField.spendNTime(1790540887L, Arrays.asList(1890540887L, 1790537395L)),
+                "a future-dated parent raises nTime to the parent's time");
     }
 
     @Test
     void testSpendNTimeFallsBackToNow() {
-        assertEquals(1790540887L, TxTimeField.spendNTime(1790540887L, Arrays.asList(1790537395L)));
-        assertEquals(1790540887L, TxTimeField.spendNTime(1790540887L, Collections.emptyList()));
-        assertEquals(1790540887L, TxTimeField.spendNTime(1790540887L, null));
+        assertEquals(
+                1790540887L,
+                TxTimeField.spendNTime(1790540887L, Arrays.asList(1790537395L)),
+                "an older parent leaves the wallet's time alone");
+        assertEquals(
+                1790540887L,
+                TxTimeField.spendNTime(1790540887L, Collections.emptyList()),
+                "no inputs leaves the wallet's time alone");
+        assertEquals(
+                1790540887L,
+                TxTimeField.spendNTime(1790540887L, null),
+                "a null input list leaves the wallet's time alone");
     }
 
     @Test
@@ -127,8 +147,14 @@ class TxTimeFieldTest {
         // Verge rejects a spend older than its input's origin time; Pocketcoin
         // signs nTime but does not enforce that rule. The distinction is not
         // expressible in BCF's single TxWithTimeField flag.
-        assertTrue(TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.VERGE));
-        assertFalse(TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.PKOIN));
-        assertFalse(TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.LITECOIN));
+        assertTrue(
+                TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.VERGE),
+                "verge enforces the input-time rule");
+        assertFalse(
+                TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.PKOIN),
+                "pocketcoin signs nTime without enforcing it");
+        assertFalse(
+                TxTimeField.requiresParentNTime(io.xlite.daemon.app.net.CoinTicker.LITECOIN),
+                "litecoin does not carry nTime at all");
     }
 }

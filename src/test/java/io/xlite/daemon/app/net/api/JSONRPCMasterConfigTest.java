@@ -48,9 +48,9 @@ class JSONRPCMasterConfigTest {
 
         ConfigHelper reread = new ConfigHelper(ConfigHelper.MASTER_TICKER);
         assertTrue(reread.validAuth(), "the credentials must be on disk, not only in memory");
-        assertTrue(reread.isRpcEnabled());
-        assertEquals(config.getRpcUsername(), reread.getRpcUsername());
-        assertEquals(config.getRpcPassword(), reread.getRpcPassword());
+        assertTrue(reread.isRpcEnabled(), "and the enabled flag is persisted too");
+        assertEquals(config.getRpcUsername(), reread.getRpcUsername(), "the username survives");
+        assertEquals(config.getRpcPassword(), reread.getRpcPassword(), "so does the password");
     }
 
     @Test
@@ -63,7 +63,7 @@ class JSONRPCMasterConfigTest {
         ConfigHelper config = JSONRPCController.masterConfig();
 
         assertEquals("kept-user", config.getRpcUsername(), "existing credentials must not churn");
-        assertEquals("kept-password", config.getRpcPassword());
-        assertTrue(config.isRpcEnabled());
+        assertEquals("kept-password", config.getRpcPassword(), "and so does the password");
+        assertTrue(config.isRpcEnabled(), "the master stays enabled");
     }
 }

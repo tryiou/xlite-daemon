@@ -11,17 +11,17 @@ class ProviderEndpointsTest {
     void hostAndPortAreAccepted() {
         ProviderEndpoint endpoint = ProviderEndpoints.parse("127.0.0.1:55744");
 
-        assertEquals("127.0.0.1", endpoint.host());
-        assertEquals(55744, endpoint.port());
-        assertEquals("", endpoint.pubkeyHex());
+        assertEquals("127.0.0.1", endpoint.host(), "the host is split off");
+        assertEquals(55744, endpoint.port(), "the port follows the colon");
+        assertEquals("", endpoint.pubkeyHex(), "a bare endpoint carries no pubkey");
     }
 
     @Test
     void anHttpUrlIsAccepted() {
         ProviderEndpoint endpoint = ProviderEndpoints.parse("http://127.0.0.1:55744/");
 
-        assertEquals("127.0.0.1", endpoint.host());
-        assertEquals(55744, endpoint.port());
+        assertEquals("127.0.0.1", endpoint.host(), "the scheme is dropped");
+        assertEquals(55744, endpoint.port(), "the trailing slash is dropped");
     }
 
     @Test

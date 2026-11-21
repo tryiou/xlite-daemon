@@ -40,12 +40,12 @@ public class CoinTickerSourceOfTruthTest {
                         CoinTicker.PKOIN,
                         CoinTicker.VERGE);
         Set<CoinTicker> active = new HashSet<>(Arrays.asList(CoinTickerUtils.getActiveTickers()));
-        assertEquals(expected, active);
+        assertEquals(expected, active, "the active ticker set is exactly the pinned one");
         // Spare rows for inactive coins (e.g. the BCH supplement entry, kept
         // for future activation) are intentional and NOT flagged here; only
         // the active set is pinned.
         for (CoinTicker t : CoinTickerUtils.getActiveTickers()) {
-            assertTrue(CoinTickerUtils.isActiveTicker(t));
+            assertTrue(CoinTickerUtils.isActiveTicker(t), t.name() + " is active");
         }
     }
 
@@ -53,8 +53,8 @@ public class CoinTickerSourceOfTruthTest {
     void testEveryActiveTickerResolvesBothWays() {
         for (CoinTicker t : CoinTickerUtils.getActiveTickers()) {
             String s = CoinTickerUtils.tickerToString(t);
-            assertNotNull(s, t.name());
-            assertEquals(t, CoinTickerUtils.stringToTicker(s));
+            assertNotNull(s, t.name() + " has no string form");
+            assertEquals(t, CoinTickerUtils.stringToTicker(s), s + " resolves back to its ticker");
         }
     }
 

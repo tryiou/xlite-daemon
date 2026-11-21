@@ -70,9 +70,9 @@ public class JSONRPCControllerRebindTest {
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);
         JSONRPCServer rebound = JSONRPCController.rebindRPCServer(coin);
 
-        assertNotNull(rebound);
-        assertNotSame(first, rebound);
-        assertSame(rebound, JSONRPCController.getRPCServer(coin));
+        assertNotNull(rebound, "rebind returns a server");
+        assertNotSame(first, rebound, "and it is fresh, not the previous one");
+        assertSame(rebound, JSONRPCController.getRPCServer(coin), "the handout now returns it");
     }
 
     @Test
@@ -89,7 +89,7 @@ public class JSONRPCControllerRebindTest {
 
         JSONRPCServer rebound = JSONRPCController.rebindRPCServer(coin);
 
-        assertNotSame(live, rebound);
+        assertNotSame(live, rebound, "the replacement is a different instance");
         // Controller hands out unstarted servers — starting is the
         // caller's job (reloadConfig does exactly this).
         rebound.start();
@@ -97,9 +97,9 @@ public class JSONRPCControllerRebindTest {
         // (bounded join: isAlive() can lag closeFuture completion by the
         // run() method's exit path) and the replacement must bind.
         live.join(5000);
-        assertFalse(live.isAlive());
+        assertFalse(live.isAlive(), "the retired server's thread has unwound");
         assertTrue(rebound.awaitBound(10000), "replacement server must bind");
-        assertSame(rebound, JSONRPCController.getRPCServer(coin));
+        assertSame(rebound, JSONRPCController.getRPCServer(coin), "the new server is handed out");
     }
 
     @Test
@@ -132,7 +132,10 @@ public class JSONRPCControllerRebindTest {
 
         // Every consumer received an instance, none was null, and the
         // final handout equals the map's current server.
-        assertEquals(threads * cyclesPerThread, handedOut.size());
-        assertTrue(handedOut.contains(JSONRPCController.getRPCServer(coin)));
+        assertEquals(
+                threads * cyclesPerThread, handedOut.size(), "every consumer received an instance");
+        assertTrue(
+                handedOut.contains(JSONRPCController.getRPCServer(coin)),
+                "the final handout equals the map's current server");
     }
 }

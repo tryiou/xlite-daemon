@@ -84,7 +84,8 @@ class CoinInstanceDivisorTest {
                 8_400_000_000_000_000L,
                 ConfigurableNetworkParameters.from(CoinConfigRegistry.get("EIGHT"))
                         .getMaxMoney()
-                        .value);
+                        .value,
+                "84 million coins at 1e8 base units each");
         assertEquals(
                 84_000_000_000_000L,
                 ConfigurableNetworkParameters.from(CoinConfigRegistry.get("SIX"))

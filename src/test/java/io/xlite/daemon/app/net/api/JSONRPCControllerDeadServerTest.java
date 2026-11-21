@@ -66,7 +66,7 @@ public class JSONRPCControllerDeadServerTest {
 
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);
         first.start();
-        assertTrue(first.awaitBound(5000));
+        assertTrue(first.awaitBound(5000), "precondition: the first listener binds");
         first.deinit();
         first.join(5000);
         assertFalse(first.isAlive(), "precondition: the listener is dead");
@@ -88,11 +88,11 @@ public class JSONRPCControllerDeadServerTest {
         CoinInstance coin = coin(freePort(), 3);
 
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);
-        assertSame(first, JSONRPCController.getRPCServer(coin));
+        assertSame(first, JSONRPCController.getRPCServer(coin), "a live listener is reused as-is");
 
         first.start();
         try {
-            assertTrue(first.awaitBound(5000));
+            assertTrue(first.awaitBound(5000), "the reused listener binds");
             assertSame(
                     first,
                     JSONRPCController.getRPCServer(coin),

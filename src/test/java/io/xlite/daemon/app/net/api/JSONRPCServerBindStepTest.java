@@ -36,11 +36,13 @@ public class JSONRPCServerBindStepTest {
             server.start();
             assertTrue(server.awaitBound(5000), "listener must step to a free candidate");
             assertNotEquals(held, server.port(), "the held port must not be reported as bound");
-            assertTrue(server.port() > held && server.port() <= held + 3);
+            assertTrue(
+                    server.port() > held && server.port() <= held + 3,
+                    "the bound port comes from the candidate window");
             // The listener must actually be reachable on the reported port.
             try (Socket probe = new Socket()) {
                 probe.connect(Loopback.socket(server.port()), 2000);
-                assertTrue(probe.isConnected());
+                assertTrue(probe.isConnected(), "the reported port is reachable");
             }
         } finally {
             server.deinit();

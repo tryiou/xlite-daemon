@@ -53,9 +53,9 @@ class ProviderPoolSnapshotTest {
 
         ProviderPool.State state = pool.snapshot();
 
-        assertTrue(state.providers().isEmpty());
-        assertEquals("UNVERIFIED", state.genesisStatus());
-        assertNull(state.genesis());
+        assertTrue(state.providers().isEmpty(), "an empty pool serves nothing");
+        assertEquals("UNVERIFIED", state.genesisStatus(), "no provider was asked yet");
+        assertNull(state.genesis(), "so no genesis is known");
         pool.close();
     }
 
@@ -79,11 +79,14 @@ class ProviderPoolSnapshotTest {
 
         pool.updateCandidates(List.of(endpoint("p1")));
 
-        assertTrue(pool.hasServing());
-        assertEquals("genesis-1", pool.genesis());
-        assertEquals(GenesisQuorum.Status.UNVERIFIED, pool.genesisStatus());
-        assertEquals(1, ready.get());
-        assertEquals(0, lost.get());
+        assertTrue(pool.hasServing(), "the answering probe serves");
+        assertEquals("genesis-1", pool.genesis(), "the pool learned the genesis");
+        assertEquals(
+                GenesisQuorum.Status.UNVERIFIED,
+                pool.genesisStatus(),
+                "one provider is not a quorum");
+        assertEquals(1, ready.get(), "the listener was told once");
+        assertEquals(0, lost.get(), "and heard no loss");
         pool.close();
     }
 
@@ -107,10 +110,10 @@ class ProviderPoolSnapshotTest {
                     }
                 });
 
-        assertTrue(pool.hasServing());
+        assertTrue(pool.hasServing(), "the earlier probe still counts");
         assertEquals(
                 1, ready.get(), "a probe that answered before the listener attached is still news");
-        assertEquals(0, lost.get());
+        assertEquals(0, lost.get(), "and nothing was lost");
         pool.close();
     }
 
@@ -142,7 +145,7 @@ class ProviderPoolSnapshotTest {
             logger.setLevel(previous);
         }
 
-        assertTrue(pool.hasServing());
+        assertTrue(pool.hasServing(), "the transition is reported without a listener");
         assertTrue(
                 lines.stream()
                         .anyMatch(
@@ -174,13 +177,13 @@ class ProviderPoolSnapshotTest {
 
         probe.lose();
         pool.onProbeChanged(probe);
-        assertFalse(pool.hasServing());
-        assertEquals(1, lost.get());
+        assertFalse(pool.hasServing(), "a lost provider no longer serves");
+        assertEquals(1, lost.get(), "the listener heard the loss");
 
         probe.gain();
         pool.onProbeChanged(probe);
-        assertTrue(pool.hasServing());
-        assertEquals(2, ready.get());
+        assertTrue(pool.hasServing(), "a recovered provider serves again");
+        assertEquals(2, ready.get(), "and counts as a second ready transition");
         pool.close();
     }
 
@@ -253,7 +256,9 @@ class ProviderPoolSnapshotTest {
         XCloudException error =
                 assertThrows(XCloudException.class, () -> pool.read(ChainClient::blockCount));
 
-        assertTrue(error.getMessage().contains("no provider for TEST"));
+        assertTrue(
+                error.getMessage().contains("no provider for TEST"),
+                "the failure says no provider serves, got: " + error.getMessage());
         pool.close();
     }
 
@@ -265,7 +270,10 @@ class ProviderPoolSnapshotTest {
 
         pool.updateCandidates(List.of(endpoint("p1"), endpoint("p2")));
 
-        assertEquals(List.of("p1", "p2"), servingPubkeys(pool));
+        assertEquals(
+                List.of("p1", "p2"),
+                servingPubkeys(pool),
+                "both providers are within the lag window, so both serve");
         pool.close();
     }
 
@@ -281,7 +289,7 @@ class ProviderPoolSnapshotTest {
                 List.of("p1"),
                 servingPubkeys(pool),
                 "an index that trails the agreed height must not answer reads");
-        assertEquals(100, pool.snapshot().height());
+        assertEquals(100, pool.snapshot().height(), "the snapshot reports the agreed height");
         pool.close();
     }
 
@@ -295,7 +303,10 @@ class ProviderPoolSnapshotTest {
         pool.updateCandidates(List.of(endpoint("p1"), endpoint("p2"), endpoint("p3")));
 
         assertEquals(List.of("p1", "p2"), servingPubkeys(pool), "another chain must not serve");
-        assertEquals(ProviderStatus.WRONG_CHAIN, pool.probe("p3").status());
+        assertEquals(
+                ProviderStatus.WRONG_CHAIN,
+                pool.probe("p3").status(),
+                "the probe reports the other chain");
         pool.close();
     }
 
@@ -306,11 +317,11 @@ class ProviderPoolSnapshotTest {
 
         ProviderPool.State state = pool.snapshot();
 
-        assertEquals(1, state.providers().size());
+        assertEquals(1, state.providers().size(), "the snapshot names the one provider");
         ProviderState provider = state.providers().get(0);
-        assertEquals("p1", provider.pubkeyHex());
-        assertTrue(provider.serving());
-        assertTrue(provider.ready());
+        assertEquals("p1", provider.pubkeyHex(), "pubkey");
+        assertTrue(provider.serving(), "it answered, so it serves");
+        assertTrue(provider.ready(), "and it is ready");
         pool.close();
     }
 
@@ -324,8 +335,9 @@ class ProviderPoolSnapshotTest {
 
         pool.updateCandidates(List.of(endpoint("p1"), endpoint("p2")));
 
-        assertEquals("txid first", pool.broadcast("00"));
-        assertEquals(List.of("00"), first.broadcasts);
+        assertEquals(
+                "txid first", pool.broadcast("00"), "the chosen provider's answer is returned");
+        assertEquals(List.of("00"), first.broadcasts, "the first provider was sent to");
         assertTrue(second.broadcasts.isEmpty(), "one broadcast goes to one provider");
         pool.close();
     }

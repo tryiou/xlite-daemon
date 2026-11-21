@@ -33,7 +33,10 @@ class AppImmediateArgumentsTest {
         Result result = run("--version");
 
         assertEquals(0, result.exitCode(), result.stderr);
-        assertEquals(Version.CLIENT_VERSION, result.stdout().trim());
+        assertEquals(
+                Version.CLIENT_VERSION,
+                result.stdout().trim(),
+                "--version prints the client version");
         assertNoDataDirectory();
     }
 

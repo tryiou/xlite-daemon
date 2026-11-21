@@ -125,14 +125,14 @@ public class HTTPClientUtxoEvictionTest {
         CoinInstance.setAddressDiscoveryEnabled(false);
         installCoinConfig();
         coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet wallet is available");
         coin.getConfigHelper().setAddressCount(2);
         startWallet(coin);
         List<AddressBalance> pairs = coin.getAddressKeyPairs();
-        assertTrue(pairs.size() >= 2);
+        assertTrue(pairs.size() >= 2, "two addresses are needed to tell them apart");
         addrA = pairs.get(0).getAddress().toBase58();
         addrB = pairs.get(1).getAddress().toBase58();
-        assertNotEquals(addrA, addrB);
+        assertNotEquals(addrA, addrB, "the fixture's two addresses are distinct");
         api = new FakeXCloudClient();
     }
 
@@ -162,7 +162,7 @@ public class HTTPClientUtxoEvictionTest {
     private static void startWallet(CoinInstance coin) {
         char[] password = PASSWORD.toCharArray();
         try {
-            assertNull(coin.init(password, MNEMONIC, false));
+            assertNull(coin.init(password, MNEMONIC, false), "the fixture wallet initialises");
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -190,7 +190,7 @@ public class HTTPClientUtxoEvictionTest {
 
     private static double balanceOf(CoinInstance c, String addr) {
         AddressBalance balance = c.getAddressBalance(addr);
-        assertNotNull(balance);
+        assertNotNull(balance, "the address is known to the wallet");
         return balance.getBalanceProp();
     }
 
@@ -244,11 +244,11 @@ public class HTTPClientUtxoEvictionTest {
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
 
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "one batch carries the whole set");
 
         assertEquals(1, api.batches.get(), "one batch carries the whole address set");
-        assertEquals(List.of(TX_A), txidsOf(coin, addrA));
-        assertEquals(List.of(TX_B), txidsOf(coin, addrB));
+        assertEquals(List.of(TX_A), txidsOf(coin, addrA), "the first address's row");
+        assertEquals(List.of(TX_B), txidsOf(coin, addrB), "the second address's row");
     }
 
     @Test
@@ -260,20 +260,22 @@ public class HTTPClientUtxoEvictionTest {
         setRows(addrA, TX_A, 0);
         setRows(imported, TX_B, 0);
 
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "an imported address is fetched");
 
-        assertEquals(1, api.batches.get());
-        assertEquals(List.of(TX_B), txidsOf(coin, imported));
+        assertEquals(1, api.batches.get(), "the imported address shares the batch");
+        assertEquals(List.of(TX_B), txidsOf(coin, imported), "and its row is applied");
     }
 
     @Test
     void wholeCallFailureKeepsStoredRows() {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the first fetch must succeed");
         api.failing = true;
-        assertNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
-        assertEquals(List.of(TX_A), txidsOf(coin, addrA));
+        assertNull(
+                client.getUtxos(CoinTicker.BLOCKNET, 0),
+                "a failed batch yields no rows rather than a partial set");
+        assertEquals(List.of(TX_A), txidsOf(coin, addrA), "the stored row survives the failure");
     }
 
     @Test
@@ -281,14 +283,15 @@ public class HTTPClientUtxoEvictionTest {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 0);
         setRows(addrB, TX_B, 0);
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the first fetch must succeed");
         for (UTXO utxo : coin.getAddressBalance(addrB).getUtxos()) {
             utxo.setSpent(true);
         }
         setRows(addrB, null, 0);
-        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0));
-        assertEquals(1, coin.getAddressBalance(addrB).getSpentUtxos().size());
-        assertTrue(txidsOf(coin, addrB).isEmpty());
+        assertNotNull(client.getUtxos(CoinTicker.BLOCKNET, 0), "the eviction fetch must succeed");
+        assertEquals(
+                1, coin.getAddressBalance(addrB).getSpentUtxos().size(), "the spent row is kept");
+        assertTrue(txidsOf(coin, addrB).isEmpty(), "and it is not counted as unspent any more");
     }
 
     @Test

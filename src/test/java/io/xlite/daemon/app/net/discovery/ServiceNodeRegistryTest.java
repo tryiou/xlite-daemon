@@ -29,8 +29,13 @@ class ServiceNodeRegistryTest {
         ServiceNodeRegistry registry = new ServiceNodeRegistry();
         ServiceNodePing ping = registry.accept(fixture());
 
-        assertEquals(1, registry.running(ping.pingTime() + 10, 300).size());
-        assertTrue(registry.running(ping.pingTime() + 400, 300).isEmpty());
+        assertEquals(
+                1,
+                registry.running(ping.pingTime() + 10, 300).size(),
+                "a ping inside the window is running");
+        assertTrue(
+                registry.running(ping.pingTime() + 400, 300).isEmpty(),
+                "one outside the window is not");
     }
 
     @Test
@@ -41,7 +46,7 @@ class ServiceNodeRegistryTest {
 
         assertNull(duplicate, "a ping that is not newer is not a discovery event");
         List<ServiceNodePing> running = registry.running(first.pingTime() + 1, 300);
-        assertEquals(1, running.size());
-        assertEquals(first.pingTime(), running.get(0).pingTime());
+        assertEquals(1, running.size(), "only the newer ping is kept");
+        assertEquals(first.pingTime(), running.get(0).pingTime(), "and it is the original one");
     }
 }

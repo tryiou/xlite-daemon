@@ -55,21 +55,26 @@ class CoinConfigEnsurerTest {
                 CoinConfigEnsurer.ensureMissing(
                         Arrays.asList(CoinTicker.LITECOIN, CoinTicker.VERGE));
 
-        assertEquals(CoinConfigEnsurer.Outcome.CREATED, report.get(CoinTicker.VERGE));
-        assertEquals(CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED, report.get(CoinTicker.LITECOIN));
+        assertEquals(
+                CoinConfigEnsurer.Outcome.CREATED, report.get(CoinTicker.VERGE), "VERGE is new");
+        assertEquals(
+                CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED,
+                report.get(CoinTicker.LITECOIN),
+                "LTC already had a config");
         // Explicitly-disabled configured coin: byte-identical, still disabled
         assertEquals(
                 configured,
                 new String(
-                        Files.readAllBytes(settingsFile("LTC").toPath()), StandardCharsets.UTF_8));
+                        Files.readAllBytes(settingsFile("LTC").toPath()), StandardCharsets.UTF_8),
+                "an existing config is left byte-identical");
         // Fresh coin: enabled with generated credentials
         String fresh =
                 new String(
                         Files.readAllBytes(settingsFile("XVG").toPath()), StandardCharsets.UTF_8);
         assertTrue(
                 fresh.contains("\"rpcEnabled\": true") || fresh.contains("\"rpcEnabled\":true"),
-                fresh);
-        assertTrue(fresh.contains("rpcUsername"), fresh);
+                "a new config is enabled, got: " + fresh);
+        assertTrue(fresh.contains("rpcUsername"), "and carries generated credentials");
     }
 
     @Test
@@ -81,16 +86,21 @@ class CoinConfigEnsurerTest {
                 CoinConfigEnsurer.ensureMissing(Arrays.asList(CoinTicker.DOGECOIN));
 
         assertEquals(
-                CoinConfigEnsurer.Outcome.CORRUPT_QUARANTINED, report.get(CoinTicker.DOGECOIN));
+                CoinConfigEnsurer.Outcome.CORRUPT_QUARANTINED,
+                report.get(CoinTicker.DOGECOIN),
+                "a corrupt config is quarantined");
         File dir = settingsFile("DOGE").getParentFile();
         File[] quarantined = dir.listFiles((d, n) -> n.startsWith("config-DOGE.json.corrupt-"));
-        assertNotNull(quarantined);
-        assertEquals(1, quarantined.length);
-        assertArrayEquals(garbage, Files.readAllBytes(quarantined[0].toPath()));
+        assertNotNull(quarantined, "the settings directory is listable");
+        assertEquals(1, quarantined.length, "exactly one file was quarantined");
+        assertArrayEquals(
+                garbage,
+                Files.readAllBytes(quarantined[0].toPath()),
+                "the quarantined file keeps the original bytes");
         String fresh =
                 new String(
                         Files.readAllBytes(settingsFile("DOGE").toPath()), StandardCharsets.UTF_8);
-        assertTrue(fresh.contains("rpcEnabled"), fresh);
+        assertTrue(fresh.contains("rpcEnabled"), "and a new config replaces it");
     }
 
     @Test
@@ -107,16 +117,24 @@ class CoinConfigEnsurerTest {
                 CoinConfigEnsurer.ensureMissing(
                         Arrays.asList(CoinTicker.DOGECOIN, CoinTicker.DIGIBYTE));
 
-        assertEquals(CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED, report.get(CoinTicker.DOGECOIN));
-        assertEquals(CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED, report.get(CoinTicker.DIGIBYTE));
+        assertEquals(
+                CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED,
+                report.get(CoinTicker.DOGECOIN),
+                "an enabled config is left alone");
+        assertEquals(
+                CoinConfigEnsurer.Outcome.PRESENT_UNTOUCHED,
+                report.get(CoinTicker.DIGIBYTE),
+                "so is a partial one, whose intent is unknown");
         assertEquals(
                 enabled,
                 new String(
-                        Files.readAllBytes(settingsFile("DOGE").toPath()), StandardCharsets.UTF_8));
+                        Files.readAllBytes(settingsFile("DOGE").toPath()), StandardCharsets.UTF_8),
+                "the enabled config is byte-identical");
         assertEquals(
                 partial,
                 new String(
-                        Files.readAllBytes(settingsFile("DGB").toPath()), StandardCharsets.UTF_8));
+                        Files.readAllBytes(settingsFile("DGB").toPath()), StandardCharsets.UTF_8),
+                "and so is the partial one");
     }
 
     @Test
@@ -126,11 +144,14 @@ class CoinConfigEnsurerTest {
         Map<CoinTicker, CoinConfigEnsurer.Outcome> report =
                 CoinConfigEnsurer.ensureMissing(Arrays.asList(CoinTicker.RAVENCOIN));
 
-        assertEquals(CoinConfigEnsurer.Outcome.CREATED, report.get(CoinTicker.RAVENCOIN));
+        assertEquals(
+                CoinConfigEnsurer.Outcome.CREATED,
+                report.get(CoinTicker.RAVENCOIN),
+                "a whitespace-only file is no config, so it is recreated");
         String fresh =
                 new String(
                         Files.readAllBytes(settingsFile("RVN").toPath()), StandardCharsets.UTF_8);
-        assertTrue(fresh.contains("rpcEnabled"), fresh);
+        assertTrue(fresh.contains("rpcEnabled"), "and the new config is enabled");
     }
 
     @Test
@@ -142,6 +163,9 @@ class CoinConfigEnsurerTest {
         Map<CoinTicker, CoinConfigEnsurer.Outcome> report =
                 CoinConfigEnsurer.ensureMissing(Arrays.asList(CoinTicker.VERGE));
 
-        assertEquals(CoinConfigEnsurer.Outcome.SKIPPED, report.get(CoinTicker.VERGE));
+        assertEquals(
+                CoinConfigEnsurer.Outcome.SKIPPED,
+                report.get(CoinTicker.VERGE),
+                "an unwritable directory is skipped rather than thrown");
     }
 }

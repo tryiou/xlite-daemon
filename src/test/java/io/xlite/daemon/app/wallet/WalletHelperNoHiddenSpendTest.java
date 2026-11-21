@@ -2,6 +2,7 @@ package io.xlite.daemon.app.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.net.CoinInstance;
@@ -107,11 +108,11 @@ class WalletHelperNoHiddenSpendTest {
     @DisplayName("signing leaves every selected input unspent")
     void testSigningDoesNotMarkInputsSpent() {
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet instance is built");
         coin.getConfigHelper().setAddressCount(ADDRESS_COUNT);
         char[] pw = TEST_PASSWORD.toCharArray();
         try {
-            assertNull(coin.init(pw, TEST_MNEMONIC, false));
+            assertNull(coin.init(pw, TEST_MNEMONIC, false), "a valid mnemonic inits cleanly");
         } finally {
             Arrays.fill(pw, '\0');
         }
@@ -157,14 +158,14 @@ class WalletHelperNoHiddenSpendTest {
         // shared one, and the helper it cached would already hold the parameters.
         CoinInstance.getCoinInstances().clear();
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet instance is built");
 
-        assertNotNull(coin.getWalletHelper());
+        assertNotNull(coin.getWalletHelper(), "an instance carries a helper before init");
 
         coin.getConfigHelper().setAddressCount(ADDRESS_COUNT);
         char[] pw = TEST_PASSWORD.toCharArray();
         try {
-            assertNull(coin.init(pw, TEST_MNEMONIC, false));
+            assertNull(coin.init(pw, TEST_MNEMONIC, false), "a valid mnemonic inits cleanly");
         } finally {
             Arrays.fill(pw, '\0');
         }
@@ -196,10 +197,6 @@ class WalletHelperNoHiddenSpendTest {
                 signed, "a helper built before init must sign once the parameters are loaded");
     }
 
-    private static void assertNull(Object value) {
-        org.junit.jupiter.api.Assertions.assertNull(value);
-    }
-
     @Test
     @DisplayName("a transaction handed to the XRouter layer marks its inputs spent")
     void testRawFeeTransactionMarksItsInputs() {
@@ -210,12 +207,12 @@ class WalletHelperNoHiddenSpendTest {
         // be marked, or the next XR call re-selects and re-signs the same outputs
         // into a second transaction spending them again.
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet instance is built");
         coin.getConfigHelper().setAddressCount(ADDRESS_COUNT);
         char[] pw = TEST_PASSWORD.toCharArray();
         Transaction signed;
         try {
-            assertNull(coin.init(pw, TEST_MNEMONIC, false));
+            assertNull(coin.init(pw, TEST_MNEMONIC, false), "a valid mnemonic inits cleanly");
 
             // Signing needs a private key, and the pairs rebuilt from a wallet
             // on disk carry none (only generateAddress/importPrivateKey attach

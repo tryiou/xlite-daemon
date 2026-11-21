@@ -35,13 +35,13 @@ class LogRotationManagerTest {
 
         LogRotationManager manager = new LogRotationManager(tmp.toString(), 1);
 
-        assertTrue(manager.rotateLogs());
-        assertFalse(Files.exists(plain));
-        assertFalse(Files.exists(rotated));
-        assertFalse(Files.exists(last));
-        assertTrue(Files.exists(lock));
-        assertTrue(Files.exists(unrelated));
-        assertTrue(Files.exists(notADate));
+        assertTrue(manager.rotateLogs(), "the rotation pass reports it ran");
+        assertFalse(Files.exists(plain), "the plain daily log was deleted");
+        assertFalse(Files.exists(rotated), "the first rotated log was deleted");
+        assertFalse(Files.exists(last), "a higher rotated index was deleted too");
+        assertTrue(Files.exists(lock), "a lock file is left alone");
+        assertTrue(Files.exists(unrelated), "an unrelated log is left alone");
+        assertTrue(Files.exists(notADate), "a name that is not a date is left alone");
     }
 
     @Test
@@ -58,7 +58,10 @@ class LogRotationManagerTest {
                         .map(LogRotationManager.LogFileInfo::getName)
                         .toList();
 
-        assertEquals(List.of("error-2020-01-01.log", "error-2020-01-01.log.0"), names);
+        assertEquals(
+                List.of("error-2020-01-01.log", "error-2020-01-01.log.0"),
+                names,
+                "the lock file and the unrelated log are not listed");
     }
 
     private Path create(String name) throws IOException {

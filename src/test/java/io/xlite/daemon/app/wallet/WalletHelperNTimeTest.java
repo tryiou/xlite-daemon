@@ -1,6 +1,8 @@
 package io.xlite.daemon.app.wallet;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.coinconfig.CoinConfig;
 import io.xlite.daemon.app.coinconfig.CoinConfigRegistry;
@@ -105,11 +107,13 @@ class WalletHelperNTimeTest {
                 WalletHelper.resolveNTime(
                         io.xlite.daemon.app.net.CoinTicker.VERGE,
                         selected(),
-                        utxos -> 0x1_0000_0000L));
+                        utxos -> 0x1_0000_0000L),
+                "an nTime above the 32-bit range is refused");
         assertEquals(
                 WalletHelper.INVALID_NTIME,
                 WalletHelper.resolveNTime(
-                        io.xlite.daemon.app.net.CoinTicker.VERGE, selected(), utxos -> -5L));
+                        io.xlite.daemon.app.net.CoinTicker.VERGE, selected(), utxos -> -5L),
+                "and so is a negative one");
     }
 
     @Test
@@ -118,7 +122,8 @@ class WalletHelperNTimeTest {
         assertEquals(
                 GOOD_NTIME,
                 WalletHelper.resolveNTime(
-                        io.xlite.daemon.app.net.CoinTicker.VERGE, selected(), utxos -> GOOD_NTIME));
+                        io.xlite.daemon.app.net.CoinTicker.VERGE, selected(), utxos -> GOOD_NTIME),
+                "a parent nTime in range is used as-is");
     }
 
     @Test
@@ -188,7 +193,10 @@ class WalletHelperNTimeTest {
         // round values survive whole-coin rounding intact, so they cannot
         // distinguish an exact base-unit sum from a rounded one.
         Transaction tx = txWithOutputs(78_901L, 45_003L);
-        assertEquals(234_122L, WalletHelper.feeActuallyCharged(utxos(123_457L, 234_569L), tx));
+        assertEquals(
+                234_122L,
+                WalletHelper.feeActuallyCharged(utxos(123_457L, 234_569L), tx),
+                "the fee is the exact base-unit difference");
     }
 
     @Test
@@ -198,7 +206,10 @@ class WalletHelperNTimeTest {
         // threshold, so only 452_983 left. The fee is 105_017, not 110_034:
         // the dropped value never became an output and must not be subtracted.
         Transaction tx = txWithOutputs(452_983L);
-        assertEquals(105_017L, WalletHelper.feeActuallyCharged(utxos(234_569L, 323_431L), tx));
+        assertEquals(
+                105_017L,
+                WalletHelper.feeActuallyCharged(utxos(234_569L, 323_431L), tx),
+                "dropped dust is not part of the fee");
     }
 
     @Test
@@ -208,7 +219,10 @@ class WalletHelperNTimeTest {
         // truncate 1_234_567 to 1.0 and 987_654 to 1.0, reporting a 0 fee for
         // a difference that is 246_913 base units of real money.
         Transaction tx = txWithOutputs(987_654L);
-        assertEquals(246_913L, WalletHelper.feeActuallyCharged(utxos(1_234_567L), tx));
+        assertEquals(
+                246_913L,
+                WalletHelper.feeActuallyCharged(utxos(1_234_567L), tx),
+                "the fee is computed in base units, not whole coins");
     }
 
     @Test
@@ -220,7 +234,10 @@ class WalletHelperNTimeTest {
         // the transaction did not actually pay. Pinning the zero here is what
         // distinguishes the difference formula from a floored one.
         Transaction tx = txWithOutputs(1_234_567L);
-        assertEquals(0L, WalletHelper.feeActuallyCharged(utxos(1_234_567L), tx));
+        assertEquals(
+                0L,
+                WalletHelper.feeActuallyCharged(utxos(1_234_567L), tx),
+                "a fee is a difference, so nothing left over is a zero fee");
     }
 
     @Test
@@ -230,7 +247,9 @@ class WalletHelperNTimeTest {
         // is charged. Summing only the first input would say -499_878.
         Transaction tx = txWithOutputs(812_345L);
         assertEquals(
-                145_790L, WalletHelper.feeActuallyCharged(utxos(312_345L, 234_567L, 411_223L), tx));
+                145_790L,
+                WalletHelper.feeActuallyCharged(utxos(312_345L, 234_567L, 411_223L), tx),
+                "every input is summed before the outputs are subtracted");
     }
 
     // ------------------------------------------------------------------
@@ -240,8 +259,12 @@ class WalletHelperNTimeTest {
     @Test
     @DisplayName("the per-coin TxWithTimeField flag decides the branch")
     void testTxWithTimeFieldFlagIsPerCoin() {
-        assertEquals(true, TxTimeField.appliesTo(io.xlite.daemon.app.net.CoinTicker.VERGE));
-        assertEquals(false, TxTimeField.appliesTo(io.xlite.daemon.app.net.CoinTicker.BLOCKNET));
+        assertTrue(
+                TxTimeField.appliesTo(io.xlite.daemon.app.net.CoinTicker.VERGE),
+                "verge declares TxWithTimeField");
+        assertFalse(
+                TxTimeField.appliesTo(io.xlite.daemon.app.net.CoinTicker.BLOCKNET),
+                "blocknet does not");
     }
 
     @Test

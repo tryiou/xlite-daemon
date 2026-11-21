@@ -69,9 +69,14 @@ public class ConfigBindAddressTest {
         Files.writeString(f.toPath(), "{\"rpcPort\": 41419}");
 
         ConfigHelper helper = new ConfigHelper("BINDMIGRATE");
-        assertEquals(ConfigHelper.DEFAULT_RPC_BIND_ADDRESS, helper.getRpcBindAddress());
-        assertTrue(helper.validBindAddress());
-        assertTrue(Files.readString(f.toPath()).contains("\"rpcBindAddress\""));
+        assertEquals(
+                ConfigHelper.DEFAULT_RPC_BIND_ADDRESS,
+                helper.getRpcBindAddress(),
+                "a missing key migrates to the loopback default");
+        assertTrue(helper.validBindAddress(), "and the result is a valid address");
+        assertTrue(
+                Files.readString(f.toPath()).contains("\"rpcBindAddress\""),
+                "the key is written back to the settings file");
     }
 
     @Test
@@ -80,8 +85,8 @@ public class ConfigBindAddressTest {
         Files.writeString(f.toPath(), "{\"rpcPort\": 41419, \"rpcBindAddress\": \"0.0.0.0\"}");
 
         ConfigHelper helper = new ConfigHelper("BINDWILD");
-        assertEquals("0.0.0.0", helper.getRpcBindAddress());
-        assertFalse(helper.validBindAddress());
+        assertEquals("0.0.0.0", helper.getRpcBindAddress(), "the wildcard is kept as written");
+        assertFalse(helper.validBindAddress(), "but it is refused at the bind gate");
     }
 
     @Test
@@ -90,8 +95,8 @@ public class ConfigBindAddressTest {
         Files.writeString(f.toPath(), "{\"rpcPort\": 41419, \"rpcBindAddress\": \"192.168.1.10\"}");
 
         ConfigHelper helper = new ConfigHelper("BINDEXPL");
-        assertEquals("192.168.1.10", helper.getRpcBindAddress());
-        assertTrue(helper.validBindAddress());
+        assertEquals("192.168.1.10", helper.getRpcBindAddress(), "the explicit address is kept");
+        assertTrue(helper.validBindAddress(), "and it is accepted");
     }
 
     @Test
@@ -101,7 +106,7 @@ public class ConfigBindAddressTest {
                 f.toPath(), "{\"rpcPort\": 41419, \"rpcBindAddress\": \"  127.0.0.1  \"}");
 
         ConfigHelper helper = new ConfigHelper("BINDPAD");
-        assertEquals("127.0.0.1", helper.getRpcBindAddress());
-        assertTrue(helper.validBindAddress());
+        assertEquals("127.0.0.1", helper.getRpcBindAddress(), "the padding is trimmed on read");
+        assertTrue(helper.validBindAddress(), "and the trimmed address is valid");
     }
 }

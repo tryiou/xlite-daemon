@@ -109,10 +109,10 @@ class CoinInstanceNoProviderLogTest {
     @Test
     void aCoinWithNoCandidateLogsOncePerRun() {
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet instance is built");
         char[] password = PASSWORD.toCharArray();
         try {
-            assertNull(coin.init(password, MNEMONIC, false));
+            assertNull(coin.init(password, MNEMONIC, false), "a valid mnemonic inits cleanly");
         } finally {
             java.util.Arrays.fill(password, '\0');
         }

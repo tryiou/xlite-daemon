@@ -196,7 +196,8 @@ class TimeFieldSignerTest {
                                 signedWith,
                                 prevScript,
                                 new TxTimeFieldSigner.SighashRequest(
-                                        0, flagByteOf(signedWith), TX_NTIME))));
+                                        0, flagByteOf(signedWith), TX_NTIME))),
+                "the fixture's own signature verifies under the nTime it signed");
 
         // Rewarding the same preimage under a different nTime must fail,
         // which is what makes nTime genuinely part of the signed message.
@@ -229,7 +230,7 @@ class TimeFieldSignerTest {
                         List.of(prevScript, prevScript)),
                 new TxTimeFieldSigner.SignaturePolicy(Transaction.SigHash.ALL, TX_NTIME));
 
-        assertEquals(2, tx.getInputs().size());
+        assertEquals(2, tx.getInputs().size(), "both inputs were added");
         for (int i = 0; i < tx.getInputs().size(); i++) {
             assertTrue(
                     TxTimeFieldSigner.verify(
@@ -265,8 +266,8 @@ class TimeFieldSignerTest {
                         TxTimeFieldSigner.chainSighash(
                                 tx,
                                 prevScript,
-                                new TxTimeFieldSigner.SighashRequest(
-                                        0, flagByteOf(tx), TX_NTIME))));
+                                new TxTimeFieldSigner.SighashRequest(0, flagByteOf(tx), TX_NTIME))),
+                "the SINGLE signature verifies against the same preimage rule");
         // bitcoinj signs the standard layout (no nTime, all outputs); a SINGLE
         // signature over the chain's nTime-bearing preimage must not verify
         // against it.
@@ -425,10 +426,10 @@ class TimeFieldSignerTest {
         // preimage and verifying against it (which passes regardless of
         // byte order).
         byte[] expected = new org.bitcoinj.core.VarInt(303).encode();
-        assertEquals(3, expected.length);
-        assertEquals((byte) 0xFD, expected[0]);
-        assertEquals((byte) 0x2F, expected[1]);
-        assertEquals((byte) 0x01, expected[2]);
+        assertEquals(3, expected.length, "a 303 value fits the three-byte form");
+        assertEquals((byte) 0xFD, expected[0], "the two-byte marker");
+        assertEquals((byte) 0x2F, expected[1], "the low byte of 303");
+        assertEquals((byte) 0x01, expected[2], "the high byte of 303");
 
         Transaction tx = fixture();
         byte[] big = new byte[300];
@@ -446,9 +447,9 @@ class TimeFieldSignerTest {
         // The script length prefix sits after version(4) + nTime(4) +
         // inCount(1) + outpoint(36): assert FD 2F 01 at that offset.
         int scriptLenOffset = 4 + 4 + 1 + 36;
-        assertEquals((byte) 0xFD, pre[scriptLenOffset]);
-        assertEquals((byte) 0x2F, pre[scriptLenOffset + 1]);
-        assertEquals((byte) 0x01, pre[scriptLenOffset + 2]);
+        assertEquals((byte) 0xFD, pre[scriptLenOffset], "the two-byte marker sits at the offset");
+        assertEquals((byte) 0x2F, pre[scriptLenOffset + 1], "the low byte follows it");
+        assertEquals((byte) 0x01, pre[scriptLenOffset + 2], "and the high byte after that");
     }
 
     @Test
@@ -484,15 +485,19 @@ class TimeFieldSignerTest {
     @Test
     @DisplayName("a scriptSig that is not a signature pair is not reported as valid")
     void testMalformedScriptSigIsNotValid() {
-        assertFalse(TxTimeFieldSigner.verify(null, Sha256Hash.wrap(new byte[32])));
+        assertFalse(
+                TxTimeFieldSigner.verify(null, Sha256Hash.wrap(new byte[32])),
+                "a null signature is not valid");
         assertFalse(
                 TxTimeFieldSigner.verify(
-                        new ScriptBuilder().build(), Sha256Hash.wrap(new byte[32])));
+                        new ScriptBuilder().build(), Sha256Hash.wrap(new byte[32])),
+                "an empty scriptSig is not valid");
         // Only a signature with no pubkey behind it.
         assertFalse(
                 TxTimeFieldSigner.verify(
                         new ScriptBuilder().data(new byte[] {0x30, 0x00}).build(),
-                        Sha256Hash.wrap(new byte[32])));
+                        Sha256Hash.wrap(new byte[32])),
+                "a signature without its pubkey is not valid");
     }
 
     @Test
@@ -501,7 +506,7 @@ class TimeFieldSignerTest {
         Transaction tx = signedFixture();
         byte[] wire = TxTimeField.insertNTime(tx.bitcoinSerialize(), TX_NTIME);
 
-        assertEquals(TX_NTIME, TxTimeField.parentNTime(wire));
+        assertEquals(TX_NTIME, TxTimeField.parentNTime(wire), "the nTime survives the insert");
         assertArrayEquals(
                 tx.bitcoinSerialize(),
                 TxTimeField.stripNTime(wire),
@@ -589,10 +594,10 @@ class TimeFieldSignerTest {
                                 0, Transaction.SigHash.ALL.value, TX_NTIME));
         // version(4) then nTime(4 LE). TX_NTIME = 1_790_592_305 = 0x6ABA4531.
         // LE bytes: 31 45 BA 6A.
-        assertEquals((byte) 0x31, pre[4]);
-        assertEquals((byte) 0x45, pre[5]);
-        assertEquals((byte) 0xBA, pre[6]);
-        assertEquals((byte) 0x6A, pre[7]);
+        assertEquals((byte) 0x31, pre[4], "the low byte of the nTime");
+        assertEquals((byte) 0x45, pre[5], "the second byte");
+        assertEquals((byte) 0xBA, pre[6], "the third byte");
+        assertEquals((byte) 0x6A, pre[7], "the high byte");
     }
 
     @Test

@@ -137,7 +137,7 @@ class BitcoinCashAddressSpellingTest {
             channel.writeInbound(request);
             channel.flush();
             FullHttpResponse response = channel.readOutbound();
-            assertEquals(HttpResponseStatus.OK, response.status());
+            assertEquals(HttpResponseStatus.OK, response.status(), "the call is served");
             return JsonParser.parseString(response.content().toString(CharsetUtil.UTF_8))
                     .getAsJsonObject();
         } finally {
@@ -150,7 +150,7 @@ class BitcoinCashAddressSpellingTest {
         assertTrue(envelope.get("error").isJsonNull(), "unexpected error: " + envelope);
         byte[] wire = java.util.HexFormat.of().parseHex(envelope.get("result").getAsString());
         Transaction tx = TxWire.parseForCoin(CoinTicker.BITCOIN_CASH, params(), wire);
-        assertEquals(1, tx.getOutputs().size());
+        assertEquals(1, tx.getOutputs().size(), "exactly one output is paid");
         Script script = tx.getOutputs().get(0).getScriptPubKey();
         return java.util.HexFormat.of().formatHex(script.getProgram());
     }
@@ -169,9 +169,9 @@ class BitcoinCashAddressSpellingTest {
             String legacyScript = outputScript(createRaw(BCH_LEGACY));
             String cashScript = outputScript(createRaw(BCH_CASH_ADDR));
 
-            assertEquals(legacyScript, cashScript);
-            assertTrue(legacyScript.startsWith("76a914"), legacyScript);
-            assertTrue(legacyScript.endsWith("88ac"), legacyScript);
+            assertEquals(legacyScript, cashScript, "both spellings build the same p2pkh output");
+            assertTrue(legacyScript.startsWith("76a914"), "a p2pkh push, got: " + legacyScript);
+            assertTrue(legacyScript.endsWith("88ac"), "ends with checksig, got: " + legacyScript);
         }
     }
 
@@ -186,9 +186,9 @@ class BitcoinCashAddressSpellingTest {
             String legacyScript = outputScript(createRaw(BCH_P2SH_LEGACY));
             String cashScript = outputScript(createRaw(BCH_P2SH_CASH_ADDR));
 
-            assertEquals(legacyScript, cashScript);
-            assertTrue(legacyScript.startsWith("a914"), legacyScript);
-            assertTrue(legacyScript.endsWith("87"), legacyScript);
+            assertEquals(legacyScript, cashScript, "both spellings build the same p2sh output");
+            assertTrue(legacyScript.startsWith("a914"), "a p2sh push, got: " + legacyScript);
+            assertTrue(legacyScript.endsWith("87"), "ends with equal, got: " + legacyScript);
         }
     }
 
@@ -201,8 +201,13 @@ class BitcoinCashAddressSpellingTest {
             ignored.when(CoinInstance::getVersionString).thenReturn(Version.SUBVERSION);
 
             JsonObject envelope = createRaw("LVVsQBXQ4Px8edfuYMQozshSGeabHK1wRt");
-            assertTrue(envelope.get("result").isJsonNull());
-            assertEquals(-1006, envelope.getAsJsonObject("error").get("code").getAsInt());
+            assertTrue(
+                    envelope.get("result").isJsonNull(),
+                    "a foreign address must not produce a transaction");
+            assertEquals(
+                    -1006,
+                    envelope.getAsJsonObject("error").get("code").getAsInt(),
+                    "and the error says the address was refused");
         }
     }
 

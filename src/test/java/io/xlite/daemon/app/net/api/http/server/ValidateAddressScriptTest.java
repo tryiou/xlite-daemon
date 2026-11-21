@@ -124,7 +124,7 @@ class ValidateAddressScriptTest {
             channel.writeInbound(request);
             channel.flush();
             FullHttpResponse response = channel.readOutbound();
-            assertEquals(HttpResponseStatus.OK, response.status());
+            assertEquals(HttpResponseStatus.OK, response.status(), "the call is served");
             JsonObject envelope =
                     JsonParser.parseString(response.content().toString(CharsetUtil.UTF_8))
                             .getAsJsonObject();
@@ -146,9 +146,12 @@ class ValidateAddressScriptTest {
 
             JsonObject result = validate(P2PKH_ADDRESS);
 
-            assertEquals(P2PKH_SCRIPT, result.get("scriptPubKey").getAsString());
-            assertFalse(result.get("isscript").getAsBoolean());
-            assertTrue(result.get("isvalid").getAsBoolean());
+            assertEquals(
+                    P2PKH_SCRIPT,
+                    result.get("scriptPubKey").getAsString(),
+                    "the script the chain builds for a P2PKH address");
+            assertFalse(result.get("isscript").getAsBoolean(), "a P2PKH address is not a script");
+            assertTrue(result.get("isvalid").getAsBoolean(), "the address is valid");
         }
     }
 
@@ -163,9 +166,13 @@ class ValidateAddressScriptTest {
 
             JsonObject result = validate(P2SH_ADDRESS);
 
-            assertTrue(result.get("scriptPubKey").getAsString().startsWith("a914"));
-            assertTrue(result.get("scriptPubKey").getAsString().endsWith("87"));
-            assertTrue(result.get("isscript").getAsBoolean());
+            assertTrue(
+                    result.get("scriptPubKey").getAsString().startsWith("a914"),
+                    "a P2SH script starts with the hash160 push");
+            assertTrue(
+                    result.get("scriptPubKey").getAsString().endsWith("87"),
+                    "and ends with the equal-verify opcode");
+            assertTrue(result.get("isscript").getAsBoolean(), "a P2SH address is a script");
         }
     }
 
@@ -178,7 +185,10 @@ class ValidateAddressScriptTest {
             ignored.when(() -> CoinInstance.getInstance(any())).thenReturn(coin);
             ignored.when(CoinInstance::getVersionString).thenReturn(Version.SUBVERSION);
 
-            assertEquals(P2PKH_SCRIPT, validate(P2PKH_CASH_ADDR).get("scriptPubKey").getAsString());
+            assertEquals(
+                    P2PKH_SCRIPT,
+                    validate(P2PKH_CASH_ADDR).get("scriptPubKey").getAsString(),
+                    "the CashAddr spelling builds the same script as its legacy one");
         }
     }
 
@@ -197,8 +207,8 @@ class ValidateAddressScriptTest {
 
             JsonObject result = validate(bech32);
 
-            assertFalse(result.get("isvalid").getAsBoolean());
-            assertEquals("", result.get("scriptPubKey").getAsString());
+            assertFalse(result.get("isvalid").getAsBoolean(), "a bech32 address is not valid here");
+            assertEquals("", result.get("scriptPubKey").getAsString(), "and it has no script");
         }
     }
 
@@ -212,9 +222,9 @@ class ValidateAddressScriptTest {
 
             JsonObject result = validate("not-an-address");
 
-            assertFalse(result.get("isvalid").getAsBoolean());
-            assertEquals("", result.get("scriptPubKey").getAsString());
-            assertFalse(result.get("isscript").getAsBoolean());
+            assertFalse(result.get("isvalid").getAsBoolean(), "an unparseable address is invalid");
+            assertEquals("", result.get("scriptPubKey").getAsString(), "and it has no script");
+            assertFalse(result.get("isscript").getAsBoolean(), "and is not a script address");
         }
     }
 }

@@ -51,43 +51,63 @@ class SatsConversionTest {
     @Test
     void testLiveDashCase() {
         // 0.00050001 is not exactly representable in binary; floor() yields 50000.
-        assertEquals(50001L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.00050001));
+        assertEquals(
+                50001L,
+                UTXO.baseUnitsForTicker(TICKER_8DP, 0.00050001),
+                "an inexact double still rounds to the nearest base unit");
     }
 
     @Test
     void testExactValues() {
-        assertEquals(500000L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.005));
-        assertEquals(20000000L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.2));
-        assertEquals(1L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.00000001));
-        assertEquals(0L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.0));
+        assertEquals(500000L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.005), "0.005 coins");
+        assertEquals(20000000L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.2), "0.2 coins");
+        assertEquals(1L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.00000001), "one satoshi");
+        assertEquals(0L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.0), "zero coins");
     }
 
     @Test
     void testSubSatoshiRoundsToZero() {
-        assertEquals(0L, UTXO.baseUnitsForTicker(TICKER_8DP, 0.000000001));
+        assertEquals(
+                0L,
+                UTXO.baseUnitsForTicker(TICKER_8DP, 0.000000001),
+                "a fraction of a base unit rounds away");
     }
 
     @Test
     void testMaxSupplyNoOverflow() {
-        assertEquals(2_100_000_000_000_000L, UTXO.baseUnitsForTicker(TICKER_8DP, 21_000_000.0));
+        assertEquals(
+                2_100_000_000_000_000L,
+                UTXO.baseUnitsForTicker(TICKER_8DP, 21_000_000.0),
+                "bitcoin's whole supply does not overflow");
     }
 
     @Test
     void testSixDecimalCoinUsesOwnFactor() {
         // Verge live case: the adapter reports 0.1 XVG for a 100000-base-unit
         // UTXO. With COIN=1000000 the daemon must ingest 100000, not 10000000.
-        assertEquals(100000L, UTXO.baseUnitsForTicker(TICKER_6DP, 0.1));
-        assertEquals(2900000L, UTXO.baseUnitsForTicker(TICKER_6DP, 2.9));
+        assertEquals(
+                100000L,
+                UTXO.baseUnitsForTicker(TICKER_6DP, 0.1),
+                "0.1 of a 6-decimal coin is 100000 base units");
+        assertEquals(
+                2900000L,
+                UTXO.baseUnitsForTicker(TICKER_6DP, 2.9),
+                "2.9 of a 6-decimal coin is 2900000 base units");
     }
 
     @Test
     void testSixDecimalSubUnitRoundsToZero() {
-        assertEquals(0L, UTXO.baseUnitsForTicker(TICKER_6DP, 0.0000001));
+        assertEquals(
+                0L,
+                UTXO.baseUnitsForTicker(TICKER_6DP, 0.0000001),
+                "a 6-decimal coin has no unit below 1e-6");
     }
 
     @Test
     void testSixDecimalMaxSupplyNoOverflow() {
         assertEquals(
-                16_555_000_000_000_000L, UTXO.baseUnitsForTicker(TICKER_6DP, 16_555_000_000.0));
+                16_555_000_000_000_000L,
+                UTXO.baseUnitsForTicker(TICKER_6DP, 16_555_000_000.0),
+                "a large 6-decimal supply does not overflow");
     }
 }

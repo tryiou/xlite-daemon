@@ -38,12 +38,15 @@ class ConfigHelperMigrationTest {
                 "{\"a\":1}",
                 new String(
                         Files.readAllBytes(newDir.resolve("settings").resolve("config-a.json")),
-                        StandardCharsets.UTF_8));
-        assertTrue(Files.exists(newDir.resolve("key.dat")));
+                        StandardCharsets.UTF_8),
+                "the verified content landed in the data dir");
+        assertTrue(Files.exists(newDir.resolve("key.dat")), "a non-settings file is copied too");
         assertFalse(
                 Files.exists(staging), "staging must be renamed to the data dir, not left behind");
         // Legacy source untouched throughout: archiving is the caller's job.
-        assertTrue(Files.exists(oldDir.resolve("settings").resolve("config-a.json")));
+        assertTrue(
+                Files.exists(oldDir.resolve("settings").resolve("config-a.json")),
+                "the legacy source is left for the caller to archive");
     }
 
     @Test

@@ -17,15 +17,15 @@ class XRouterReplyTest {
     void aBareNumberIsABlockCount() throws Exception {
         XRouterReply reply = XRouterReply.of("4110826");
 
-        assertEquals(4110826, reply.asInt());
-        assertFalse(reply.isError());
+        assertEquals(4110826, reply.asInt(), "the bare number is the block count");
+        assertFalse(reply.isError(), "a bare result is not a failure");
     }
 
     @Test
     void aBareHashIsReturnedVerbatim() throws Exception {
         String hash = "0000000000000000000123456789abcdef";
 
-        assertEquals(hash, XRouterReply.of(hash).asString());
+        assertEquals(hash, XRouterReply.of(hash).asString(), "a bare hash is returned verbatim");
     }
 
     @Test
@@ -33,12 +33,12 @@ class XRouterReplyTest {
         // A hash that happens to be all digits must not lose precision through a JSON number.
         String hash = "1234567890123456789012345678901234567890123456789012345678901234";
 
-        assertEquals(hash, XRouterReply.of(hash).asString());
+        assertEquals(hash, XRouterReply.of(hash).asString(), "an all-digit hash keeps every digit");
     }
 
     @Test
     void aJsonStringIsUnwrapped() throws Exception {
-        assertEquals("abc", XRouterReply.of("\"abc\"").asString());
+        assertEquals("abc", XRouterReply.of("\"abc\"").asString(), "the JSON string is unwrapped");
     }
 
     @Test
@@ -49,16 +49,17 @@ class XRouterReplyTest {
                         .asJson()
                         .getAsJsonObject()
                         .get("height")
-                        .getAsInt());
+                        .getAsInt(),
+                "the object's field is readable");
     }
 
     @Test
     void anErrorEnvelopeIsAFailure() {
         XRouterReply reply = XRouterReply.of("{\"error\":\"No connector for BTC\",\"code\":1031}");
 
-        assertTrue(reply.isError());
-        assertEquals(1031, reply.errorCode());
-        assertEquals("No connector for BTC", reply.errorMessage());
+        assertTrue(reply.isError(), "an error envelope is a failure");
+        assertEquals(1031, reply.errorCode(), "the envelope's code");
+        assertEquals("No connector for BTC", reply.errorMessage(), "the envelope's message");
         assertThrows(XRouterException.class, reply::asInt);
         assertThrows(XRouterException.class, reply::asString);
         assertThrows(XRouterException.class, reply::asJson);
@@ -69,8 +70,8 @@ class XRouterReplyTest {
         // A successful daemon call may legitimately return null; the node surfaces it as "null".
         XRouterReply reply = XRouterReply.of("null");
 
-        assertFalse(reply.isError());
-        assertEquals("null", reply.asString());
+        assertFalse(reply.isError(), "a null result is not a failure");
+        assertEquals("null", reply.asString(), "the literal null text is the payload");
     }
 
     @Test
@@ -87,8 +88,8 @@ class XRouterReplyTest {
     void aNullPayloadIsEmptyNotAFailure() throws Exception {
         XRouterReply reply = XRouterReply.of(null);
 
-        assertFalse(reply.isError());
-        assertEquals(null, reply.asString());
+        assertFalse(reply.isError(), "a null payload is empty, not a failure");
+        assertEquals(null, reply.asString(), "and it reads as a null string");
     }
 
     @Test

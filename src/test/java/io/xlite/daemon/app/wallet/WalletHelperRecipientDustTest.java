@@ -88,11 +88,11 @@ class WalletHelperRecipientDustTest {
      */
     private static WalletHelper.BuildFailure build(long amountInBaseUnits) {
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the configured coin is available");
         coin.getConfigHelper().setAddressCount(ADDRESS_COUNT);
         char[] pw = TEST_PASSWORD.toCharArray();
         try {
-            assertNull(coin.init(pw, TEST_MNEMONIC, false));
+            assertNull(coin.init(pw, TEST_MNEMONIC, false), "the fixture wallet initialises");
         } finally {
             java.util.Arrays.fill(pw, '\0');
         }

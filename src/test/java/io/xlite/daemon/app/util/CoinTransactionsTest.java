@@ -67,14 +67,16 @@ class CoinTransactionsTest {
         // bitcoinj's new Transaction(...) is version 1; PKOIN and LTC are 2.
         assertEquals(
                 1,
-                CoinTransactions.newTransaction(paramsFor("XVG"), CoinTicker.VERGE).getVersion());
+                CoinTransactions.newTransaction(paramsFor("XVG"), CoinTicker.VERGE).getVersion(),
+                "a coin configured as version 1 stays 1");
         assertEquals(
                 2,
-                CoinTransactions.newTransaction(paramsFor("PKOIN"), CoinTicker.PKOIN).getVersion());
+                CoinTransactions.newTransaction(paramsFor("PKOIN"), CoinTicker.PKOIN).getVersion(),
+                "PKOIN is configured as version 2");
         assertEquals(
                 2,
-                CoinTransactions.newTransaction(paramsFor("LTC"), CoinTicker.LITECOIN)
-                        .getVersion());
+                CoinTransactions.newTransaction(paramsFor("LTC"), CoinTicker.LITECOIN).getVersion(),
+                "LTC is configured as version 2");
     }
 
     @Test
@@ -94,7 +96,7 @@ class CoinTransactionsTest {
 
         Transaction signed = CoinTransactions.forSigning(paramsFor("PKOIN"), unsigned);
 
-        assertEquals(2, signed.getVersion());
-        assertEquals(123_456L, signed.getLockTime());
+        assertEquals(2, signed.getVersion(), "the unsigned version is carried over");
+        assertEquals(123_456L, signed.getLockTime(), "and so is the lock time");
     }
 }

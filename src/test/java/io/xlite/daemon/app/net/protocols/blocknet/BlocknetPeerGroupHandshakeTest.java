@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
@@ -93,10 +94,10 @@ class BlocknetPeerGroupHandshakeTest extends TestHelper {
                                 .port(41414)
                                 .build()));
         CoinInstance coin = CoinInstance.getInstance(CoinTicker.BLOCKNET);
-        assertNotNull(coin);
+        assertNotNull(coin, "the blocknet instance is built");
         char[] password = getPassword().toCharArray();
         try {
-            assertNull(coin.init(password, getMnemonic(), false));
+            assertNull(coin.init(password, getMnemonic(), false), "a valid mnemonic inits cleanly");
         } finally {
             Arrays.fill(password, '\0');
         }
@@ -226,7 +227,7 @@ class BlocknetPeerGroupHandshakeTest extends TestHelper {
         group.retryConfigHandshakes(List.of(peer), 0L);
 
         assertEquals(0, configRequests(peer), "a node without XRouter has nothing to hand over");
-        assertFalse(peer.getHaveConfig().get());
-        assertTrue(peer.getMessagesPendingReply().isEmpty());
+        assertFalse(peer.getHaveConfig().get(), "the peer's config flag stays unset");
+        assertTrue(peer.getMessagesPendingReply().isEmpty(), "and no reply is left pending");
     }
 }

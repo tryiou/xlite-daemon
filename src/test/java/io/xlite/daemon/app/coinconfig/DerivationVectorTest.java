@@ -222,6 +222,7 @@ class DerivationVectorTest {
         NetworkParameters params = parameters("BLOCK", vector);
         assertEquals(
                 "f7b10586b0254195c2c4eac22bfa1690089d3f733303e5959328f6093ef03bce",
-                ScriptHashes.scripthash(Address.fromString(params, vector.receive0())));
+                ScriptHashes.scripthash(Address.fromString(params, vector.receive0())),
+                "the receive-0 script hash matches the pinned Electrum vector");
     }
 }
