@@ -32,7 +32,7 @@ public final class XRouterMessage extends Message {
     private XRouterPacketHeader xRouterHeader;
     private byte[] data;
 
-    private HashMap<String, Object> parsedData;
+    private Map<String, Object> parsedData;
 
     public XRouterMessage(byte[] data) {
         this.data = data;
@@ -504,7 +504,7 @@ public final class XRouterMessage extends Message {
         }
         parsedData.put("command", readStringNT(buf));
 
-        ArrayList<String> params = new ArrayList<>();
+        List<String> params = new ArrayList<>();
         while (buf.position() < buf.capacity()) {
             params.add(readStringNT(buf));
         }

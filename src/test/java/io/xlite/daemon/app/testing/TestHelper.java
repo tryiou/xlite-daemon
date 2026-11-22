@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Test helper class providing shared utilities for all test files. This avoids code duplication
@@ -224,7 +225,7 @@ public abstract class TestHelper {
      * @return True if no duplicates
      */
     protected static boolean noDups(List<String> list) {
-        HashSet<String> set = new HashSet<>(list);
+        Set<String> set = new HashSet<>(list);
         return list.size() == set.size();
     }
 }

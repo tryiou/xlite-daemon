@@ -63,8 +63,8 @@ public class BlocknetPeerGroup {
 
     private final ListeningScheduledExecutorService executor;
 
-    private final CopyOnWriteArrayList<BlocknetPeer> peers;
-    private final CopyOnWriteArrayList<BlocknetPeer> pendingPeers;
+    private final List<BlocknetPeer> peers;
+    private final List<BlocknetPeer> pendingPeers;
 
     private final ReentrantLock lock = Threading.lock("blocknetpeergroup");
     private final BlocknetBlockingClientManager clientManager;
@@ -89,7 +89,7 @@ public class BlocknetPeerGroup {
 
     private CoinInstance blocknetInstance;
     private BlocknetNetworkParameters blocknetNetworkParameters;
-    private ArrayList<BlocknetSeed> blocknetSeeds;
+    private List<BlocknetSeed> blocknetSeeds;
 
     private final ServiceNodeRegistry serviceNodes = new ServiceNodeRegistry();
 

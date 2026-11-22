@@ -179,7 +179,7 @@ public final class CoinConfig {
      * through verbatim: 0 is a real value, not an absence.
      */
     public Map<String, Object> toDtoMap() {
-        LinkedHashMap<String, Object> m = new LinkedHashMap<>();
+        Map<String, Object> m = new LinkedHashMap<>();
         m.put("ticker", ticker);
         m.put("blockchain", blockchain);
         m.put("verId", verId);

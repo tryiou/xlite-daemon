@@ -20,6 +20,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Building a transaction must not consume the inputs it spends.
@@ -128,7 +129,7 @@ class WalletHelperNoHiddenSpendTest {
                         290_000_000L);
         addressBalance.getUtxos().add(utxo);
 
-        ArrayList<UTXO> selected = new ArrayList<>();
+        List<UTXO> selected = new ArrayList<>();
         selected.add(utxo);
 
         // Signing requires a transaction with outputs: the chain's preimage
@@ -180,7 +181,7 @@ class WalletHelperNoHiddenSpendTest {
                         300,
                         290_000_000L);
         addressBalance.getUtxos().add(utxo);
-        ArrayList<UTXO> selected = new ArrayList<>();
+        List<UTXO> selected = new ArrayList<>();
         selected.add(utxo);
 
         Transaction tx = new Transaction(coin.getNetworkParameters());

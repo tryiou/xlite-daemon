@@ -17,7 +17,7 @@ public class AddressBalance {
     private final LegacyAddress address;
     private final DumpedPrivateKey privateKey;
     private final AtomicDouble balanceProp;
-    private final CopyOnWriteArrayList<UTXO> utxos = new CopyOnWriteArrayList<>();
+    private final List<UTXO> utxos = new CopyOnWriteArrayList<>();
 
     public AddressBalance(LegacyAddress address, DumpedPrivateKey privateKey) {
         this.address = address;

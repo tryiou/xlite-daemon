@@ -16,6 +16,7 @@ import io.xlite.daemon.app.net.protocols.blocknet.listeners.BlocknetOnXRouterMes
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -33,7 +34,7 @@ class XRouterCallTest {
     /** A mocked peer that answers the armed reply as soon as the request is sent. */
     private static final class FakePeer {
         private final BlocknetPeer peer = mock(BlocknetPeer.class);
-        private final CopyOnWriteArrayList<BlocknetOnXRouterMessageReceivedListener> listeners =
+        private final List<BlocknetOnXRouterMessageReceivedListener> listeners =
                 new CopyOnWriteArrayList<>();
         private String replyUuid;
         private String replyPayload;

@@ -27,6 +27,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
 
@@ -42,7 +43,7 @@ public class HTTPClient {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    private final ConcurrentHashMap<CoinTicker, Long> lastFetchTimes = new ConcurrentHashMap<>();
+    private final ConcurrentMap<CoinTicker, Long> lastFetchTimes = new ConcurrentHashMap<>();
 
     public HTTPClient() {}
 

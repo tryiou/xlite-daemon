@@ -39,6 +39,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
@@ -50,7 +51,7 @@ public final class BlocknetSerializer extends BitcoinSerializer {
     private BlocknetParameters params;
     private boolean parseRetain;
 
-    private static final HashMap<Class<? extends Message>, String> MESSAGE_NAMES = new HashMap<>();
+    private static final Map<Class<? extends Message>, String> MESSAGE_NAMES = new HashMap<>();
 
     static {
         MESSAGE_NAMES.put(VersionMessage.class, "version");

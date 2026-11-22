@@ -30,7 +30,7 @@ public final class CoinSelection {
         if (names == null || names.isEmpty()) {
             throw new IllegalArgumentException("no ticker given");
         }
-        EnumSet<CoinTicker> chosen = EnumSet.noneOf(CoinTicker.class);
+        Set<CoinTicker> chosen = EnumSet.noneOf(CoinTicker.class);
         for (String name : names) {
             String text = name == null ? "" : name.trim().toUpperCase(Locale.ROOT);
             CoinTicker ticker = CoinTickerUtils.stringToTicker(text);

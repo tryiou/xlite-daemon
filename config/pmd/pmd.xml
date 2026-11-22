@@ -123,13 +123,12 @@
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           LooseCoupling                               37
-           JUnit5TestShouldBePackagePrivate            34
+           JUnit5TestShouldBePackagePrivate            36
            UseVarargs                                  28
            LiteralsFirstInComparisons                  23
            ArrayIsStoredDirectly                        9
            ImplicitFunctionalInterface                  7
-           AvoidReassigningParameters                   6
+           AvoidReassigningParameters                   5
            UseCollectionIsEmpty                         5
            MethodReturnsInternalArray                   4
            AvoidReassigningLoopVariables                2
@@ -141,7 +140,6 @@
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
         <exclude name="AvoidUsingHardCodedIP"/>
-        <exclude name="LooseCoupling"/>
         <exclude name="JUnit5TestShouldBePackagePrivate"/>
         <exclude name="UseVarargs"/>
         <exclude name="LiteralsFirstInComparisons"/>

@@ -7,6 +7,7 @@ import io.xlite.daemon.app.util.SecureTokens;
 
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.LogManager;
 import java.util.logging.Logger;
@@ -17,14 +18,14 @@ public final class JSONRPCController {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
 
-    private static final ConcurrentHashMap<CoinInstance, JSONRPCServer> SERVERS =
+    private static final ConcurrentMap<CoinInstance, JSONRPCServer> SERVERS =
             new ConcurrentHashMap<>();
     // Per-coin serialization of every map access: retire→create happens
     // under the coin's lock, and plain lookups take it too, so no consumer
     // can observe a mid-retirement server. Per-coin (not global) scope:
     // a rebinding coin must not stall unrelated coins' event loops behind
     // its multi-second release-wait.
-    private static final ConcurrentHashMap<CoinInstance, ReentrantLock> LOCKS =
+    private static final ConcurrentMap<CoinInstance, ReentrantLock> LOCKS =
             new ConcurrentHashMap<>();
     private static final ConfigHelper MASTER_CONFIG = masterConfig();
     private static final JSONRPCMasterServer MASTER_SERVER = new JSONRPCMasterServer(MASTER_CONFIG);

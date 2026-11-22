@@ -34,7 +34,7 @@ class CoinInstanceTest extends TestHelper {
             }
 
             List<AddressBalance> addresses = coin.getAddressKeyPairs();
-            ArrayList<String> actual = new ArrayList<>();
+            List<String> actual = new ArrayList<>();
             for (AddressBalance address : addresses) {
                 actual.add(address.getAddress().toBase58());
             }
@@ -73,7 +73,7 @@ class CoinInstanceTest extends TestHelper {
             coin.generateAddress(true); // last one
 
             List<AddressBalance> addresses = coin.getAddressKeyPairs();
-            ArrayList<String> actual = new ArrayList<>();
+            List<String> actual = new ArrayList<>();
             for (AddressBalance address : addresses) {
                 actual.add(address.getAddress().toBase58());
             }
@@ -115,7 +115,7 @@ class CoinInstanceTest extends TestHelper {
             }
 
             List<AddressBalance> addresses = coin.getAddressKeyPairs();
-            ArrayList<String> actual = new ArrayList<>();
+            List<String> actual = new ArrayList<>();
             for (AddressBalance address : addresses) {
                 actual.add(address.getAddress().toBase58());
             }
@@ -154,7 +154,7 @@ class CoinInstanceTest extends TestHelper {
             coin.getConfigHelper().writeConfig();
             coin.reloadConfig();
             List<AddressBalance> addresses = coin.getAddressKeyPairs();
-            ArrayList<String> actual = new ArrayList<>();
+            List<String> actual = new ArrayList<>();
             for (AddressBalance address : addresses) {
                 actual.add(address.getAddress().toBase58());
             }

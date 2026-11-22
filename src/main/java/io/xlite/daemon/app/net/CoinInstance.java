@@ -60,6 +60,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -117,14 +118,12 @@ public final class CoinInstance {
 
     private static final List<CoinInstance> COIN_INSTANCES = new CopyOnWriteArrayList<>();
     private static CoinTicker activeBlocknetNetwork = null;
-    private static ConcurrentHashMap<CoinTicker, AtomicInteger> blockCounts =
-            new ConcurrentHashMap<>();
+    private static ConcurrentMap<CoinTicker, AtomicInteger> blockCounts = new ConcurrentHashMap<>();
 
     private ConfigHelper configHelper;
     private WalletHelper walletHelper = null;
     private CoinTicker ticker;
-    private volatile ConcurrentHashMap<String, Transaction> transactionList =
-            new ConcurrentHashMap<>();
+    private volatile ConcurrentMap<String, Transaction> transactionList = new ConcurrentHashMap<>();
     private volatile HistoryEngine historyEngine;
 
     /** The coin's provider pool; null until discovery supplies candidates. */
@@ -143,8 +142,7 @@ public final class CoinInstance {
     /** Whether the no-candidate line has been logged for the current run. */
     private volatile boolean noProviderLogged;
 
-    private final CopyOnWriteArrayList<AddressBalance> addressKeyPairs =
-            new CopyOnWriteArrayList<>();
+    private final List<AddressBalance> addressKeyPairs = new CopyOnWriteArrayList<>();
     private BlocknetPeerGroup blocknetPeerGroup;
 
     /**
@@ -740,7 +738,7 @@ public final class CoinInstance {
 
     /** Replace the whole history snapshot atomically; readers keep a consistent map. */
     public void publishHistory(List<Transaction> rows) {
-        ConcurrentHashMap<String, Transaction> next = new ConcurrentHashMap<>();
+        ConcurrentMap<String, Transaction> next = new ConcurrentHashMap<>();
         for (Transaction row : rows) {
             next.put(row.uid(), row);
         }
@@ -987,7 +985,7 @@ public final class CoinInstance {
     public void sendXrGetBlockCount(BlocknetPeer blocknetPeer) {
         String currentCurrency = CoinTickerUtils.tickerToString(getTicker());
 
-        HashMap<String, Object> body = new HashMap<>();
+        Map<String, Object> body = new HashMap<>();
         body.put("currency", currentCurrency);
 
         getInstance(activeBlocknetNetwork).sendXrMessage(blocknetPeer, "xrGetBlockCount", body);

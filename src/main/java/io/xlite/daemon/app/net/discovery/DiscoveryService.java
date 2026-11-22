@@ -31,7 +31,7 @@ public final class DiscoveryService {
     private final List<DiscoveryPeer> extraPeers = new ArrayList<>();
     private boolean useDefaultSeeds = true;
     private volatile List<ProviderEndpoint> fixedProviders;
-    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     private DiscoveryService() {}
 

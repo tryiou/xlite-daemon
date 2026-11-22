@@ -96,7 +96,7 @@ public final class CoinConfigRegistry {
             src.setCache(cache);
         }
         Map<String, CoinConfig> all = src.loadAll();
-        LinkedHashMap<String, CoinConfig> filtered = new LinkedHashMap<>();
+        Map<String, CoinConfig> filtered = new LinkedHashMap<>();
         int rejected = 0;
         for (Map.Entry<String, CoinConfig> e : all.entrySet()) {
             try {
@@ -189,7 +189,7 @@ public final class CoinConfigRegistry {
 
     /** Visible for tests only — public for cross-package default-package TestHelper. */
     public static synchronized void loadForTest(Map<String, CoinConfig> cfgs) {
-        LinkedHashMap<String, CoinConfig> filtered = new LinkedHashMap<>();
+        Map<String, CoinConfig> filtered = new LinkedHashMap<>();
         for (Map.Entry<String, CoinConfig> e : cfgs.entrySet()) {
             CoinConfigGate.validate(e.getValue());
             filtered.put(e.getKey(), e.getValue());

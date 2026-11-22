@@ -67,22 +67,21 @@ public class BlocknetPeer extends PeerSocketHandler {
     private BlocknetSeed blocknetSeed;
     private volatile XRouterConfiguration xRouterConfiguration;
 
-    private final CopyOnWriteArrayList<XRouterConfiguration.XRouterPluginConfiguration>
-            pluginConfigurations = new CopyOnWriteArrayList<>();
+    private final List<XRouterConfiguration.XRouterPluginConfiguration> pluginConfigurations =
+            new CopyOnWriteArrayList<>();
     private final AtomicBoolean haveConfig = new AtomicBoolean(false);
 
-    private CopyOnWriteArrayList<XRouterMessage> messagesPendingReply =
-            new CopyOnWriteArrayList<>();
+    private List<XRouterMessage> messagesPendingReply = new CopyOnWriteArrayList<>();
 
-    private CopyOnWriteArrayList<ListenerRegistration<XRouterInitialMessagesSentListener>>
+    private List<ListenerRegistration<XRouterInitialMessagesSentListener>>
             initialMessagesSentListeners = new CopyOnWriteArrayList<>();
-    private CopyOnWriteArrayList<ListenerRegistration<BlocknetPreMessageReceivedEventListener>>
+    private List<ListenerRegistration<BlocknetPreMessageReceivedEventListener>>
             preMessageReceivedEventListeners = new CopyOnWriteArrayList<>();
-    private CopyOnWriteArrayList<ListenerRegistration<BlocknetPeerConnectedEventListener>>
+    private List<ListenerRegistration<BlocknetPeerConnectedEventListener>>
             peerConnectedEventListeners = new CopyOnWriteArrayList<>();
-    private CopyOnWriteArrayList<ListenerRegistration<BlocknetPeerDisconnectedEventListener>>
+    private List<ListenerRegistration<BlocknetPeerDisconnectedEventListener>>
             disconnectedEventListeners = new CopyOnWriteArrayList<>();
-    private CopyOnWriteArrayList<ListenerRegistration<BlocknetOnXRouterMessageReceivedListener>>
+    private List<ListenerRegistration<BlocknetOnXRouterMessageReceivedListener>>
             xRouterMessageListeners = new CopyOnWriteArrayList<>();
 
     private VersionMessage peerVersionMessage = null;
@@ -532,16 +531,14 @@ public class BlocknetPeer extends PeerSocketHandler {
     }
 
     private int removeUUIDFromPendingReplyList(String uuid) {
-        int removed = 0;
-
-        for (XRouterMessage msg : messagesPendingReply) {
-            if (msg.getXRouterHeader().getUUID().equalsIgnoreCase(uuid)) {
-                messagesPendingReply.remove(msg);
-                removed++;
-            }
-        }
-
-        return removed;
+        // Snapshot the matches first: the list is copy-on-write, but its declared type no longer
+        // says so, and removing from the iterated view is not legal for a general List.
+        List<XRouterMessage> matches =
+                messagesPendingReply.stream()
+                        .filter(msg -> msg.getXRouterHeader().getUUID().equalsIgnoreCase(uuid))
+                        .toList();
+        messagesPendingReply.removeAll(matches);
+        return matches.size();
     }
 
     private void processReply(XRouterMessage message) {

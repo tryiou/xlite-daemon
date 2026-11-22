@@ -22,8 +22,8 @@ public class XRouterConfiguration {
     public static final int UNDECLARED_CLIENT_REQUEST_LIMIT = -1;
 
     private final String rawXRouterConfig;
-    private final HashMap<String, Double> feeMap = new HashMap<>();
-    private final ArrayList<String> supportedWallets = new ArrayList<>();
+    private final Map<String, Double> feeMap = new HashMap<>();
+    private final List<String> supportedWallets = new ArrayList<>();
     private String feeAddress;
     private int timeout;
     private int blockLimit;
