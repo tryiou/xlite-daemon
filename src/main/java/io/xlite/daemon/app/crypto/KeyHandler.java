@@ -709,9 +709,10 @@ public class KeyHandler {
 
         WalletData(int version, byte[] salt, byte[] iv, byte[] encrypted) {
             this.version = version;
-            this.salt = salt;
-            this.iv = iv;
-            this.encrypted = encrypted;
+            this.salt = salt.clone();
+            // V1 wallets have no IV; only V2 carries one.
+            this.iv = iv == null ? null : iv.clone();
+            this.encrypted = encrypted.clone();
         }
     }
 }

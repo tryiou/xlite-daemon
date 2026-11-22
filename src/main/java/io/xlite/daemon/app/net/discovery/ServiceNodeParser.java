@@ -155,7 +155,7 @@ public final class ServiceNodeParser {
         private int position;
 
         Reader(byte[] data) {
-            this.data = data;
+            this.data = data.clone();
         }
 
         int position() {

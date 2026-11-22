@@ -24,17 +24,20 @@ public class ArgMenu {
             System.exit(0);
         }
         Credentials credentials = credentials();
+        char[] password = credentials.password();
         try {
-            if (credentials.password() == null) {
+            if (password == null) {
                 System.out.println(
                         "Unrecognized arguments. Use --new-wallet <password> or --decrypt-wallet"
                                 + " <password>.");
                 return;
             }
-            run(credentials.selection(), credentials.password());
+            run(credentials.selection(), password);
         } finally {
-            if (credentials.password() != null) {
-                Arrays.fill(credentials.password(), '\0');
+            // The holder keeps its own copy; wipe both it and the copy this method was handed.
+            credentials.clear();
+            if (password != null) {
+                Arrays.fill(password, '\0');
             }
         }
     }
@@ -89,21 +92,29 @@ public class ArgMenu {
     }
 
     /** What the arguments ask for: one of the menu selections, and the password. */
-    private static final class Credentials {
+    static final class Credentials {
         private final int selection;
         private final char[] password;
 
         Credentials(int selection, char[] password) {
             this.selection = selection;
-            this.password = password;
+            this.password = password == null ? null : password.clone();
         }
 
         int selection() {
             return selection;
         }
 
+        /** A copy, so a caller cannot edit the holder's secret through the returned array. */
         char[] password() {
-            return password;
+            return password == null ? null : password.clone();
+        }
+
+        /** Wipes the held secret; call once the caller is done with its own copy. */
+        void clear() {
+            if (password != null) {
+                Arrays.fill(password, '\0');
+            }
         }
     }
 

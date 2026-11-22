@@ -178,7 +178,7 @@ public class XRouterPacketManager {
         final int signatureOffset;
 
         PacketHeader(byte[] bytes, int compactSizeBytes, int signatureOffset) {
-            this.bytes = bytes;
+            this.bytes = bytes.clone();
             this.compactSizeBytes = compactSizeBytes;
             this.signatureOffset = signatureOffset;
         }

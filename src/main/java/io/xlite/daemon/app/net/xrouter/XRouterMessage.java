@@ -35,7 +35,8 @@ public final class XRouterMessage extends Message {
     private Map<String, Object> parsedData;
 
     public XRouterMessage(byte[] data) {
-        this.data = data;
+        // Parse from a private copy: the caller keeps its array and may reuse it.
+        this.data = data.clone();
 
         this.parsedData = new HashMap<>();
         parseHeader();

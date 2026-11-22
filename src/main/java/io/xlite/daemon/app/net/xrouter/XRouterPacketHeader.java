@@ -46,8 +46,8 @@ public class XRouterPacketHeader {
         final int cursor;
 
         RawHeader(byte[] rawHeader, byte[] compactSizeBytes, int cursor) {
-            this.rawHeader = rawHeader;
-            this.compactSizeBytes = compactSizeBytes;
+            this.rawHeader = rawHeader.clone();
+            this.compactSizeBytes = compactSizeBytes.clone();
             this.cursor = cursor;
         }
     }
@@ -132,7 +132,7 @@ public class XRouterPacketHeader {
     }
 
     byte[] getCompactSizeBytes() {
-        return compactSizeBytes;
+        return compactSizeBytes.clone();
     }
 
     int getVersion() {
@@ -160,11 +160,11 @@ public class XRouterPacketHeader {
     }
 
     byte[] getPubkey() {
-        return pubkey;
+        return pubkey.clone();
     }
 
     byte[] getSignature() {
-        return signature;
+        return signature.clone();
     }
 
     int getHeaderLength() {
