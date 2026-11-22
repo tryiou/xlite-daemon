@@ -24,7 +24,7 @@ import java.nio.file.Path;
  * deinitialized) is permanently dead. Handing that instance back would make every later {@code
  * start()} a silent no-op and leave the coin's RPC unavailable until the process restarted.
  */
-public class JSONRPCControllerDeadServerTest {
+class JSONRPCControllerDeadServerTest {
 
     @TempDir static Path tempConfigDir;
 
@@ -62,7 +62,7 @@ public class JSONRPCControllerDeadServerTest {
     }
 
     @Test
-    public void testTerminatedServerIsReplacedOnNextHandout() throws Exception {
+    void testTerminatedServerIsReplacedOnNextHandout() throws Exception {
         CoinInstance coin = coin(freePort(), 3);
 
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);
@@ -85,7 +85,7 @@ public class JSONRPCControllerDeadServerTest {
     }
 
     @Test
-    public void testLiveServerIsReused() throws Exception {
+    void testLiveServerIsReused() throws Exception {
         CoinInstance coin = coin(freePort(), 3);
 
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);

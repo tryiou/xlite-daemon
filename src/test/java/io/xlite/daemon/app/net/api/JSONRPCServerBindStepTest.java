@@ -15,7 +15,7 @@ import java.net.Socket;
  * Pins bind-time port stepping: a port held by another process is skipped, the listener takes the
  * first candidate it can bind, and a single-candidate listener never moves.
  */
-public class JSONRPCServerBindStepTest {
+class JSONRPCServerBindStepTest {
 
     private static int freePort() throws Exception {
         try (ServerSocket s = new ServerSocket(0)) {
@@ -29,7 +29,7 @@ public class JSONRPCServerBindStepTest {
     }
 
     @Test
-    public void testSecondCandidateIsUsedWhenTheFirstIsHeld() throws Exception {
+    void testSecondCandidateIsUsedWhenTheFirstIsHeld() throws Exception {
         int held = freePort();
         JSONRPCServer server =
                 new JSONRPCServer(mock(CoinInstance.class), held, Loopback.HOST_V4, 3);
@@ -52,7 +52,7 @@ public class JSONRPCServerBindStepTest {
     }
 
     @Test
-    public void testSingleCandidateNeverMoves() throws Exception {
+    void testSingleCandidateNeverMoves() throws Exception {
         int held = freePort();
         JSONRPCServer server =
                 new JSONRPCServer(
@@ -68,7 +68,7 @@ public class JSONRPCServerBindStepTest {
     }
 
     @Test
-    public void testExhaustedWindowFailsWithoutBinding() throws Exception {
+    void testExhaustedWindowFailsWithoutBinding() throws Exception {
         int held = freePort();
         // Hold the base port plus the whole two-port window.
         try (ServerSocket ignoredFirst = hold(held);

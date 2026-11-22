@@ -29,7 +29,7 @@ import java.net.Socket;
  * twelve coins, 205 for the full set), while one shared group is bounded by the host's core count.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-public class NettyEventLoopsTest {
+class NettyEventLoopsTest {
 
     private static int freePort() throws Exception {
         try (ServerSocket s = new ServerSocket(0)) {
@@ -43,7 +43,7 @@ public class NettyEventLoopsTest {
 
     @Test
     @Order(1)
-    public void testSharedGroupIsReusedAcrossCallers() {
+    void testSharedGroupIsReusedAcrossCallers() {
         EventLoopGroup first = NettyEventLoops.shared();
         EventLoopGroup second = NettyEventLoops.shared();
 
@@ -54,7 +54,7 @@ public class NettyEventLoopsTest {
 
     @Test
     @Order(2)
-    public void testRetiringOneListenerLeavesSiblingServing() throws Exception {
+    void testRetiringOneListenerLeavesSiblingServing() throws Exception {
         EventLoopGroup group = NettyEventLoops.shared();
 
         JSONRPCServer retiring = server(freePort());
@@ -87,7 +87,7 @@ public class NettyEventLoopsTest {
 
     @Test
     @Order(3)
-    public void testPoolSizeIsFixedRegardlessOfListenerCount() throws Exception {
+    void testPoolSizeIsFixedRegardlessOfListenerCount() throws Exception {
         EventLoopGroup group = NettyEventLoops.shared();
         int children = 0;
         for (Object ignored : group) {
@@ -123,7 +123,7 @@ public class NettyEventLoopsTest {
 
     @Test
     @Order(4)
-    public void testShutdownTerminatesGroupAndNextUseCreatesFreshOne() throws Exception {
+    void testShutdownTerminatesGroupAndNextUseCreatesFreshOne() throws Exception {
         EventLoopGroup before = NettyEventLoops.shared();
 
         Future<?> termination = NettyEventLoops.shutdown(0, 2000);

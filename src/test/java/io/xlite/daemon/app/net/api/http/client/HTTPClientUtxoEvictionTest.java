@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * live-looking confirmations forever. A whole-call failure must instead keep the stored rows: an
  * outage must never wipe the wallet.
  */
-public class HTTPClientUtxoEvictionTest {
+class HTTPClientUtxoEvictionTest {
 
     // Checksum-valid BIP39 test vector; only used to derive wallet addresses.
     private static final String MNEMONIC =

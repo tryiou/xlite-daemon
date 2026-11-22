@@ -16,7 +16,7 @@ import java.util.Set;
  * derives: active set, string mappings, compiled chain supplements. Adding/delisting a coin is one
  * enum edit; any hand-maintained parallel list drifting from it fails here.
  */
-public class CoinTickerSourceOfTruthTest {
+class CoinTickerSourceOfTruthTest {
 
     @Test
     void testActiveTickersMatchEnum() {

@@ -123,7 +123,6 @@
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           JUnit5TestShouldBePackagePrivate            36
            UseVarargs                                  28
            LiteralsFirstInComparisons                  23
            ArrayIsStoredDirectly                        9
@@ -140,7 +139,6 @@
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
         <exclude name="AvoidUsingHardCodedIP"/>
-        <exclude name="JUnit5TestShouldBePackagePrivate"/>
         <exclude name="UseVarargs"/>
         <exclude name="LiteralsFirstInComparisons"/>
         <exclude name="ArrayIsStoredDirectly"/>

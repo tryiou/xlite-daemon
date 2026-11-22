@@ -35,7 +35,7 @@ import java.util.concurrent.TimeUnit;
  * (per-coin post-rebind port probe, lifecycle-anomaly logsweep), which have proven this path across
  * all coins.
  */
-public class JSONRPCControllerRebindTest {
+class JSONRPCControllerRebindTest {
 
     @TempDir static Path tempConfigDir;
 
@@ -61,7 +61,7 @@ public class JSONRPCControllerRebindTest {
     }
 
     @Test
-    public void testRebind_ReturnsFreshInstanceAndSwapsHandout() throws Exception {
+    void testRebind_ReturnsFreshInstanceAndSwapsHandout() throws Exception {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);
@@ -77,7 +77,7 @@ public class JSONRPCControllerRebindTest {
     }
 
     @Test
-    public void testRebind_RetiresLiveServerAndInstallsFresh() throws Exception {
+    void testRebind_RetiresLiveServerAndInstallsFresh() throws Exception {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);
@@ -104,7 +104,7 @@ public class JSONRPCControllerRebindTest {
     }
 
     @Test
-    public void testRebind_ConcurrentCycles_NoDeadlock_CoherentEndState() throws Exception {
+    void testRebind_ConcurrentCycles_NoDeadlock_CoherentEndState() throws Exception {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);

@@ -50,7 +50,7 @@ import javax.crypto.spec.SecretKeySpec;
  * worker.
  */
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
-public class KeyHandlerTest {
+class KeyHandlerTest {
 
     // -------------------------------------------------------------------------
     // Test fixtures

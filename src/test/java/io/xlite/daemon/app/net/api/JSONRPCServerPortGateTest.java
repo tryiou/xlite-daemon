@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import java.net.ServerSocket;
 
-public class JSONRPCServerPortGateTest {
+class JSONRPCServerPortGateTest {
 
     private static int freePort() throws Exception {
         try (ServerSocket s = new ServerSocket(0)) {
@@ -20,13 +20,13 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testPortBindable_TrueOnFreePort() throws Exception {
+    void testPortBindable_TrueOnFreePort() throws Exception {
         int port = freePort();
         assertTrue(JSONRPCServer.portBindable(Loopback.HOST_V4, port), "a free port is bindable");
     }
 
     @Test
-    public void testPortBindable_FalseWhileHeld() throws Exception {
+    void testPortBindable_FalseWhileHeld() throws Exception {
         int port = freePort();
         try (ServerSocket ignoredHolder = new ServerSocket(port, 1, Loopback.V4)) {
             // A plain listener without SO_REUSEADDR must make the gated
@@ -41,7 +41,7 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testAwaitPortBindable_TimesOutWhileHeld() throws Exception {
+    void testAwaitPortBindable_TimesOutWhileHeld() throws Exception {
         int port = freePort();
         try (ServerSocket ignoredHolder = new ServerSocket(port, 1, Loopback.V4)) {
             long t0 = System.currentTimeMillis();
@@ -55,7 +55,7 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testAwaitPortBindable_ReturnsOnceReleased() throws Exception {
+    void testAwaitPortBindable_ReturnsOnceReleased() throws Exception {
         int port = freePort();
         try (ServerSocket holder = new ServerSocket(port, 1, Loopback.V4)) {
             // Release after a short delay.
@@ -82,7 +82,7 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testWildcardBindAddress_RefusesWithoutListening() throws Exception {
+    void testWildcardBindAddress_RefusesWithoutListening() throws Exception {
         // The security property, end to end at the bind site: a wildcard
         // address never becomes a listener, regardless of caller gates.
         int port = freePort();
@@ -102,7 +102,7 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testAwaitBound_PromptReturnWhenStopping() throws Exception {
+    void testAwaitBound_PromptReturnWhenStopping() throws Exception {
         // A stop request is a terminal state for the wait: burning the full
         // budget and stamping a bind failure on a benign shutdown race is
         // neither prompt nor truthful.
@@ -117,7 +117,7 @@ public class JSONRPCServerPortGateTest {
     }
 
     @Test
-    public void testAwaitBound_RidesToDeadlineWhilePending() throws Exception {
+    void testAwaitBound_RidesToDeadlineWhilePending() throws Exception {
         // While no terminal state is reached, the wait must keep its budget
         // so a slow but successful rebind is not misread as a failure.
         JSONRPCServer server =

@@ -22,7 +22,7 @@ import java.nio.file.Path;
  * validation so the server refuses to start loudly instead of listening on every interface. Missing
  * keys migrate silently to loopback, keeping existing datadirs and the GUI working.
  */
-public class ConfigBindAddressTest {
+class ConfigBindAddressTest {
 
     @TempDir Path tmp;
 

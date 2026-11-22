@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-public class CoinConfigRpcTest {
+class CoinConfigRpcTest {
 
     private String savedConfigDir;
 
@@ -76,7 +76,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testNotLoadedReturnsMinusOne(@TempDir Path tmp) {
+    void testNotLoadedReturnsMinusOne(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         JsonObject resp = call("getCoins", new JsonArray());
         assertEquals(
@@ -87,7 +87,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testReturnsOneFullDtoPerCoinInTickerOrder(@TempDir Path tmp) {
+    void testReturnsOneFullDtoPerCoinInTickerOrder(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonObject resp = call("getCoins", new JsonArray());
@@ -106,7 +106,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testDtoCarriesTheLitecoinPrefixes(@TempDir Path tmp) {
+    void testDtoCarriesTheLitecoinPrefixes(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray arr = call("getCoins", new JsonArray()).getAsJsonArray("result");
@@ -119,7 +119,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testDtoCarriesTheLitecoinFeeSettings(@TempDir Path tmp) {
+    void testDtoCarriesTheLitecoinFeeSettings(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray arr = call("getCoins", new JsonArray()).getAsJsonArray("result");
@@ -135,7 +135,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testAliasListCoinsDeepEquality(@TempDir Path tmp) {
+    void testAliasListCoinsDeepEquality(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray a = call("listCoins", new JsonArray()).getAsJsonArray("result");
@@ -144,7 +144,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testCaseInsensitive(@TempDir Path tmp) {
+    void testCaseInsensitive(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         assertTrue(
@@ -156,7 +156,7 @@ public class CoinConfigRpcTest {
     }
 
     @Test
-    public void testRejectsParams(@TempDir Path tmp) {
+    void testRejectsParams(@TempDir Path tmp) {
         ConfigHelper.setConfigDir(tmp.toString());
         CoinConfigRegistry.loadForTest(simpleCfgs());
         JsonArray p = new JsonArray();
