@@ -300,28 +300,35 @@ public class KeyHandler {
     // Private — key derivation and cipher
     // =========================================================================
 
+    private static final char[] HEX_DIGITS = "0123456789abcdef".toCharArray();
+
     /**
      * Hash a raw password with SHA-256 and return the hex digest as a char[]. Used only for
      * decrypting legacy V1 wallets where the passphrase was pre-hashed via {@code
      * LoginUtils.loginToEntropy()} before PBKDF2.
      */
     private static char[] sha256ToChars(char[] input) {
+        byte[] encoded = null;
         byte[] hash = null;
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            hash = digest.digest(encodeUtf8Chars(input));
-            StringBuilder hex = new StringBuilder();
-            for (byte b : hash) {
-                if ((0xff & b) < 0x10) {
-                    hex.append("0").append(Integer.toHexString(0xFF & b));
-                } else {
-                    hex.append(Integer.toHexString(0xFF & b));
-                }
+            encoded = encodeUtf8Chars(input);
+            hash = digest.digest(encoded);
+            // Write the hex digits straight into the result: StringBuilder.toString() would leave
+            // an immutable String holding the legacy passphrase digest on the heap.
+            char[] hex = new char[hash.length * 2];
+            for (int i = 0; i < hash.length; i++) {
+                int b = hash[i] & 0xFF;
+                hex[2 * i] = HEX_DIGITS[b >>> 4];
+                hex[2 * i + 1] = HEX_DIGITS[b & 0x0F];
             }
-            return hex.toString().toCharArray();
+            return hex;
         } catch (Exception e) {
             throw new RuntimeException("Failed to compute SHA-256 for legacy migration", e);
         } finally {
+            if (encoded != null) {
+                Arrays.fill(encoded, (byte) 0);
+            }
             if (hash != null) {
                 Arrays.fill(hash, (byte) 0);
             }
