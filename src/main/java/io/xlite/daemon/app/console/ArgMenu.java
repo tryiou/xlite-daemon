@@ -9,7 +9,7 @@ import java.util.Arrays;
 public class ArgMenu {
     private final String[] arguments;
 
-    public ArgMenu(String[] args) {
+    public ArgMenu(String... args) {
         this.arguments = args == null ? new String[0] : args.clone();
     }
 
@@ -53,10 +53,10 @@ public class ArgMenu {
         if (arguments.length != 2) {
             return new Credentials(2, null);
         }
-        if (arguments[0].equals("--new-wallet")) {
+        if ("--new-wallet".equals(arguments[0])) {
             return new Credentials(1, arguments[1].toCharArray());
         }
-        if (arguments[0].equals("--decrypt-wallet")) {
+        if ("--decrypt-wallet".equals(arguments[0])) {
             return new Credentials(2, arguments[1].toCharArray());
         }
         return new Credentials(2, null);

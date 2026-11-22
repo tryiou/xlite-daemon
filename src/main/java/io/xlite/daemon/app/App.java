@@ -171,7 +171,7 @@ public final class App {
         }
     }
 
-    public static void initCoinConfigs(String[] args) {
+    public static void initCoinConfigs(String... args) {
         String flagValue = null;
         if (args != null) {
             for (int i = 0; i < args.length; i++) {
@@ -254,13 +254,13 @@ public final class App {
     }
 
     /** Arguments that print and exit before any logging or wallet setup happens. */
-    private static void printImmediateArgument(String[] args) {
+    private static void printImmediateArgument(String... args) {
         for (String arg : args) {
-            if (arg.equals("--version")) {
+            if ("--version".equals(arg)) {
                 System.out.println(Version.CLIENT_VERSION);
                 System.exit(0);
             }
-            if (arg.equals("--help")) {
+            if ("--help".equals(arg)) {
                 System.out.println(ConsoleMenu.getHelpText());
                 System.exit(0);
             }

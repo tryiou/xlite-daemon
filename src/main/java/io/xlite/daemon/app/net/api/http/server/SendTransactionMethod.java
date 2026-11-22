@@ -223,10 +223,10 @@ final class SendTransactionMethod {
             throw new IllegalArgumentException("dryrun must be true or false, got " + element);
         }
         String value = element.getAsString();
-        if (value.equalsIgnoreCase("true") || value.equals("1")) {
+        if ("true".equalsIgnoreCase(value) || "1".equals(value)) {
             return true;
         }
-        if (value.equalsIgnoreCase("false") || value.equals("0")) {
+        if ("false".equalsIgnoreCase(value) || "0".equals(value)) {
             return false;
         }
         throw new IllegalArgumentException("dryrun must be true or false, got '" + value + "'");

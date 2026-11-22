@@ -302,7 +302,7 @@ public final class XRouterMessage extends Message {
             throws IOException {
         String classStr = XRouterConfiguration.getStringByClass(paramClass);
         if (!(param instanceof String text
-                && (text.equalsIgnoreCase("true") || text.equalsIgnoreCase("false")))) {
+                && ("true".equalsIgnoreCase(text) || "false".equalsIgnoreCase(text)))) {
             Preconditions.checkState(
                     paramClass.isInstance(param),
                     "Supplied parameter at index "
@@ -317,7 +317,7 @@ public final class XRouterMessage extends Message {
             case "string" -> writeNulTerminated(stream, (String) param);
             case "bool" ->
                     Utils.uint32ToByteStreamLE(
-                            ((String) param).equalsIgnoreCase("true") ? 1 : 0, stream);
+                            "true".equalsIgnoreCase((String) param) ? 1 : 0, stream);
             case "int" -> Utils.uint32ToByteStreamLE((Integer) param, stream);
             default -> {
                 LOGGER.finer(() ->

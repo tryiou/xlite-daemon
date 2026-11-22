@@ -41,12 +41,10 @@ class ConsoleMenuStartupFlagsTest {
     void startupFlagAfterPasswordIsConsumedBeforeWalletActions() {
         ConsoleMenu menu =
                 new ConsoleMenu(
-                        new String[] {
-                            "--password",
-                            "test-password",
-                            "--blockchain-configuration-files",
-                            "/nonexistent/configs"
-                        });
+                        "--password",
+                        "test-password",
+                        "--blockchain-configuration-files",
+                        "/nonexistent/configs");
 
         List<String> walletArguments = menu.applyStartupFlags();
 
@@ -66,12 +64,10 @@ class ConsoleMenuStartupFlagsTest {
     void startupFlagBeforePasswordIsHandledTheSameWay() {
         ConsoleMenu menu =
                 new ConsoleMenu(
-                        new String[] {
-                            "--blockchain-configuration-files",
-                            "/nonexistent/configs",
-                            "--password",
-                            "test-password"
-                        });
+                        "--blockchain-configuration-files",
+                        "/nonexistent/configs",
+                        "--password",
+                        "test-password");
 
         assertEquals(
                 List.of("--password", "test-password"),
@@ -83,16 +79,14 @@ class ConsoleMenuStartupFlagsTest {
     void providerAndCoinFlagsAreConsumedAndApplied() {
         ConsoleMenu menu =
                 new ConsoleMenu(
-                        new String[] {
-                            "--provider",
-                            "127.0.0.1:55744",
-                            "--provider",
-                            "http://127.0.0.1:55745/",
-                            "--coins",
-                            "BLOCK",
-                            "--password",
-                            "test-password"
-                        });
+                        "--provider",
+                        "127.0.0.1:55744",
+                        "--provider",
+                        "http://127.0.0.1:55745/",
+                        "--coins",
+                        "BLOCK",
+                        "--password",
+                        "test-password");
 
         List<String> walletArguments = menu.applyStartupFlags();
 
@@ -116,13 +110,7 @@ class ConsoleMenuStartupFlagsTest {
     void discoveryFlagsAreConsumedBeforeWalletActions() {
         ConsoleMenu menu =
                 new ConsoleMenu(
-                        new String[] {
-                            "--addnode",
-                            "127.0.0.1:41412",
-                            "--noseed",
-                            "--password",
-                            "test-password"
-                        });
+                        "--addnode", "127.0.0.1:41412", "--noseed", "--password", "test-password");
 
         assertEquals(
                 List.of("--password", "test-password"),
@@ -132,8 +120,7 @@ class ConsoleMenuStartupFlagsTest {
 
     @Test
     void theP2pFlagIsConsumedAndSelectsTheP2pTransport() {
-        ConsoleMenu menu =
-                new ConsoleMenu(new String[] {"--xcloud-p2p", "--password", "test-password"});
+        ConsoleMenu menu = new ConsoleMenu("--xcloud-p2p", "--password", "test-password");
 
         List<String> walletArguments = menu.applyStartupFlags();
 

@@ -146,7 +146,7 @@ class TxWireLayoutTest {
                 () -> TxWire.parseForCoin(CoinTicker.LITECOIN, ltc, standard),
                 "Litecoin carries none, so the same bytes are right for it");
         assertTrue(
-                CoinTickerUtils.tickerToString(CoinTicker.VERGE).equals("XVG"),
+                "XVG".equals(CoinTickerUtils.tickerToString(CoinTicker.VERGE)),
                 "this test's fixture is keyed by the manifest ticker, not the enum name");
     }
 

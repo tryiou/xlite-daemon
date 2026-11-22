@@ -95,8 +95,8 @@ final class ChainMethods {
         String txid = params.get(0).getAsString();
         boolean verbose =
                 params.size() == 2
-                        && (params.get(1).toString().equalsIgnoreCase("true")
-                                || params.get(1).toString().equals("1"));
+                        && ("true".equalsIgnoreCase(params.get(1).toString())
+                                || "1".equals(params.get(1).toString()));
         JsonObject rawTransaction = httpClient.getRawTransaction(coin.getTicker(), txid, verbose);
         if (rawTransaction == null || RpcResponse.hasError(rawTransaction)) {
             return RpcResponse.error(-5, "No information available about transaction");
@@ -120,6 +120,6 @@ final class ChainMethods {
     /** The verbose spellings the legacy API accepts: a bare {@code true} or {@code 1}. */
     private static boolean isTruthy(JsonElement value) {
         String text = value.toString();
-        return text.equalsIgnoreCase("true") || text.equals("1");
+        return "true".equalsIgnoreCase(text) || "1".equals(text);
     }
 }

@@ -348,12 +348,12 @@ public final class ConfigHelper {
     }
 
     private boolean alwaysEnabled() {
-        return tickerStr.equalsIgnoreCase(MASTER_TICKER)
-                || tickerStr.equalsIgnoreCase(BLOCK_TICKER);
+        return MASTER_TICKER.equalsIgnoreCase(tickerStr)
+                || BLOCK_TICKER.equalsIgnoreCase(tickerStr);
     }
 
     private int defaultRpcPort() {
-        return this.tickerStr.equalsIgnoreCase(MASTER_TICKER)
+        return MASTER_TICKER.equalsIgnoreCase(this.tickerStr)
                 ? DEFAULT_MASTER_PORT
                 : UNSET_RPC_PORT;
     }

@@ -224,7 +224,7 @@ public final class HTTPServerHandler extends SimpleChannelInboundHandler<FullHtt
             return new Rejection(
                     HttpResponseStatus.BAD_REQUEST, -1003, "Only HTTP POST is accepted.");
         }
-        if (!request.uri().equals("/")) {
+        if (!"/".equals(request.uri())) {
             return new Rejection(
                     HttpResponseStatus.BAD_REQUEST,
                     -1002,

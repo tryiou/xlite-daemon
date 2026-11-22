@@ -119,12 +119,23 @@
          LoosePackageCoupling    Enforces a package allowlist instead of the
                                  standard rule set, and refuses to load the
                                  ruleset when no allowlist is configured.
+         UseVarargs              17 remaining, all single-value arrays rather
+                                 than argument lists. 16 are char[] passphrases,
+                                 mnemonics and passwords; byte[] is already
+                                 exempt because it is one value, and char[] is
+                                 the same case the rule missed. char... would
+                                 also make no-argument calls to getBaseSeed()
+                                 and calculatePasswordStrength() look legal.
+                                 The last is JSONRPCServer's int[] candidates:
+                                 an int... overload would collide with its
+                                 int portWindow constructor, and a single int
+                                 would silently select the window instead.
+                                 The other 11 array-as-list sites were changed
+                                 to varargs.
          ============================================================== -->
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           UseVarargs                                  28
-           LiteralsFirstInComparisons                  23
            ImplicitFunctionalInterface                  7
            AvoidReassigningParameters                   5
            UseCollectionIsEmpty                         5
@@ -138,7 +149,6 @@
         <exclude name="SystemPrintln"/>
         <exclude name="AvoidUsingHardCodedIP"/>
         <exclude name="UseVarargs"/>
-        <exclude name="LiteralsFirstInComparisons"/>
         <exclude name="ImplicitFunctionalInterface"/>
         <exclude name="AvoidReassigningParameters"/>
         <exclude name="UseCollectionIsEmpty"/>

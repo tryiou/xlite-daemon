@@ -871,7 +871,7 @@ public final class CoinInstance {
     }
 
     /** Candidate list for diagnostics: a range when contiguous, else a list. */
-    private static String describePorts(int[] ports) {
+    private static String describePorts(int... ports) {
         if (ports.length == 0) {
             return "none";
         }

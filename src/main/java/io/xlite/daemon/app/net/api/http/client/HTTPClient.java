@@ -61,7 +61,7 @@ public class HTTPClient {
      * @param addresses Addresses to query
      * @return rows, or null when the provider is unavailable
      */
-    public JsonArray getUtxosUncached(CoinTicker coinTicker, String[] addresses) {
+    public JsonArray getUtxosUncached(CoinTicker coinTicker, String... addresses) {
         UtxoBatch batch = fetchUtxos(coinTicker, addresses);
         return batch == null ? null : renderUtxos(coinTicker, batch.utxos());
     }
@@ -155,7 +155,7 @@ public class HTTPClient {
         return new UtxoBatch(utxos, returned);
     }
 
-    private UtxoBatch fetchUtxos(CoinTicker coinTicker, String[] addresses) {
+    private UtxoBatch fetchUtxos(CoinTicker coinTicker, String... addresses) {
         ChainReader reader = reader(coinTicker);
         CoinInstance coin = CoinInstance.getInstance(coinTicker);
         if (reader == null || coin == null || coin.getNetworkParameters() == null) {

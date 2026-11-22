@@ -144,10 +144,10 @@ public final class CoinConfig {
         if (v == null || v.trim().isEmpty()) {
             return false;
         }
-        if (v.trim().equalsIgnoreCase("true")) {
+        if ("true".equalsIgnoreCase(v.trim())) {
             return true;
         }
-        if (v.trim().equalsIgnoreCase("false")) {
+        if ("false".equalsIgnoreCase(v.trim())) {
             return false;
         }
         throw new IllegalStateException(

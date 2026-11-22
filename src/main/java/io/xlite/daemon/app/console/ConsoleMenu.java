@@ -50,7 +50,7 @@ public class ConsoleMenu {
     private List<String> activeArguments = List.of();
     private BackgroundTimerThread backgroundTimerThread = null;
 
-    public ConsoleMenu(String[] args) {
+    public ConsoleMenu(String... args) {
         this.arguments = args == null ? new String[0] : args.clone();
         // Do NOT set the logger level here — App owns logging configuration
         // (XLITE_DAEMON_LOG_LEVEL); clobbering it in this constructor made all
@@ -284,7 +284,7 @@ public class ConsoleMenu {
     }
 
     /** Rejects removed provider flags before any startup work, including config loading. */
-    public static void rejectRemovedProviderFlags(String[] args) {
+    public static void rejectRemovedProviderFlags(String... args) {
         for (String arg : args) {
             if ("--development-endpoint".equals(arg)
                     || "--exr-endpoint".equals(arg)
@@ -782,7 +782,7 @@ public class ConsoleMenu {
      * GUI's readiness signal — closed. Coins run on daemon threads, so a straggler keeps finishing
      * in the background and the master listener starts regardless.
      */
-    private static void awaitCoins(CompletableFuture<?>[] futures) {
+    private static void awaitCoins(CompletableFuture<?>... futures) {
         if (futures.length == 0) {
             return;
         }

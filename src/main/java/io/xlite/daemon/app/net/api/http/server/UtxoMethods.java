@@ -178,7 +178,7 @@ final class UtxoMethods {
      * broadcast is still settling.
      */
     private boolean isUnspent(String address, String txid, int vout) {
-        JsonArray unspent = httpClient.getUtxosUncached(coin.getTicker(), new String[] {address});
+        JsonArray unspent = httpClient.getUtxosUncached(coin.getTicker(), address);
         for (JsonElement entry : unspent.asList()) {
             JsonObject utxo = entry.getAsJsonObject();
             if (utxo.get("txid").getAsString().equals(txid)

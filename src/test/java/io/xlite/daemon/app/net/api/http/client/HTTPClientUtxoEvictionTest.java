@@ -298,7 +298,7 @@ class HTTPClientUtxoEvictionTest {
     void unspentRowsCarryTheIdentityFields() {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 1);
-        JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, new String[] {addrA});
+        JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, addrA);
         assertNotNull(rows, "an uncached read must return a reply");
         assertEquals(1, rows.size(), "one row was published");
         JsonObject row = rows.get(0).getAsJsonObject();
@@ -311,7 +311,7 @@ class HTTPClientUtxoEvictionTest {
     void unspentRowsCarryTheRpcSurfaceFields() {
         FakeHttpClient client = new FakeHttpClient(api);
         setRows(addrA, TX_A, 1);
-        JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, new String[] {addrA});
+        JsonArray rows = client.getUtxosUncached(CoinTicker.BLOCKNET, addrA);
         assertNotNull(rows, "an uncached read must return a reply");
         JsonObject row = rows.get(0).getAsJsonObject();
         assertEquals(0.01000599, row.get("value").getAsDouble(), 1e-9, "value in whole coins");

@@ -122,7 +122,7 @@ public final class CashAddress {
         return out;
     }
 
-    private static boolean verifyChecksum(String prefix, int[] values) {
+    private static boolean verifyChecksum(String prefix, int... values) {
         int[] expanded = new int[prefix.length() + 1 + values.length];
         for (int index = 0; index < prefix.length(); index++) {
             expanded[index] = prefix.charAt(index) & 0x1F;
@@ -137,7 +137,7 @@ public final class CashAddress {
      * <p>The residual of a valid address is 1, not 0: the reference implementation XORs that 1 away
      * and tests for 0, which is the same check written the other way round.
      */
-    private static long polymod(int[] values) {
+    private static long polymod(int... values) {
         long checksum = 1;
         for (int value : values) {
             long top = checksum >>> 35;
