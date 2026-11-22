@@ -35,7 +35,10 @@ import java.util.Set;
  * Test helper class providing shared utilities for all test files. This avoids code duplication
  * across test files.
  */
-public abstract class TestHelper {
+public class TestHelper {
+
+    /** Base class for tests: shared helpers, but never an instance of its own. */
+    protected TestHelper() {}
 
     /**
      * Per-class config sandbox. Never the working directory: a test that touches the config layer

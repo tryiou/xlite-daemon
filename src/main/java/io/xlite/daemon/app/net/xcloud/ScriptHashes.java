@@ -82,7 +82,8 @@ public final class ScriptHashes {
     }
 
     private static void reverse(byte[] bytes) {
-        for (int left = 0, right = bytes.length - 1; left < right; left++, right--) {
+        for (int left = 0; left < bytes.length / 2; left++) {
+            int right = bytes.length - 1 - left;
             byte value = bytes[left];
             bytes[left] = bytes[right];
             bytes[right] = value;

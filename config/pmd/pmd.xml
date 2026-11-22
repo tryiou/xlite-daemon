@@ -135,28 +135,12 @@
          ============================================================== -->
 
     <!-- ==================== Best practices ====================
-         Still clearing:
-           ImplicitFunctionalInterface                  7
-           AvoidReassigningParameters                   5
-           UseCollectionIsEmpty                         5
-           AvoidReassigningLoopVariables                2
-           UseTryWithResources                          1
-           ForLoopVariableCount                         1
-           AbstractClassWithoutAbstractMethod           1
-           UseEnumCollections                           1
+         All enforceable rules in this category are now clear.
          ======================================================== -->
     <rule ref="category/java/bestpractices.xml">
         <exclude name="SystemPrintln"/>
         <exclude name="AvoidUsingHardCodedIP"/>
         <exclude name="UseVarargs"/>
-        <exclude name="ImplicitFunctionalInterface"/>
-        <exclude name="AvoidReassigningParameters"/>
-        <exclude name="UseCollectionIsEmpty"/>
-        <exclude name="AvoidReassigningLoopVariables"/>
-        <exclude name="UseTryWithResources"/>
-        <exclude name="ForLoopVariableCount"/>
-        <exclude name="AbstractClassWithoutAbstractMethod"/>
-        <exclude name="UseEnumCollections"/>
     </rule>
 
     <!-- ======================= Code style ======================

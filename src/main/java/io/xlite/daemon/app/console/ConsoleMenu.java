@@ -105,10 +105,12 @@ public class ConsoleMenu {
      */
     List<String> applyStartupFlags() {
         StartupFlags flags = new StartupFlags();
-        for (int index = 0; index < arguments.length; index++) {
+        int nextIndex;
+        for (int index = 0; index < arguments.length; index = nextIndex) {
+            nextIndex = index + 1;
             int consumed = consumeStartupFlag(index, flags);
             if (consumed >= 0) {
-                index = consumed;
+                nextIndex = consumed + 1;
             }
         }
         if (!flags.providers.isEmpty()) {
@@ -196,11 +198,13 @@ public class ConsoleMenu {
     /** Handles wallet actions. Returns true when startup is finished and no menu is due. */
     private boolean handleArguments(List<String> args, Scanner input) {
         activeArguments = args;
-        for (int index = 0; index < args.size(); index++) {
-            index = handleWalletAction(args, input, index);
-            if (index == END_OF_ARGUMENTS) {
+        int nextIndex;
+        for (int index = 0; index < args.size(); index = nextIndex) {
+            int consumed = handleWalletAction(args, input, index);
+            if (consumed == END_OF_ARGUMENTS) {
                 return true;
             }
+            nextIndex = consumed + 1;
         }
         return false;
     }

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 
 /** One JSON-RPC method served by a coin endpoint. */
+@FunctionalInterface
 interface RpcMethod {
 
     /**

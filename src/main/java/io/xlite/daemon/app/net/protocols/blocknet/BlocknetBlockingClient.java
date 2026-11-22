@@ -50,12 +50,14 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
                     if (clientSet != null) {
                         clientSet.add(this);
                     }
-                    try {
-                        socket.connect(serverAddress, connectTimeoutMillis);
+                    final Socket current = socket;
+                    try (current) {
+                        current.connect(serverAddress, connectTimeoutMillis);
                         connection.connectionOpened();
                         connectFuture.set(serverAddress);
-                        InputStream stream = socket.getInputStream();
-                        runReadLoop(stream, connection);
+                        try (InputStream stream = current.getInputStream()) {
+                            runReadLoop(stream, connection);
+                        }
                     } catch (Exception e) {
                         if (!closeRequested) {
                             LOGGER.warning(() ->
@@ -66,14 +68,6 @@ public final class BlocknetBlockingClient implements MessageWriteTarget {
                             connectFuture.setException(e);
                         }
                     } finally {
-                        try {
-                            if (!socket.isClosed()) {
-                                socket.close();
-                            }
-                        } catch (IOException e1) {
-                            // At this point there isn't much we can do, and we can probably assume
-                            // the channel is closed
-                        }
                         if (clientSet != null) {
                             clientSet.remove(this);
                         }

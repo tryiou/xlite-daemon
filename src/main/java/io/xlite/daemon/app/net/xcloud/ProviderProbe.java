@@ -18,6 +18,7 @@ import java.util.logging.Logger;
  */
 class ProviderProbe {
 
+    @FunctionalInterface
     interface Listener {
         void onProbeChanged(ProviderProbe probe);
     }

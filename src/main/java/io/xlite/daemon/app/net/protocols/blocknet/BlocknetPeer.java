@@ -380,26 +380,27 @@ public class BlocknetPeer extends PeerSocketHandler {
 
     @Override
     protected void processMessage(Message message) {
-        message = applyPreMessageListeners(message);
-        if (message == null) {
+        Message filtered = applyPreMessageListeners(message);
+        if (filtered == null) {
             return;
         }
-        requireHandshakeComplete(message);
-        dispatchMessage(message);
+        requireHandshakeComplete(filtered);
+        dispatchMessage(filtered);
     }
 
     /** Runs the pre-message listeners, stopping at the first that consumes the message. */
     private Message applyPreMessageListeners(Message message) {
+        Message current = message;
         for (ListenerRegistration<BlocknetPreMessageReceivedEventListener> registration :
                 preMessageReceivedEventListeners) {
             if (registration.executor == Threading.SAME_THREAD) {
-                message = registration.listener.onPreMessageReceived(this, message);
+                current = registration.listener.onPreMessageReceived(this, current);
             }
-            if (message == null) {
+            if (current == null) {
                 break;
             }
         }
-        return message;
+        return current;
     }
 
     private void requireHandshakeComplete(Message message) {

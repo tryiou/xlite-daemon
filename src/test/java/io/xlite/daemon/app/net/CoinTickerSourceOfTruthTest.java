@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Arrays;
 import java.util.EnumSet;
-import java.util.HashSet;
 import java.util.Set;
 
 /**
@@ -39,7 +38,7 @@ class CoinTickerSourceOfTruthTest {
                         CoinTicker.UNOBTANIUM,
                         CoinTicker.PKOIN,
                         CoinTicker.VERGE);
-        Set<CoinTicker> active = new HashSet<>(Arrays.asList(CoinTickerUtils.getActiveTickers()));
+        Set<CoinTicker> active = EnumSet.copyOf(Arrays.asList(CoinTickerUtils.getActiveTickers()));
         assertEquals(expected, active, "the active ticker set is exactly the pinned one");
         // Spare rows for inactive coins (e.g. the BCH supplement entry, kept
         // for future activation) are intentional and NOT flagged here; only

@@ -372,13 +372,13 @@ public class WalletHelper {
 
         List<UTXO> res = new ArrayList<>();
 
-        while (utxosLowerHalf.size() > 0 || utxosGreaterHalf.size() > 0) {
-            if (utxosLowerHalf.size() > 0) {
+        while (!utxosLowerHalf.isEmpty() || !utxosGreaterHalf.isEmpty()) {
+            if (!utxosLowerHalf.isEmpty()) {
                 res.add(utxosLowerHalf.get(0));
                 utxosLowerHalf.remove(0);
             }
 
-            if (utxosGreaterHalf.size() > 0) {
+            if (!utxosGreaterHalf.isEmpty()) {
                 res.add(utxosGreaterHalf.get(0));
                 utxosGreaterHalf.remove(0);
             }
@@ -422,7 +422,7 @@ public class WalletHelper {
             }
         }
 
-        if (utxos.size() > 0) {
+        if (!utxos.isEmpty()) {
             final double selectedTotal = totalBalance;
             LOGGER.fine(() ->
                     "[wallet-"

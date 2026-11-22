@@ -89,46 +89,48 @@ public class XRouterPacketHeader {
     }
 
     private int readFixedFields(byte[] rawHeader, int cursor) {
-        version = (int) Utils.readUint32(rawHeader, cursor);
-        cursor += 4;
+        int pos = cursor;
+        version = (int) Utils.readUint32(rawHeader, pos);
+        pos += 4;
         LOGGER.finer(() -> "[xrouter] Retrieved version: " + version);
-        command = (int) Utils.readUint32(rawHeader, cursor);
-        cursor += 4;
+        command = (int) Utils.readUint32(rawHeader, pos);
+        pos += 4;
         LOGGER.finer(() -> "[xrouter] Retrieved command: " + command);
-        timestamp = (int) Utils.readUint32(rawHeader, cursor);
-        cursor += 4;
+        timestamp = (int) Utils.readUint32(rawHeader, pos);
+        pos += 4;
         LOGGER.finer(() -> "[xrouter] Retrieved timestamp: " + timestamp);
-        size = (int) Utils.readUint32(rawHeader, cursor);
-        cursor += 4;
+        size = (int) Utils.readUint32(rawHeader, pos);
+        pos += 4;
         LOGGER.finer(() -> "[xrouter] Retrieved size: " + size);
 
         // reserved header fields, unused
-        return cursor + 8;
+        return pos + 8;
     }
 
     private int readIdentity(byte[] rawHeader, int cursor) {
+        int pos = cursor;
         byte[] uuidArr = new byte[36];
-        System.arraycopy(rawHeader, cursor, uuidArr, 0, uuidArr.length);
-        cursor += 36;
+        System.arraycopy(rawHeader, pos, uuidArr, 0, uuidArr.length);
+        pos += 36;
         uuid = new String(uuidArr, StandardCharsets.UTF_8);
         LOGGER.finer(() -> "[xrouter] Retrieved UUID: " + uuid);
 
         byte[] pubkeyArr = new byte[33];
-        System.arraycopy(rawHeader, cursor, pubkeyArr, 0, pubkeyArr.length);
-        cursor += 33;
+        System.arraycopy(rawHeader, pos, pubkeyArr, 0, pubkeyArr.length);
+        pos += 33;
         LOGGER.finer(() ->
                 "[xrouter] Retrieved pubkey: "
                         + new String(Hex.encode(pubkeyArr), StandardCharsets.UTF_8));
         pubkey = pubkeyArr;
 
         byte[] sigArr = new byte[64];
-        System.arraycopy(rawHeader, cursor, sigArr, 0, sigArr.length);
-        cursor += 64;
+        System.arraycopy(rawHeader, pos, sigArr, 0, sigArr.length);
+        pos += 64;
         LOGGER.finer(() ->
                 "[xrouter] Retrieved signature: "
                         + new String(Hex.encode(sigArr), StandardCharsets.UTF_8));
         signature = sigArr;
-        return cursor;
+        return pos;
     }
 
     byte[] getCompactSizeBytes() {

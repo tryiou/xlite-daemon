@@ -76,7 +76,8 @@ public class BlocknetBlockingClientManager extends AbstractIdleService
         }
         synchronized (clients) {
             Iterator<BlocknetBlockingClient> it = clients.iterator();
-            while (n-- > 0 && it.hasNext()) {
+            int remaining = n;
+            while (remaining-- > 0 && it.hasNext()) {
                 it.next().closeConnection();
             }
         }
