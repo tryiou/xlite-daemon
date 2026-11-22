@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.util.RpcPorts;
 
 import org.junit.jupiter.api.AfterAll;
@@ -50,7 +51,7 @@ public class JSONRPCControllerDeadServerTest {
     private static CoinInstance coin(int port, int window) {
         CoinInstance coin = mock(CoinInstance.class);
         when(coin.getRPCPort()).thenReturn(port);
-        when(coin.getRpcBindAddress()).thenReturn("127.0.0.1");
+        when(coin.getRpcBindAddress()).thenReturn(Loopback.HOST_V4);
         when(coin.getRpcCandidates()).thenReturn(RpcPorts.candidates(port, window));
         return coin;
     }

@@ -101,11 +101,18 @@
                                  alias every iteration to the last. The two
                                  that allocated the same constant each time are
                                  fixed.
-         AvoidUsingHardCodedIP   54 findings: 43 test call sites, which move to
-                                 the Loopback fixture so they resolve the way
-                                 the daemon does, and 11 seed-node addresses.
-                                 A seed address is protocol data, not
-                                 configuration, and cannot be named away.
+         AvoidUsingHardCodedIP   21 findings, both halves structural rather than
+                                 accidental. 11 are the Blocknet seed nodes in
+                                 getDnsSeeds: a seed address is protocol data
+                                 that bitcoinj asks for as a literal, and
+                                 naming it away only moves the constant. The
+                                 other 10 are addresses that are themselves
+                                 the subject of the test - the v4 and v6
+                                 wildcards, ::1, a private host, and the
+                                 RFC 3849 documentation prefix - so replacing
+                                 them with a fixture would delete what the
+                                 test asserts. The 33 loopback literals that
+                                 were neither have moved to Loopback.HOST_V4.
          AtLeastOneConstructor   An implicit constructor is correct. The defect
                                  this rule looks for - a class that should be a
                                  utility class - is UseUtilityClass, enforced.
@@ -116,7 +123,6 @@
 
     <!-- ==================== Best practices ====================
          Still clearing:
-           AvoidUsingHardCodedIP                       54
            LooseCoupling                               37
            JUnit5TestShouldBePackagePrivate            34
            UseVarargs                                  28

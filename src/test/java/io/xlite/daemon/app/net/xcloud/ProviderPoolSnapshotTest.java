@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 import io.xlite.daemon.app.net.xrouter.UnsupportedVersionException;
 import io.xlite.daemon.app.net.xrouter.XRouterProtocol;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.Test;
 
@@ -40,11 +41,11 @@ class ProviderPoolSnapshotTest {
 
     private static ProviderEndpoint endpoint(String pubkey) {
         return new ProviderEndpoint(
-                pubkey, "127.0.0.1", 1234, 0, XRouterProtocol.SUPPORTED_VERSION);
+                pubkey, Loopback.HOST_V4, 1234, 0, XRouterProtocol.SUPPORTED_VERSION);
     }
 
     private static ProviderEndpoint endpointOn(String pubkey, int version) {
-        return new ProviderEndpoint(pubkey, "127.0.0.1", 1234, 0, version);
+        return new ProviderEndpoint(pubkey, Loopback.HOST_V4, 1234, 0, version);
     }
 
     @Test

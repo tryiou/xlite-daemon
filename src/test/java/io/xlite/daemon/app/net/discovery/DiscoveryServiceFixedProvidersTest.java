@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.xlite.daemon.app.testing.Loopback;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
@@ -18,7 +20,7 @@ class DiscoveryServiceFixedProvidersTest {
 
     @Test
     void fixedEndpointsReplaceTheDiscoveredSet() {
-        ProviderEndpoint endpoint = new ProviderEndpoint("", "127.0.0.1", 55744, 0, 0);
+        ProviderEndpoint endpoint = new ProviderEndpoint("", Loopback.HOST_V4, 55744, 0, 0);
 
         DiscoveryService.getInstance().setFixedProviders(List.of(endpoint));
 
@@ -36,7 +38,8 @@ class DiscoveryServiceFixedProvidersTest {
     @Test
     void clearingThemRestoresDiscovery() {
         DiscoveryService.getInstance()
-                .setFixedProviders(List.of(new ProviderEndpoint("", "127.0.0.1", 55744, 0, 0)));
+                .setFixedProviders(
+                        List.of(new ProviderEndpoint("", Loopback.HOST_V4, 55744, 0, 0)));
 
         DiscoveryService.getInstance().setFixedProviders(List.of());
 

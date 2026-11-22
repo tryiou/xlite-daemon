@@ -22,7 +22,7 @@ public class JSONRPCServerPortGateTest {
     @Test
     public void testPortBindable_TrueOnFreePort() throws Exception {
         int port = freePort();
-        assertTrue(JSONRPCServer.portBindable("127.0.0.1", port), "a free port is bindable");
+        assertTrue(JSONRPCServer.portBindable(Loopback.HOST_V4, port), "a free port is bindable");
     }
 
     @Test
@@ -32,10 +32,11 @@ public class JSONRPCServerPortGateTest {
             // A plain listener without SO_REUSEADDR must make the gated
             // probe report the port as not bindable.
             assertFalse(
-                    JSONRPCServer.portBindable("127.0.0.1", port), "a held port is not bindable");
+                    JSONRPCServer.portBindable(Loopback.HOST_V4, port),
+                    "a held port is not bindable");
         }
         assertTrue(
-                JSONRPCServer.portBindable("127.0.0.1", port),
+                JSONRPCServer.portBindable(Loopback.HOST_V4, port),
                 "and is bindable once the holder closes");
     }
 
@@ -45,7 +46,7 @@ public class JSONRPCServerPortGateTest {
         try (ServerSocket ignoredHolder = new ServerSocket(port, 1, Loopback.V4)) {
             long t0 = System.currentTimeMillis();
             assertFalse(
-                    JSONRPCServer.awaitPortBindable("127.0.0.1", port, 400),
+                    JSONRPCServer.awaitPortBindable(Loopback.HOST_V4, port, 400),
                     "the wait times out while the port is held");
             assertTrue(
                     System.currentTimeMillis() - t0 >= 350,
@@ -70,7 +71,7 @@ public class JSONRPCServerPortGateTest {
                     .start();
             long t0 = System.currentTimeMillis();
             assertTrue(
-                    JSONRPCServer.awaitPortBindable("127.0.0.1", port, 3000),
+                    JSONRPCServer.awaitPortBindable(Loopback.HOST_V4, port, 3000),
                     "the wait returns once the port is released");
             // Prompt-return proof: success lands well under 2s once released,
             // while a gate that misses the release rides to its 3s deadline.
@@ -96,7 +97,7 @@ public class JSONRPCServerPortGateTest {
         assertFalse(server.isAlive(), "the refused server is not left running");
         // Nothing listening: the port is still fully bindable.
         assertTrue(
-                JSONRPCServer.portBindable("127.0.0.1", port),
+                JSONRPCServer.portBindable(Loopback.HOST_V4, port),
                 "nothing took the port, so it is still bindable");
     }
 
@@ -105,7 +106,8 @@ public class JSONRPCServerPortGateTest {
         // A stop request is a terminal state for the wait: burning the full
         // budget and stamping a bind failure on a benign shutdown race is
         // neither prompt nor truthful.
-        JSONRPCServer server = new JSONRPCServer(mock(CoinInstance.class), freePort(), "127.0.0.1");
+        JSONRPCServer server =
+                new JSONRPCServer(mock(CoinInstance.class), freePort(), Loopback.HOST_V4);
         server.deinit();
         long t0 = System.currentTimeMillis();
         assertFalse(server.awaitBound(5000), "a stopped server never reports a bound listener");
@@ -118,7 +120,8 @@ public class JSONRPCServerPortGateTest {
     public void testAwaitBound_RidesToDeadlineWhilePending() throws Exception {
         // While no terminal state is reached, the wait must keep its budget
         // so a slow but successful rebind is not misread as a failure.
-        JSONRPCServer server = new JSONRPCServer(mock(CoinInstance.class), freePort(), "127.0.0.1");
+        JSONRPCServer server =
+                new JSONRPCServer(mock(CoinInstance.class), freePort(), Loopback.HOST_V4);
         long t0 = System.currentTimeMillis();
         assertFalse(server.awaitBound(400), "a pending server reports no bind before its deadline");
         assertTrue(

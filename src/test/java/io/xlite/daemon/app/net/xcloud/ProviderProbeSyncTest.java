@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.Test;
 
@@ -13,7 +14,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 class ProviderProbeSyncTest {
 
     private static XCloudClient client(boolean inSync) {
-        return new XCloudClient("http://127.0.0.1:1", "BLOCK") {
+        return new XCloudClient("http://" + Loopback.HOST_V4 + ":1", "BLOCK") {
             @Override
             public Ping ping() {
                 return new Ping("BLOCK", "genesis", 10, 10, inSync);
@@ -24,7 +25,7 @@ class ProviderProbeSyncTest {
     private static ProviderProbe probe(boolean inSync) throws Exception {
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51),
+                        new ProviderEndpoint("pub", Loopback.HOST_V4, 1, 0, 51),
                         client(inSync),
                         ignored -> {});
         probe.start();
@@ -49,7 +50,7 @@ class ProviderProbeSyncTest {
     @Test
     void aThrottledProbeIsNotReady() throws Exception {
         XCloudClient client =
-                new XCloudClient("http://127.0.0.1:1", "BLOCK") {
+                new XCloudClient("http://" + Loopback.HOST_V4 + ":1", "BLOCK") {
                     @Override
                     public Ping ping() throws XCloudException {
                         throw new XCloudException(0, 429, "HTTP 429: slow down", null, 30);
@@ -57,7 +58,9 @@ class ProviderProbeSyncTest {
                 };
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51), client, ignored -> {});
+                        new ProviderEndpoint("pub", Loopback.HOST_V4, 1, 0, 51),
+                        client,
+                        ignored -> {});
         try {
             probe.start();
             awaitStatus(probe, ProviderStatus.THROTTLED);
@@ -91,7 +94,7 @@ class ProviderProbeSyncTest {
     void aRecheckInsideTheFloorDoesNotProbeAgain() throws Exception {
         AtomicInteger pings = new AtomicInteger();
         XCloudClient client =
-                new XCloudClient("http://127.0.0.1:1", "BLOCK") {
+                new XCloudClient("http://" + Loopback.HOST_V4 + ":1", "BLOCK") {
                     @Override
                     public Ping ping() {
                         pings.incrementAndGet();
@@ -100,7 +103,9 @@ class ProviderProbeSyncTest {
                 };
         ProviderProbe probe =
                 new ProviderProbe(
-                        new ProviderEndpoint("pub", "127.0.0.1", 1, 0, 51), client, ignored -> {});
+                        new ProviderEndpoint("pub", Loopback.HOST_V4, 1, 0, 51),
+                        client,
+                        ignored -> {});
         try {
             probe.start();
             awaitStatus(probe, ProviderStatus.READY);

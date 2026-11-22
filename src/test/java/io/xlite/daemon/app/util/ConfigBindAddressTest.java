@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import io.xlite.daemon.app.testing.Loopback;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,7 +47,7 @@ public class ConfigBindAddressTest {
 
     @Test
     void testAcceptMatrix() {
-        assertTrue(ConfigHelper.isBindAddressValid("127.0.0.1"), "v4 loopback");
+        assertTrue(ConfigHelper.isBindAddressValid(Loopback.HOST_V4), "v4 loopback");
         assertTrue(ConfigHelper.isBindAddressValid("::1"), "v6 loopback");
         assertTrue(ConfigHelper.isBindAddressValid("localhost"), "a resolvable name");
         assertTrue(ConfigHelper.isBindAddressValid("192.168.1.10"), "a specific private address");
@@ -103,10 +105,12 @@ public class ConfigBindAddressTest {
     void testPaddedAddressNormalizedOnRead() throws Exception {
         File f = settingsFile("BINDPAD");
         Files.writeString(
-                f.toPath(), "{\"rpcPort\": 41419, \"rpcBindAddress\": \"  127.0.0.1  \"}");
+                f.toPath(),
+                "{\"rpcPort\": 41419, \"rpcBindAddress\": \"  " + Loopback.HOST_V4 + "  \"}");
 
         ConfigHelper helper = new ConfigHelper("BINDPAD");
-        assertEquals("127.0.0.1", helper.getRpcBindAddress(), "the padding is trimmed on read");
+        assertEquals(
+                Loopback.HOST_V4, helper.getRpcBindAddress(), "the padding is trimmed on read");
         assertTrue(helper.validBindAddress(), "and the trimmed address is valid");
     }
 }

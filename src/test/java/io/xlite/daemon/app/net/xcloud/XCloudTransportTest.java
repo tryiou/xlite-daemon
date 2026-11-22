@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import io.xlite.daemon.app.net.discovery.ProviderEndpoint;
 import io.xlite.daemon.app.net.xrouter.UnsupportedVersionException;
 import io.xlite.daemon.app.net.xrouter.XRouterProtocol;
+import io.xlite.daemon.app.testing.Loopback;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,7 @@ class XCloudTransportTest {
 
     private static final ProviderEndpoint ENDPOINT =
             new ProviderEndpoint(
-                    "02bb85fa", "127.0.0.1", 55744, 0, XRouterProtocol.SUPPORTED_VERSION);
+                    "02bb85fa", Loopback.HOST_V4, 55744, 0, XRouterProtocol.SUPPORTED_VERSION);
 
     @AfterEach
     void resetTransport() {
@@ -63,7 +64,8 @@ class XCloudTransportTest {
     @Test
     void aDiscoveredNodeOnAnotherProtocolVersionIsRefusedBeforeAnyPacket() {
         XCloudTransport.useP2p(true);
-        ProviderEndpoint old = new ProviderEndpoint("035c2d04", "127.0.0.1", 42114, 0, OLD_VERSION);
+        ProviderEndpoint old =
+                new ProviderEndpoint("035c2d04", Loopback.HOST_V4, 42114, 0, OLD_VERSION);
 
         UnsupportedVersionException error =
                 assertThrows(
@@ -82,7 +84,7 @@ class XCloudTransportTest {
     @Test
     void anOperatorNamedEndpointIsUsedAsGivenWhateverVersionItSpeaks() {
         XCloudTransport.useP2p(true);
-        ProviderEndpoint fixed = new ProviderEndpoint("", "127.0.0.1", 41412, 0, 0);
+        ProviderEndpoint fixed = new ProviderEndpoint("", Loopback.HOST_V4, 41412, 0, 0);
 
         assertInstanceOf(
                 P2pClient.class,

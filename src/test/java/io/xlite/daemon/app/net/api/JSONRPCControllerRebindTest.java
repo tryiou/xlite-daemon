@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.xlite.daemon.app.net.CoinInstance;
+import io.xlite.daemon.app.testing.Loopback;
 import io.xlite.daemon.app.util.ConfigHelper;
 
 import org.junit.jupiter.api.AfterAll;
@@ -64,7 +65,7 @@ public class JSONRPCControllerRebindTest {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);
-        when(coin.getRpcBindAddress()).thenReturn("127.0.0.1");
+        when(coin.getRpcBindAddress()).thenReturn(Loopback.HOST_V4);
         when(coin.getRpcCandidates()).thenReturn(new int[] {port});
 
         JSONRPCServer first = JSONRPCController.getRPCServer(coin);
@@ -80,7 +81,7 @@ public class JSONRPCControllerRebindTest {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);
-        when(coin.getRpcBindAddress()).thenReturn("127.0.0.1");
+        when(coin.getRpcBindAddress()).thenReturn(Loopback.HOST_V4);
         when(coin.getRpcCandidates()).thenReturn(new int[] {port});
 
         JSONRPCServer live = JSONRPCController.getRPCServer(coin);
@@ -107,7 +108,7 @@ public class JSONRPCControllerRebindTest {
         CoinInstance coin = mock(CoinInstance.class);
         int port = freePort();
         when(coin.getRPCPort()).thenReturn(port);
-        when(coin.getRpcBindAddress()).thenReturn("127.0.0.1");
+        when(coin.getRpcBindAddress()).thenReturn(Loopback.HOST_V4);
         when(coin.getRpcCandidates()).thenReturn(new int[] {port});
 
         final int threads = 8;

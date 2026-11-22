@@ -38,7 +38,7 @@ public class NettyEventLoopsTest {
     }
 
     private static JSONRPCServer server(int port) {
-        return new JSONRPCServer(mock(CoinInstance.class), port, "127.0.0.1");
+        return new JSONRPCServer(mock(CoinInstance.class), port, Loopback.HOST_V4);
     }
 
     @Test

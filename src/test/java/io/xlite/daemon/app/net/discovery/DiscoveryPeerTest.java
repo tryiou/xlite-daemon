@@ -3,15 +3,17 @@ package io.xlite.daemon.app.net.discovery;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import io.xlite.daemon.app.testing.Loopback;
+
 import org.junit.jupiter.api.Test;
 
 class DiscoveryPeerTest {
 
     @Test
     void aBareHostUsesTheBlocknetPort() {
-        DiscoveryPeer peer = DiscoveryPeer.parse("127.0.0.1");
+        DiscoveryPeer peer = DiscoveryPeer.parse(Loopback.HOST_V4);
 
-        assertEquals("127.0.0.1", peer.host(), "the bare host");
+        assertEquals(Loopback.HOST_V4, peer.host(), "the bare host");
         assertEquals(41412, peer.port(), "the blocknet default port");
     }
 

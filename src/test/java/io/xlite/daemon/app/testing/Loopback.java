@@ -14,6 +14,9 @@ public final class Loopback {
 
     public static final InetAddress V4 = v4();
 
+    /** The same address as text, for the APIs that take a bind address instead of an address. */
+    public static final String HOST_V4 = V4.getHostAddress();
+
     private Loopback() {}
 
     public static InetSocketAddress socket(int port) {

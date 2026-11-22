@@ -31,7 +31,8 @@ public class JSONRPCServerBindStepTest {
     @Test
     public void testSecondCandidateIsUsedWhenTheFirstIsHeld() throws Exception {
         int held = freePort();
-        JSONRPCServer server = new JSONRPCServer(mock(CoinInstance.class), held, "127.0.0.1", 3);
+        JSONRPCServer server =
+                new JSONRPCServer(mock(CoinInstance.class), held, Loopback.HOST_V4, 3);
         try (ServerSocket ignored = hold(held)) {
             server.start();
             assertTrue(server.awaitBound(5000), "listener must step to a free candidate");
@@ -54,7 +55,8 @@ public class JSONRPCServerBindStepTest {
     public void testSingleCandidateNeverMoves() throws Exception {
         int held = freePort();
         JSONRPCServer server =
-                new JSONRPCServer(mock(CoinInstance.class), held, "127.0.0.1", new int[] {held});
+                new JSONRPCServer(
+                        mock(CoinInstance.class), held, Loopback.HOST_V4, new int[] {held});
         try (ServerSocket ignored = hold(held)) {
             server.start();
             assertFalse(server.awaitBound(2000), "a single candidate must not be replaced");
@@ -76,7 +78,7 @@ public class JSONRPCServerBindStepTest {
                     new JSONRPCServer(
                             mock(CoinInstance.class),
                             held,
-                            "127.0.0.1",
+                            Loopback.HOST_V4,
                             new int[] {held, held + 1, held + 2});
             try {
                 server.start();
