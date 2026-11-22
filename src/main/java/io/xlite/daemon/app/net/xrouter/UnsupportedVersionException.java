@@ -8,6 +8,8 @@ package io.xlite.daemon.app.net.xrouter;
  */
 public class UnsupportedVersionException extends RuntimeException {
 
+    private static final long serialVersionUID = 1L;
+
     public UnsupportedVersionException(String message) {
         super(message);
     }

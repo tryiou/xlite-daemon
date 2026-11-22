@@ -674,16 +674,17 @@ class TimeFieldSignerTest {
     }
 
     private static void assertContains(byte[] haystack, byte[] needle, String msg) {
+        boolean found = false;
         outer:
-        for (int i = 0; i <= haystack.length - needle.length; i++) {
+        for (int i = 0; i <= haystack.length - needle.length && !found; i++) {
             for (int j = 0; j < needle.length; j++) {
                 if (haystack[i + j] != needle[j]) {
                     continue outer;
                 }
             }
-            return;
+            found = true;
         }
-        org.junit.jupiter.api.Assertions.fail(msg);
+        assertTrue(found, msg);
     }
 
     // ------------------------------------------------------------------

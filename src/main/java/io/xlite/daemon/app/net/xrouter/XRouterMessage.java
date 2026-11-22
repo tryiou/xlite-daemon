@@ -26,6 +26,7 @@ import java.util.logging.Logger;
 public final class XRouterMessage extends Message {
     private static final LogManager LOGMANAGER = LogManager.getLogManager();
     private static final Logger LOGGER = LOGMANAGER.getLogger(Logger.GLOBAL_LOGGER_NAME);
+    private static final byte NUL = 0x00;
 
     private BlocknetPeer blocknetPeer;
 
@@ -347,9 +348,11 @@ public final class XRouterMessage extends Message {
     private String readStringNT(ByteBuffer in) {
         StringBuilder stringBuilder = new StringBuilder();
 
-        byte buf;
-
-        while ((buf = in.get()) != 0x00) {
+        while (true) {
+            byte buf = in.get();
+            if (buf == NUL) {
+                break;
+            }
             stringBuilder.append((char) buf);
         }
 

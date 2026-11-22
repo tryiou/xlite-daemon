@@ -150,7 +150,7 @@ public class BlocknetPeerGroup {
 
     private CountDownLatch executorStartupLatch = new CountDownLatch(1);
 
-    protected ListeningScheduledExecutorService createPrivateExecutor() {
+    private ListeningScheduledExecutorService createPrivateExecutor() {
         ListeningScheduledExecutorService result =
                 MoreExecutors.listeningDecorator(
                         new ScheduledThreadPoolExecutor(

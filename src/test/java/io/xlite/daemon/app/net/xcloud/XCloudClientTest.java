@@ -230,8 +230,11 @@ class XCloudClientTest {
         private static String readRequest(InputStream in) throws IOException {
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[4096];
-            int read;
-            while ((read = in.read(chunk)) > 0) {
+            while (true) {
+                int read = in.read(chunk);
+                if (read <= 0) {
+                    break;
+                }
                 buffer.write(chunk, 0, read);
                 String text = buffer.toString(StandardCharsets.UTF_8);
                 int headerEnd = text.indexOf("\r\n\r\n");

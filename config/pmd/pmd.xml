@@ -45,6 +45,25 @@
                                  terminal only through its console.
          EmptyCatchBlock         Checkstyle owns it, with the expected /
                                  ignored variable convention.
+         CompareObjectsWithEquals
+                                 Both findings are identity checks on classes
+                                 with no equals override. Objects.equals would
+                                 do the same comparison and hide the intent.
+         SingletonClassReturningNewInstance
+                                 getInstance(ticker) is a registry lookup that
+                                 creates on first use, not a singleton. The
+                                 name is historical and 48 call sites use it.
+         AvoidCatchingThrowable   Both catches are last-resort boundaries - a
+                                 shutdown hook and an async connect task - that
+                                 log the throwable so an Error cannot kill them
+                                 silently. Narrowing to Exception defeats that.
+         UseProperClassLoader     Test resource lookup in a standalone daemon.
+                                 The J2EE context-loader rationale does not
+                                 apply; the defining loader is unambiguous.
+         TestClassWithoutTestCases
+                                 Six helper and base classes whose names begin
+                                 with Test, none containing a test case. JUnit
+                                 discovers by annotation, not by class name.
          LocalVariableCouldBeFinal
          MethodArgumentCouldBeFinal
                                  House style, decided once: this codebase does
@@ -263,22 +282,12 @@
 
     <!-- ======================= Error prone ======================
          Still clearing:
-           AvoidDuplicateLiterals                     139
-           AvoidLiteralsInIfCondition                  70
+           AvoidDuplicateLiterals                     148
+           AvoidLiteralsInIfCondition                  75
            AvoidFieldNameMatchingMethodName            43
-           NullAssignment                              21
+           NullAssignment                              23
            ReturnEmptyCollectionRatherThanNull         13
            CloseResource                               40
-           TestClassWithoutTestCases                    5
-           AssignmentInOperand                          4
-           AvoidCatchingThrowable                       2
-           CompareObjectsWithEquals                     2
-           MissingSerialVersionUID                      2
-           SingletonClassReturningNewInstance           1
-           ConstructorCallsOverridableMethod            1
-           UseProperClassLoader                         1
-           AvoidFieldNameMatchingTypeName               1
-           AvoidBranchingStatementAsLastInLoop          1
          ========================================================== -->
     <rule ref="category/java/errorprone.xml">
         <exclude name="DoNotTerminateVM"/>
@@ -290,15 +299,10 @@
         <exclude name="ReturnEmptyCollectionRatherThanNull"/>
         <exclude name="CloseResource"/>
         <exclude name="TestClassWithoutTestCases"/>
-        <exclude name="AssignmentInOperand"/>
         <exclude name="AvoidCatchingThrowable"/>
         <exclude name="CompareObjectsWithEquals"/>
-        <exclude name="MissingSerialVersionUID"/>
         <exclude name="SingletonClassReturningNewInstance"/>
-        <exclude name="ConstructorCallsOverridableMethod"/>
         <exclude name="UseProperClassLoader"/>
-        <exclude name="AvoidFieldNameMatchingTypeName"/>
-        <exclude name="AvoidBranchingStatementAsLastInLoop"/>
     </rule>
 
     <!-- ===================== Multithreading =====================

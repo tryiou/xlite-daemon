@@ -30,8 +30,8 @@ public class XRouterPacketHeader {
         // this header's state to a buffer it does not own.
         compactSizeBytes = raw.compactSizeBytes.clone();
 
-        int cursor = readFixedFields(raw.rawHeader, raw.cursor);
-        cursor = readIdentity(raw.rawHeader, cursor);
+        int cursor = readFixedFields(raw.bytes, raw.cursor);
+        cursor = readIdentity(raw.bytes, cursor);
 
         headerLength = cursor;
         final int endOffset = cursor;
@@ -41,12 +41,12 @@ public class XRouterPacketHeader {
 
     /** Fields start here. A class, not a record: a record accessor would leak the arrays. */
     private static final class RawHeader {
-        final byte[] rawHeader;
+        final byte[] bytes;
         final byte[] compactSizeBytes;
         final int cursor;
 
         RawHeader(byte[] rawHeader, byte[] compactSizeBytes, int cursor) {
-            this.rawHeader = rawHeader.clone();
+            this.bytes = rawHeader.clone();
             this.compactSizeBytes = compactSizeBytes.clone();
             this.cursor = cursor;
         }

@@ -70,7 +70,8 @@ class IssuedCountRecoveryTest extends TestHelper {
             if (failure != null) {
                 throw failure;
             }
-            int at = Math.min(calls++, highest.size() - 1);
+            int at = Math.min(calls, highest.size() - 1);
+            calls++;
             return new Used(highest.get(at), derived);
         }
     }

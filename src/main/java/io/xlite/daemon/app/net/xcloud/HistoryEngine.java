@@ -671,6 +671,8 @@ public final class HistoryEngine implements AutoCloseable, ProviderPool.Listener
 
     /** A failure that leaves the snapshot usable and is worth retrying. */
     private static final class TransientFailure extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
         private final long retryAfterSeconds;
 
         private TransientFailure(String message) {
