@@ -127,9 +127,7 @@ public final class JSONRPCController {
                 && !existing.isAlive()
                 && existing.getState() == Thread.State.TERMINATED) {
             SERVERS.remove(coinInstance);
-            existing = null;
-        }
-        if (existing != null) {
+        } else if (existing != null) {
             return existing;
         }
         JSONRPCServer created =

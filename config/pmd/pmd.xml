@@ -72,6 +72,14 @@
                                  a bounded shutdown because close() waits without
                                  a limit; the pacer pool adds shutdownNow. The
                                  19 genuine leaks now use try-with-resources.
+         NullAssignment          22 remaining, where null is the state itself:
+                                 not-loaded registry and selection, no fixed
+                                 provider, no failure, stopped peer group, and
+                                 references released on deinit. Four are copies
+                                 that preserve a null input, and one is a test
+                                 fixture reset. A sentinel would change what the
+                                 RPC reports. The one mid-method null used as
+                                 control flow became an else-if.
          LocalVariableCouldBeFinal
          MethodArgumentCouldBeFinal
                                  House style, decided once: this codebase does
@@ -293,7 +301,6 @@
            AvoidDuplicateLiterals                     148
            AvoidLiteralsInIfCondition                  75
            AvoidFieldNameMatchingMethodName            43
-           NullAssignment                              23
            ReturnEmptyCollectionRatherThanNull         13
          ========================================================== -->
     <rule ref="category/java/errorprone.xml">
