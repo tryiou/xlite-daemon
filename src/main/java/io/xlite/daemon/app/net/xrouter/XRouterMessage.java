@@ -101,8 +101,7 @@ public final class XRouterMessage extends Message {
         try {
             bitcoinSerializeToStream(byteArrayOutputStream);
         } catch (Exception e) {
-            LOGGER.warning(() -> "[xrouter] Error serializing XRouter packet" + e.getMessage());
-            return null;
+            throw new IllegalStateException("[xrouter] Error serializing XRouter packet", e);
         }
 
         return byteArrayOutputStream.toByteArray();
