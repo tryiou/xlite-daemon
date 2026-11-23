@@ -88,8 +88,9 @@ public class TestHelper {
             if (is == null) {
                 throw new IOException("Could not find test_config.json in classpath");
             }
-            InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8);
-            testConfig = GSON.fromJson(reader, JsonObject.class);
+            try (InputStreamReader reader = new InputStreamReader(is, StandardCharsets.UTF_8)) {
+                testConfig = GSON.fromJson(reader, JsonObject.class);
+            }
         }
     }
 

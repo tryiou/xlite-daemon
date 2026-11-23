@@ -55,24 +55,28 @@ class HistoryEngineTest {
         return new HistoryEngine("TEST", MainNetParams.get(), new FakePool(client), sink, v -> v);
     }
 
+    private HistoryEngine engine(FakePool pool) {
+        return new HistoryEngine("TEST", MainNetParams.get(), pool, sink, v -> v);
+    }
+
     @Test
     void initialSyncPublishesRowsTheTipAndTheUnspentSet() throws Exception {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
         client.putUnspents(ADDRESS, unspent("t1", 0, 10));
 
-        HistoryEngine engine = engine();
-        engine.start();
+        try (HistoryEngine engine = engine()) {
+            engine.start();
 
-        List<Transaction> published = sink.next();
-        assertReady(engine);
-        assertEquals(1, published.size(), "one row was published");
-        assertEquals("t1", published.get(0).getTxid(), "the transaction the index reported");
-        assertEquals(4.0, published.get(0).getValue(), "the received value");
-        assertEquals(10, published.get(0).getBlockheight(), "the height history reported");
-        assertEquals(100, sink.tip, "the index tip");
-        assertEquals(1, sink.unspentsFor(ADDRESS.toBase58()), "the unspent row");
-        engine.close();
+            List<Transaction> published = sink.next();
+            assertReady(engine);
+            assertEquals(1, published.size(), "one row was published");
+            assertEquals("t1", published.get(0).getTxid(), "the transaction the index reported");
+            assertEquals(4.0, published.get(0).getValue(), "the received value");
+            assertEquals(10, published.get(0).getBlockheight(), "the height history reported");
+            assertEquals(100, sink.tip, "the index tip");
+            assertEquals(1, sink.unspentsFor(ADDRESS.toBase58()), "the unspent row");
+        }
     }
 
     @Test
@@ -83,17 +87,17 @@ class HistoryEngineTest {
         client.putTransaction(receive("p1", 4.0));
         client.putTransaction(spend(new Spend("t1", "p1", 0, 1.5, "X")));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        List<Transaction> published = sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            List<Transaction> published = sink.next();
+            assertReady(engine);
 
-        assertEquals(1, published.size(), published.toString());
-        assertEquals("send", published.get(0).getCategory(), "a send, not a receive");
-        assertEquals("X", published.get(0).getAddress(), "the foreign address it paid");
-        assertEquals(-1.5, published.get(0).getValue(), 1e-10, "the foreign output, negative");
-        assertEquals(-2.5, published.get(0).getFee(), 1e-10, "4.0 spent in, 1.5 paid out");
-        engine.close();
+            assertEquals(1, published.size(), published.toString());
+            assertEquals("send", published.get(0).getCategory(), "a send, not a receive");
+            assertEquals("X", published.get(0).getAddress(), "the foreign address it paid");
+            assertEquals(-1.5, published.get(0).getValue(), 1e-10, "the foreign output, negative");
+            assertEquals(-2.5, published.get(0).getFee(), 1e-10, "4.0 spent in, 1.5 paid out");
+        }
     }
 
     @Test
@@ -101,18 +105,18 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-        int fetches = client.fetchCalls.get();
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
+            int fetches = client.fetchCalls.get();
 
-        // The tip has not moved, so the pass reads nothing at all: no history batch, no body.
-        engine.pollNow();
+            // The tip has not moved, so the pass reads nothing at all: no history batch, no body.
+            engine.pollNow();
 
-        assertEquals(fetches, client.fetchCalls.get(), "an unchanged pass refetched a body");
-        assertTrue(sink.published.isEmpty(), "an unchanged pass published a snapshot");
-        engine.close();
+            assertEquals(fetches, client.fetchCalls.get(), "an unchanged pass refetched a body");
+            assertTrue(sink.published.isEmpty(), "an unchanged pass published a snapshot");
+        }
     }
 
     @Test
@@ -120,22 +124,22 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.putHistory(ADDRESS, ref("t1", 10), ref("t2", 11));
-        client.putTransaction(receive("t2", 5.0));
-        client.advanceTip();
-        engine.pollNow();
-        List<Transaction> updated = sink.next();
+            client.putHistory(ADDRESS, ref("t1", 10), ref("t2", 11));
+            client.putTransaction(receive("t2", 5.0));
+            client.advanceTip();
+            engine.pollNow();
+            List<Transaction> updated = sink.next();
 
-        assertTrue(
-                updated.stream().anyMatch(row -> "t2".equals(row.getTxid())),
-                "the new transaction is absent from the snapshot");
-        assertEquals(List.of("t2"), client.lastFetched, "only the new body was fetched");
-        engine.close();
+            assertTrue(
+                    updated.stream().anyMatch(row -> "t2".equals(row.getTxid())),
+                    "the new transaction is absent from the snapshot");
+            assertEquals(List.of("t2"), client.lastFetched, "only the new body was fetched");
+        }
     }
 
     @Test
@@ -143,28 +147,28 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.putHistory(ADDRESS, ref("t1", 10), ref("m1", 0));
-        client.putTransaction(receive("m1", 1.0));
-        client.advanceTip();
-        engine.pollNow();
-        assertTrue(
-                sink.next().stream().anyMatch(row -> "m1".equals(row.getTxid())),
-                "the mempool transaction produced no row");
+            client.putHistory(ADDRESS, ref("t1", 10), ref("m1", 0));
+            client.putTransaction(receive("m1", 1.0));
+            client.advanceTip();
+            engine.pollNow();
+            assertTrue(
+                    sink.next().stream().anyMatch(row -> "m1".equals(row.getTxid())),
+                    "the mempool transaction produced no row");
 
-        client.putHistory(ADDRESS, ref("t1", 10));
-        client.advanceTip();
-        engine.pollNow();
-        List<Transaction> afterDrop = sink.next();
+            client.putHistory(ADDRESS, ref("t1", 10));
+            client.advanceTip();
+            engine.pollNow();
+            List<Transaction> afterDrop = sink.next();
 
-        assertFalse(
-                afterDrop.stream().anyMatch(row -> "m1".equals(row.getTxid())),
-                "the dropped mempool transaction kept its row");
-        engine.close();
+            assertFalse(
+                    afterDrop.stream().anyMatch(row -> "m1".equals(row.getTxid())),
+                    "the dropped mempool transaction kept its row");
+        }
     }
 
     @Test
@@ -172,20 +176,20 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.putHistory(ADDRESS, ref("t9", 9));
-        client.putTransaction(receive("t9", 1.5));
-        client.advanceTip();
-        engine.pollNow();
-        List<Transaction> updated = sink.next();
+            client.putHistory(ADDRESS, ref("t9", 9));
+            client.putTransaction(receive("t9", 1.5));
+            client.advanceTip();
+            engine.pollNow();
+            List<Transaction> updated = sink.next();
 
-        assertEquals(1, updated.size(), "the reorg left one row");
-        assertEquals("t9", updated.get(0).getTxid(), "the row the index now reports");
-        engine.close();
+            assertEquals(1, updated.size(), "the reorg left one row");
+            assertEquals("t9", updated.get(0).getTxid(), "the row the index now reports");
+        }
     }
 
     @Test
@@ -193,27 +197,27 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        LegacyAddress added = address(2);
-        sink.addresses.add(new AddressBalance(added, null));
-        client.putHistory(added, ref("t2", 11));
-        client.putTransaction(receive("t2", 5.0, added));
-        client.putUnspents(added, unspent("t2", 0, 11));
+            LegacyAddress added = address(2);
+            sink.addresses.add(new AddressBalance(added, null));
+            client.putHistory(added, ref("t2", 11));
+            client.putTransaction(receive("t2", 5.0, added));
+            client.putUnspents(added, unspent("t2", 0, 11));
 
-        client.advanceTip();
-        engine.syncAddresses();
-        List<Transaction> updated = sink.next();
+            client.advanceTip();
+            engine.syncAddresses();
+            List<Transaction> updated = sink.next();
 
-        assertTrue(
-                updated.stream().anyMatch(row -> "t2".equals(row.getTxid())),
-                "the new address's transaction is absent");
-        assertEquals(2, engine.status().addresses(), "both addresses are read");
-        assertEquals(1, sink.unspentsFor(added.toBase58()), "the new address's unspent row");
-        engine.close();
+            assertTrue(
+                    updated.stream().anyMatch(row -> "t2".equals(row.getTxid())),
+                    "the new address's transaction is absent");
+            assertEquals(2, engine.status().addresses(), "both addresses are read");
+            assertEquals(1, sink.unspentsFor(added.toBase58()), "the new address's unspent row");
+        }
     }
 
     @Test
@@ -222,14 +226,14 @@ class HistoryEngineTest {
         client.putTransaction(receive("t1", 4.0));
         client.putTransaction(receive("t9", 1.0, address(9)));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        List<Transaction> published = sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            List<Transaction> published = sink.next();
+            assertReady(engine);
 
-        assertEquals(1, published.size(), "the unrelated transaction produced no row");
-        assertEquals("t1", published.get(0).getTxid(), "the row the wallet owns");
-        engine.close();
+            assertEquals(1, published.size(), "the unrelated transaction produced no row");
+            assertEquals("t1", published.get(0).getTxid(), "the row the wallet owns");
+        }
     }
 
     @Test
@@ -240,17 +244,18 @@ class HistoryEngineTest {
         client.putTransaction(receive("t1", 4.0));
         client.putUnspents(ADDRESS, unspent("t1", 0, 10));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        assertEquals(1, sink.unspentsFor(ADDRESS.toBase58()), "the address the read asked about");
-        assertEquals(
-                -1,
-                sink.unspentsFor(address(7).toBase58()),
-                "an address the read never asked about");
-        engine.close();
+            assertEquals(
+                    1, sink.unspentsFor(ADDRESS.toBase58()), "the address the read asked about");
+            assertEquals(
+                    -1,
+                    sink.unspentsFor(address(7).toBase58()),
+                    "an address the read never asked about");
+        }
     }
 
     @Test
@@ -261,21 +266,22 @@ class HistoryEngineTest {
         sink.addresses.add(new AddressBalance(refused, null));
         client.refuse(refused);
 
-        HistoryEngine engine = engine();
-        engine.start();
-        List<Transaction> published = sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            List<Transaction> published = sink.next();
+            assertReady(engine);
 
-        assertEquals(1, published.size(), "the readable address still produced its row");
-        assertEquals(2, engine.status().addresses(), "both addresses were read");
-        assertFalse(
-                engine.status().complete(), "the pass is not complete while one address failed");
-        assertEquals(1, engine.status().failed().size(), "one address is reported failed");
-        assertEquals(
-                refused.toBase58(),
-                engine.status().failed().get(0).address(),
-                "the failed address is named");
-        engine.close();
+            assertEquals(1, published.size(), "the readable address still produced its row");
+            assertEquals(2, engine.status().addresses(), "both addresses were read");
+            assertFalse(
+                    engine.status().complete(),
+                    "the pass is not complete while one address failed");
+            assertEquals(1, engine.status().failed().size(), "one address is reported failed");
+            assertEquals(
+                    refused.toBase58(),
+                    engine.status().failed().get(0).address(),
+                    "the failed address is named");
+        }
     }
 
     @Test
@@ -283,38 +289,38 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.failure = new XCloudException(0, 0, "Connection refused", null);
-        engine.pollNow();
+            client.failure = new XCloudException(0, 0, "Connection refused", null);
+            engine.pollNow();
 
-        assertTrue(engine.isReady(), "a transport failure leaves the last snapshot serving");
-        assertEquals(1, engine.status().rows(), "the last snapshot is still reported");
-        assertTrue(sink.published.isEmpty(), "a failed pass published nothing");
-        assertNotNull(engine.status().lastFailure(), "the failure is recorded for the retry");
-        engine.close();
+            assertTrue(engine.isReady(), "a transport failure leaves the last snapshot serving");
+            assertEquals(1, engine.status().rows(), "the last snapshot is still reported");
+            assertTrue(sink.published.isEmpty(), "a failed pass published nothing");
+            assertNotNull(engine.status().lastFailure(), "the failure is recorded for the retry");
+        }
     }
 
     @Test
     void aFirstSyncFailureLeavesTheEngineNotReadyAndARetryCompletesIt() throws Exception {
         client.failure = new XCloudException(0, 0, "Connection refused", null);
-        HistoryEngine engine = engine();
-        engine.start();
+        try (HistoryEngine engine = engine()) {
+            engine.start();
 
-        assertFalse(engine.isReady(), "a first pass that failed must not report ready");
-        assertTrue(sink.published.isEmpty(), "and must publish nothing");
+            assertFalse(engine.isReady(), "a first pass that failed must not report ready");
+            assertTrue(sink.published.isEmpty(), "and must publish nothing");
 
-        client.failure = null;
-        client.putHistory(ADDRESS, ref("t1", 10));
-        client.putTransaction(receive("t1", 4.0));
+            client.failure = null;
+            client.putHistory(ADDRESS, ref("t1", 10));
+            client.putTransaction(receive("t1", 4.0));
 
-        engine.pollNow();
-        sink.next();
-        assertReady(engine);
-        engine.close();
+            engine.pollNow();
+            sink.next();
+            assertReady(engine);
+        }
     }
 
     @Test
@@ -322,16 +328,16 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-        assertTrue(engine.status().inSync(), "an index at the tip is serving");
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
+            assertTrue(engine.status().inSync(), "an index at the tip is serving");
 
-        client.indexHeight.set(50);
-        engine.pollNow();
-        assertFalse(engine.status().inSync(), "an index 50 blocks behind is not serving");
-        engine.close();
+            client.indexHeight.set(50);
+            engine.pollNow();
+            assertFalse(engine.status().inSync(), "an index 50 blocks behind is not serving");
+        }
     }
 
     @Test
@@ -339,16 +345,16 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
-        int batches = client.batchCalls.get();
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
+            int batches = client.batchCalls.get();
 
-        engine.pollNow();
+            engine.pollNow();
 
-        assertEquals(batches, client.batchCalls.get(), "an unchanged tip read the addresses");
-        engine.close();
+            assertEquals(batches, client.batchCalls.get(), "an unchanged tip read the addresses");
+        }
     }
 
     @Test
@@ -356,24 +362,24 @@ class HistoryEngineTest {
         client.putHistory(ADDRESS, ref("t1", 10));
         client.putTransaction(receive("t1", 4.0));
 
-        HistoryEngine engine = engine();
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine()) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.advanceTip();
-        client.readThreads.clear();
-        engine.onReady();
-        long deadline = System.currentTimeMillis() + 2000;
-        while (client.readThreads.isEmpty() && System.currentTimeMillis() < deadline) {
-            Thread.sleep(2);
+            client.advanceTip();
+            client.readThreads.clear();
+            engine.onReady();
+            long deadline = System.currentTimeMillis() + 2000;
+            while (client.readThreads.isEmpty() && System.currentTimeMillis() < deadline) {
+                Thread.sleep(2);
+            }
+
+            assertFalse(client.readThreads.isEmpty(), "the callback asked for no pass");
+            assertFalse(
+                    client.readThreads.contains(Thread.currentThread()),
+                    "the caller owns initialization; a network pass must not run on it");
         }
-
-        assertFalse(client.readThreads.isEmpty(), "the callback asked for no pass");
-        assertFalse(
-                client.readThreads.contains(Thread.currentThread()),
-                "the caller owns initialization; a network pass must not run on it");
-        engine.close();
     }
 
     @Test
@@ -382,19 +388,19 @@ class HistoryEngineTest {
         client.putTransaction(receive("t1", 4.0));
 
         FakePool pool = new FakePool(client);
-        HistoryEngine engine = new HistoryEngine("TEST", MainNetParams.get(), pool, sink, v -> v);
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine(pool)) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        client.failure = new XCloudException(0, 429, "HTTP 429: slow down", null, 30);
-        client.advanceTip();
-        engine.pollNow();
+            client.failure = new XCloudException(0, 429, "HTTP 429: slow down", null, 30);
+            client.advanceTip();
+            engine.pollNow();
 
-        assertTrue(
-                engine.status().lastFailure().contains("slow down"),
-                "the refusal must be reported, not swallowed");
-        engine.close();
+            assertTrue(
+                    engine.status().lastFailure().contains("slow down"),
+                    "the refusal must be reported, not swallowed");
+        }
     }
 
     @Test
@@ -403,16 +409,16 @@ class HistoryEngineTest {
         client.putTransaction(receive("t1", 4.0));
 
         FakePool pool = new FakePool(client);
-        HistoryEngine engine = new HistoryEngine("TEST", MainNetParams.get(), pool, sink, v -> v);
-        engine.start();
-        sink.next();
-        assertReady(engine);
+        try (HistoryEngine engine = engine(pool)) {
+            engine.start();
+            sink.next();
+            assertReady(engine);
 
-        pool.available = false;
-        engine.pollNow();
+            pool.available = false;
+            engine.pollNow();
 
-        assertTrue(pool.probed, "the pool was not asked to probe");
-        engine.close();
+            assertTrue(pool.probed, "the pool was not asked to probe");
+        }
     }
 
     private static void assertReady(HistoryEngine engine) throws InterruptedException {

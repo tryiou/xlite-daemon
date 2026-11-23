@@ -115,20 +115,21 @@ class JSONRPCControllerRebindTest {
         final int cyclesPerThread = 25;
         List<JSONRPCServer> handedOut = Collections.synchronizedList(new ArrayList<>());
 
-        ExecutorService pool = Executors.newFixedThreadPool(threads);
-        List<Callable<Void>> tasks = new ArrayList<>();
-        for (int t = 0; t < threads; t++) {
-            tasks.add(() -> {
-                for (int i = 0; i < cyclesPerThread; i++) {
-                    handedOut.add(JSONRPCController.rebindRPCServer(coin));
-                }
-                return null;
-            });
-        }
+        try (ExecutorService pool = Executors.newFixedThreadPool(threads)) {
+            List<Callable<Void>> tasks = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                tasks.add(() -> {
+                    for (int i = 0; i < cyclesPerThread; i++) {
+                        handedOut.add(JSONRPCController.rebindRPCServer(coin));
+                    }
+                    return null;
+                });
+            }
 
-        List<Future<Void>> futures = pool.invokeAll(tasks);
-        for (Future<?> f : futures) {
-            f.get(30, TimeUnit.SECONDS);
+            List<Future<Void>> futures = pool.invokeAll(tasks);
+            for (Future<?> f : futures) {
+                f.get(30, TimeUnit.SECONDS);
+            }
         }
 
         // Every consumer received an instance, none was null, and the

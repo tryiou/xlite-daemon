@@ -64,6 +64,14 @@
                                  Six helper and base classes whose names begin
                                  with Test, none containing a test case. JUnit
                                  discovers by annotation, not by class name.
+         CloseResource           21 remaining, none owned at the finding site:
+                                 shared Netty groups and coin-owned engines,
+                                 System.in behind the console Scanner, sockets
+                                 closed by the connection's own resource scope,
+                                 and streams closed by read(). Two executors use
+                                 a bounded shutdown because close() waits without
+                                 a limit; the pacer pool adds shutdownNow. The
+                                 19 genuine leaks now use try-with-resources.
          LocalVariableCouldBeFinal
          MethodArgumentCouldBeFinal
                                  House style, decided once: this codebase does
@@ -287,7 +295,6 @@
            AvoidFieldNameMatchingMethodName            43
            NullAssignment                              23
            ReturnEmptyCollectionRatherThanNull         13
-           CloseResource                               40
          ========================================================== -->
     <rule ref="category/java/errorprone.xml">
         <exclude name="DoNotTerminateVM"/>
